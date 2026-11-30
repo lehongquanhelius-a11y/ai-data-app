@@ -305,7 +305,7 @@ def execute_query(sql: str, tables: dict, max_rows: int = 120):
 # ==============================================================================
 # ---------- LLM (1 GOOGLE AI STUDIO API KEY NHẬP TRỰC TIẾP TRÊN UI) ------------
 # ==============================================================================
-FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+FALLBACK_MODELS = ["gemini-3.6-flash", "gemini-3.6-flash-lite"]
 
 def get_user_api_key():
     return str(st.session_state.get("user_gemini_api_key", "")).strip()
