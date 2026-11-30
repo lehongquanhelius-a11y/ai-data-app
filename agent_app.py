@@ -5,18 +5,28 @@ import io
 import json
 import re
 import sqlite3
+import unicodedata
 import uuid
 from pathlib import Path
 
-import matplotlib
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from docx import Document
-from docx.shared import Pt
-from fpdf import FPDF
 from langchain_core.messages import HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
+
+try:
+    from docx import Document
+    from docx.shared import Pt
+    HAS_DOCX = True
+except ImportError:
+    HAS_DOCX = False
+
+try:
+    from fpdf import FPDF
+    HAS_FPDF = True
+except ImportError:
+    HAS_FPDF = False
 
 st.set_page_config(page_title="Universal BI & Pivot AI Agent", page_icon="📊", layout="wide")
 
@@ -65,7 +75,6 @@ def _sanitize_identifier(name: str, fallback: str) -> str:
 
 def _normalize_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
-    # Chuẩn hóa tên cột để tránh khoảng trắng thừa
     new_cols = []
     seen = {}
     for idx, col in enumerate(out.columns):
@@ -78,7 +87,6 @@ def _normalize_dataframe(df: pd.DataFrame) -> pd.DataFrame:
         new_cols.append(base)
     out.columns = new_cols
 
-    # Chuẩn hóa cột ngày tháng sang chuỗi ISO (YYYY-MM-DD HH:MM:SS) để gom nhóm Pivot theo tháng/năm mượt mà
     for col in out.columns:
         if pd.api.types.is_datetime64_any_dtype(out[col]):
             out[col] = out[col].dt.strftime("%Y-%m-%d %H:%M:%S")
@@ -587,7 +595,6 @@ def err_result(message, trace, primary=None, tests=None):
     }
 
 def ask_agent(question, history, tables, dataset_sig):
-    q = question.lower()
     schema_text = build_schema_description(tables)
     trace = {"analyst": "PENDING", "paradox_hunter": "PENDING", "paradox_verification": "PENDING", "strategist": "PENDING"}
     key = workflow_cache_key(question, history, dataset_sig)
@@ -695,6 +702,11 @@ def _clean_md(text: str) -> str:
     cleaned = re.sub(r"`(.*?)`", r"\1", cleaned)
     return cleaned.strip()
 
+def _strip_accents(text: str) -> str:
+    text = text.replace("đ", "d").replace("Đ", "D")
+    nfkd = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in nfkd if not unicodedata.combining(c))
+
 def _soft_wrap_long_tokens(text: str, max_len: int = 60) -> str:
     words = text.split(" ")
     wrapped = []
@@ -706,22 +718,28 @@ def _soft_wrap_long_tokens(text: str, max_len: int = 60) -> str:
     return " ".join(wrapped)
 
 def _find_unicode_fonts():
-    mpl_ttf = Path(matplotlib.__file__).resolve().parent / "mpl-data" / "fonts" / "ttf"
     regular_candidates = [
-        mpl_ttf / "DejaVuSans.ttf",
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
         Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+        Path("C:/Windows/Fonts/arial.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
     ]
     bold_candidates = [
-        mpl_ttf / "DejaVuSans-Bold.ttf",
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
         Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"),
+        Path("C:/Windows/Fonts/arialbd.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
     ]
     reg = next((str(p) for p in regular_candidates if p.exists()), None)
     bold = next((str(p) for p in bold_candidates if p.exists()), reg)
     return reg, bold
 
 def build_docx_report(question: str, r: dict) -> bytes:
+    if not HAS_DOCX:
+        raise RuntimeError("Thiếu thư viện python-docx trong requirements.txt")
+
     doc = Document()
     style = doc.styles["Normal"]
     style.font.name = "Arial"
@@ -749,7 +767,6 @@ def build_docx_report(question: str, r: dict) -> bytes:
         for item in basics:
             doc.add_paragraph(_clean_md(item), style="List Bullet")
 
-        # Chèn tóm tắt các bảng Pivot vào file Word
         valid_pivots = [x for x in r.get("primary_analyses", []) if x.get("records")]
         if valid_pivots:
             doc.add_heading("3. Tổng hợp số liệu Pivot Table chính", level=1)
@@ -798,6 +815,9 @@ def build_docx_report(question: str, r: dict) -> bytes:
     return buf.getvalue()
 
 def build_pdf_report(question: str, r: dict) -> bytes:
+    if not HAS_FPDF:
+        raise RuntimeError("Thiếu thư viện fpdf2 trong requirements.txt")
+
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
@@ -810,18 +830,20 @@ def build_pdf_report(question: str, r: dict) -> bytes:
     else:
         font_family = "Helvetica"
 
+    def prepare_txt(text: str) -> str:
+        t = _soft_wrap_long_tokens(_clean_md(text))
+        return _strip_accents(t) if font_family == "Helvetica" else t
+
     def write_heading(text, size=13):
         pdf.ln(3)
         pdf.set_font(font_family, "B", size)
-        safe_txt = _soft_wrap_long_tokens(_clean_md(text))
-        pdf.multi_cell(0, 7, safe_txt)
+        pdf.multi_cell(0, 7, prepare_txt(text))
         pdf.ln(1)
 
     def write_body(text, bullet=False):
         pdf.set_font(font_family, "", 10.5)
-        prefix = "• " if bullet else ""
-        safe_txt = _soft_wrap_long_tokens(prefix + _clean_md(text))
-        pdf.multi_cell(0, 6, safe_txt)
+        prefix = "- " if bullet else ""
+        pdf.multi_cell(0, 6, prepare_txt(prefix + str(text)))
 
     write_heading("BÁO CÁO PHÂN TÍCH PIVOT & CHIẾN LƯỢC DỮ LIỆU AI", size=15)
     now_str = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
@@ -854,7 +876,7 @@ def build_pdf_report(question: str, r: dict) -> bytes:
         strat = r.get("strategy", empty_strategy())
         fore = r.get("forecast", empty_forecast())
         for label, key in [("Ngắn hạn", "short_term"), ("Trung hạn", "medium_term"), ("Dài hạn", "long_term")]:
-            write_heading(f"• {label}:", size=11)
+            write_heading(f"* {label}:", size=11)
             for act in strat.get(key) or ["Chưa có đề xuất."]:
                 write_body(act, bullet=True)
             for out_line in fore.get(key) or []:
@@ -1029,7 +1051,6 @@ def render_interactive_dashboard(r, key_prefix, raw_tables):
 
     # TAB 1: BIỂU ĐỒ POWER BI TƯƠNG TÁC
     with tab_chart:
-        # Gom cả bảng kết quả AI lẫn bảng gốc từ file Excel/CSV để user vẽ tự do
         all_sources = {}
         for item, df in frames:
             all_sources[f"{item['id']} — {item['title']}"] = df
@@ -1366,32 +1387,38 @@ def render_evidence(r, key_prefix):
 def render_export_buttons(question, r, key_prefix):
     col_doc, col_pdf, _ = st.columns([1.25, 1.25, 2.5])
     with col_doc:
-        try:
-            docx_bytes = build_docx_report(question, r)
-            st.download_button(
-                label="📄 Xuất báo cáo Word (.docx)",
-                data=docx_bytes,
-                file_name=f"AI_Pivot_Report_{key_prefix}.docx",
-                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                key=f"{key_prefix}_dl_docx",
-                use_container_width=True
-            )
-        except Exception as e:
-            st.caption(f"Lỗi tạo Word: {e}")
+        if HAS_DOCX:
+            try:
+                docx_bytes = build_docx_report(question, r)
+                st.download_button(
+                    label="📄 Xuất báo cáo Word (.docx)",
+                    data=docx_bytes,
+                    file_name=f"AI_Pivot_Report_{key_prefix}.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    key=f"{key_prefix}_dl_docx",
+                    use_container_width=True
+                )
+            except Exception as e:
+                st.caption(f"Lỗi tạo Word: {e}")
+        else:
+            st.caption("⚠️ Thêm `python-docx` vào `requirements.txt` để bật nút tải Word.")
 
     with col_pdf:
-        try:
-            pdf_bytes = build_pdf_report(question, r)
-            st.download_button(
-                label="📕 Xuất báo cáo PDF (.pdf)",
-                data=pdf_bytes,
-                file_name=f"AI_Pivot_Report_{key_prefix}.pdf",
-                mime="application/pdf",
-                key=f"{key_prefix}_dl_pdf",
-                use_container_width=True
-            )
-        except Exception as e:
-            st.caption(f"Lỗi tạo PDF: {e}")
+        if HAS_FPDF:
+            try:
+                pdf_bytes = build_pdf_report(question, r)
+                st.download_button(
+                    label="📕 Xuất báo cáo PDF (.pdf)",
+                    data=pdf_bytes,
+                    file_name=f"AI_Pivot_Report_{key_prefix}.pdf",
+                    mime="application/pdf",
+                    key=f"{key_prefix}_dl_pdf",
+                    use_container_width=True
+                )
+            except Exception as e:
+                st.caption(f"Lỗi tạo PDF: {e}")
+        else:
+            st.caption("⚠️ Thêm `fpdf2` vào `requirements.txt` để bật nút tải PDF.")
 
 def render_report(r, key_prefix, raw_tables, question=""):
     if r.get("error"):
