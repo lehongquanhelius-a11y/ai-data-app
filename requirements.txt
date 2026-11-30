@@ -1,6 +1,9 @@
 streamlit
-google-genai
 pandas
-numpy
 openpyxl
 xlrd
+plotly
+langchain-google-genai
+langchain-core
+python-docx
+fpdf2
