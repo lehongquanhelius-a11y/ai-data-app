@@ -30,6 +30,24 @@ except ImportError:
 
 st.set_page_config(page_title="Universal BI & Pivot AI Agent", page_icon="📊", layout="wide")
 
+# CSS tạo giao diện thẻ KPI vuông góc cạnh chuẩn Power BI
+st.markdown("""
+<style>
+div[data-testid="stMetric"] {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 5px solid #2563eb;
+    padding: 12px 16px;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+div[data-testid="stMetric"] label {
+    font-weight: 600 !important;
+    color: #475569 !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
 # ==========================================
 # ---------- SECURITY LOGIN KHÓA APP -------
 # ==========================================
@@ -177,7 +195,7 @@ def generate_instant_pivots(tables: dict) -> list:
 
         primary_metric = num_cols[0] if num_cols else None
 
-        # Pivot 1: Tổng hợp theo chiều phân loại chính (Category Pivot)
+        # Pivot 1: Tổng hợp theo chiều phân loại chính
         if cat_cols:
             dim1 = cat_cols[0]
             if primary_metric:
@@ -199,7 +217,7 @@ def generate_instant_pivots(tables: dict) -> list:
             })
             idx_counter += 1
 
-        # Pivot 2: Ma trận Pivot 2 chiều (Hàng x Cột) nếu có >= 2 cột phân loại và 1 cột số
+        # Pivot 2: Ma trận Pivot 2 chiều (Hàng x Cột)
         if len(cat_cols) >= 2 and primary_metric:
             dim1, dim2 = cat_cols[0], cat_cols[1]
             if df[dim2].nunique(dropna=True) <= 12:
@@ -215,7 +233,7 @@ def generate_instant_pivots(tables: dict) -> list:
                 ).reset_index().head(30)
                 pivots.append({
                     "id": f"P{idx_counter}",
-                    "title": f"[{tbl_name}] Ma trận Pivot: {dim1} × {dim2} ({primary_metric})",
+                    "title": f"[{tbl_name}] Ma trận Pivot: {dim1} x {dim2} ({primary_metric})",
                     "records": pv_cross.round(2).to_dict(orient="records"),
                     "columns": pv_cross.columns.tolist()
                 })
@@ -303,12 +321,45 @@ def execute_query(sql: str, tables: dict, max_rows: int = 120):
         return pd.DataFrame(), {"status": "ERROR", "messages": [f"Execution error: {type(e).__name__}: {e}"]}
 
 # ==============================================================================
-# ---------- LLM (1 GOOGLE AI STUDIO API KEY NHẬP TRỰC TIẾP TRÊN UI) ------------
+# ---------- QUẢN LÝ 3 API KEYS RIÊNG BIỆT (QUERY / INSIGHTS / STRATEGY) -------
 # ==============================================================================
-FALLBACK_MODELS = ["gemini-3.6-flash", "gemini-3.6-flash-lite"]
+FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
 
-def get_user_api_key():
-    return str(st.session_state.get("user_gemini_api_key", "")).strip()
+ROLE_LABELS = {
+    "query": "API Key 1 (Truy vấn & Top N)",
+    "insight": "API Key 2 (Tìm Insights)",
+    "strategy": "API Key 3 (Hoạch định Chiến lược)"
+}
+
+def resolve_api_key(role: str):
+    """Lấy đúng API Key theo vai trò; tự động dự phòng về Key 1 nếu Key 2/3 để trống."""
+    k1 = str(st.session_state.get("api_key_query", "")).strip()
+    k2 = str(st.session_state.get("api_key_insight", "")).strip()
+    k3 = str(st.session_state.get("api_key_strategy", "")).strip()
+
+    if role == "query":
+        if k1:
+            return k1, "Key 1 (Truy vấn & Top N)"
+        return "", ""
+    elif role == "insight":
+        if k2:
+            return k2, "Key 2 (Tìm Insights)"
+        if k1:
+            return k1, "Key 1 (Dự phòng cho Insights)"
+        return "", ""
+    elif role == "strategy":
+        if k3:
+            return k3, "Key 3 (Hoạch định Chiến lược)"
+        if k1:
+            return k1, "Key 1 (Dự phòng cho Chiến lược)"
+        return "", ""
+    return k1, "Key 1"
+
+def has_any_api_key() -> bool:
+    return any(
+        str(st.session_state.get(k, "")).strip()
+        for k in ["api_key_query", "api_key_insight", "api_key_strategy"]
+    )
 
 def is_rate_limit(e):
     x = str(e).lower()
@@ -322,10 +373,10 @@ def _extract_response_text(r):
         return "\n".join(str(x.get("text", "") if isinstance(x, dict) else x) for x in c).strip()
     return str(c).strip()
 
-def ask_llm(prompt):
-    api_key = get_user_api_key()
+def ask_llm(prompt: str, role: str = "query"):
+    api_key, used_label = resolve_api_key(role)
     if not api_key:
-        raise ValueError("Chưa nhập Google AI Studio API Key. Hãy dán Key (AIzaSy...) vào ô ở thanh bên trái.")
+        raise ValueError(f"Chưa nhập {ROLE_LABELS.get(role, 'API Key')}. Hãy dán Key (AIzaSy...) vào thanh bên trái.")
 
     last_err = None
     for model_name in FALLBACK_MODELS:
@@ -337,7 +388,7 @@ def ask_llm(prompt):
                 max_retries=1
             )
             r = client.invoke(prompt)
-            return _extract_response_text(r)
+            return _extract_response_text(r), used_label
         except Exception as e:
             last_err = e
             if is_rate_limit(e):
@@ -345,10 +396,10 @@ def ask_llm(prompt):
             raise e
     raise last_err
 
-def ask_vision(question, img_b64):
-    api_key = get_user_api_key()
+def ask_vision(question: str, img_b64: str):
+    api_key, used_label = resolve_api_key("query")
     if not api_key:
-        raise ValueError("Chưa nhập Google AI Studio API Key. Hãy dán Key (AIzaSy...) vào ô ở thanh bên trái.")
+        raise ValueError("Chưa nhập API Key 1 (Truy vấn & Top N) để đọc ảnh biểu đồ.")
 
     msg = HumanMessage(content=[
         {
@@ -372,7 +423,7 @@ def ask_vision(question, img_b64):
                 max_retries=1
             )
             r = client.invoke([msg])
-            return _extract_response_text(r)
+            return _extract_response_text(r), used_label
         except Exception as e:
             last_err = e
             if is_rate_limit(e):
@@ -387,20 +438,21 @@ def friendly_error(e, stage):
         return f"API Key tạm chạm giới hạn tốc độ ở bước **{stage}**. Vui lòng thử lại sau **{wait}**."
     return f"{stage} lỗi: {type(e).__name__}: {e}"
 
-# ---------- Intent Detection (Nhẹ mặc định, chỉ chạy sâu khi yêu cầu) ---------
-DEEP_KEYWORDS = [
-    "insight", "insights", "chiến lược", "chien luoc", "strategy",
-    "dự báo", "du bao", "forecast", "outlook", "triển vọng",
-    "nghịch lý", "nghich ly", "paradox", "bất thường", "bat thuong",
-    "đề xuất", "de xuat", "giải pháp", "giai phap", "khuyến nghị",
-    "phân tích sâu", "phan tich sau", "tại sao", "nguyên nhân"
+# ---------- Intent Detection (Phân tách Truy vấn vs Insights vs Chiến lược) ---
+INSIGHT_KEYWORDS = [
+    "insight", "insights", "nghịch lý", "nghich ly", "paradox",
+    "bất thường", "bat thuong", "tại sao", "nguyên nhân", "phân tích sâu", "phan tich sau"
+]
+STRATEGY_KEYWORDS = [
+    "chiến lược", "chien luoc", "strategy", "dự báo", "du bao",
+    "forecast", "outlook", "triển vọng", "đề xuất", "de xuat", "giải pháp", "giai phap", "khuyến nghị"
 ]
 
-def wants_deep_analysis(question: str, force_deep: bool = False) -> bool:
-    if force_deep:
-        return True
+def detect_requested_modes(question: str, force_deep: bool = False):
     q = question.lower()
-    return any(kw in q for kw in DEEP_KEYWORDS)
+    want_strategy = force_deep or any(kw in q for kw in STRATEGY_KEYWORDS)
+    want_insight = force_deep or want_strategy or any(kw in q for kw in INSIGHT_KEYWORDS)
+    return want_insight, want_strategy
 
 # ---------- Tolerant parsers ----------
 def sql_blocks(text):
@@ -432,7 +484,7 @@ def get_section(text, heading):
 def bullets(text):
     return [x.strip() for x in re.findall(r"^\s*[-*+]\s+(.+?)\s*$", text, flags=re.M) if x.strip()]
 
-def parse_final(text):
+def parse_insights_output(text):
     ans = get_section(text, "CONCLUSION") or text.strip()
     judgments = []
     for line in get_section(text, "TEST JUDGMENTS").splitlines():
@@ -447,6 +499,11 @@ def parse_final(text):
         "answer": ans,
         "basic_insights": bullets(get_section(text, "BASIC INSIGHTS")),
         "paradoxical_insights": bullets(get_section(text, "PARADOXICAL INSIGHTS")) or ["Không có insight nghịch lý đủ chắc được xác minh trong lượt này."],
+        "judgments": judgments
+    }
+
+def parse_strategy_output(text):
+    return {
         "strategy": {
             "short_term": bullets(get_section(text, "SHORT TERM")),
             "medium_term": bullets(get_section(text, "MEDIUM TERM")),
@@ -457,14 +514,13 @@ def parse_final(text):
             "medium_term": bullets(get_section(text, "MEDIUM TERM OUTLOOK")),
             "long_term": bullets(get_section(text, "LONG TERM OUTLOOK"))
         },
-        "limitations": bullets(get_section(text, "LIMITATIONS")),
-        "judgments": judgments
+        "limitations": bullets(get_section(text, "LIMITATIONS"))
     }
 
-# ---------- Stage 1: Analyst (Pivot Table Style Aggregations) ----------
-def analyst_plan(question, history_text, schema_text, max_queries=3):
+# ---------- Stage 1: Analyst (Dùng API Key 1 - Truy vấn & Top N) -------------
+def analyst_plan(question, history_text, schema_text, max_queries=2):
     prompt = f"""
-You are the BI PIVOT ANALYST stage.
+You are the BI PIVOT & TOP-N ANALYST stage.
 
 USER QUESTION:
 {question}
@@ -475,30 +531,25 @@ RECENT CONTEXT:
 AVAILABLE TABLES & COLUMNS:
 {schema_text}
 
-Create 1 to {max_queries} PIVOT-STYLE analytical queries that directly answer the user's request.
+Create 1 to {max_queries} PIVOT-STYLE or TOP-N analytical queries that directly answer the user's request.
 
-PIVOT & ANALYTICAL RULES:
+RULES:
 - Use SQLite SELECT/WITH syntax only.
 - Always wrap column names with spaces, accents, or special characters in double quotes, e.g. "Doanh thu", "Khu vực".
 - Use ONLY tables and columns that literally exist in AVAILABLE TABLES & COLUMNS above.
-- Design queries like Excel Pivot Tables:
-  + Group by 1-2 key dimensions (category, region, status, or strftime('%Y-%m', date_col) for time).
-  + Include clear aggregated metrics (COUNT, SUM, AVG, or conditional pivot columns `SUM(CASE WHEN ... THEN ... ELSE 0 END)`).
-  + Order results meaningfully (highest metric first or chronological for time series).
+- If the user asks for "Top 3", "Top 5", "Top 10", etc., sort descending (`ORDER BY ... DESC`) and apply the exact `LIMIT N`.
+- For general pivot questions, group by 1-2 dimensions and compute COUNT, SUM, AVG.
 
 Return ONLY markdown blocks in this exact format (no extra prose):
 ## A1 | short pivot table title
 '''sql
 SELECT ...
 '''
-## A2 | short pivot table title
-'''sql
-SELECT ...
-'''
 """.replace("'''", "`" * 3)
-    return parse_plan(ask_llm(prompt), "A", max_queries)
+    raw, used_key = ask_llm(prompt, role="query")
+    return parse_plan(raw, "A", max_queries), used_key
 
-def repair_failed_plan(stage_name, question, results, schema_text):
+def repair_failed_plan(stage_name, question, results, schema_text, role="query"):
     failed = [
         {"id": x["id"], "title": x["title"], "sql": x["sql"], "errors": x["messages"]}
         for x in results if x["status"] in {"BLOCKED", "ERROR"}
@@ -525,16 +576,16 @@ SELECT ...
 '''
 """.replace("'''", "`" * 3)
 
-    raw = ask_llm(prompt)
+    raw, _ = ask_llm(prompt, role=role)
     prefix = "A" if stage_name.lower().startswith("analyst") else "T"
     repaired = parse_plan(raw, prefix, len(failed))
     return {item["id"]: item for item in repaired}
 
-def repair_results_once(stage_name, question, results, tables, schema_text):
+def repair_results_once(stage_name, question, results, tables, schema_text, role="query"):
     if not any(x["status"] in {"BLOCKED", "ERROR"} for x in results):
         return results
     try:
-        repaired_map = repair_failed_plan(stage_name, question, results, schema_text)
+        repaired_map = repair_failed_plan(stage_name, question, results, schema_text, role=role)
     except Exception:
         return results
     if not repaired_map:
@@ -550,7 +601,7 @@ def repair_results_once(stage_name, question, results, tables, schema_text):
             new_results.append(old_item)
     return new_results
 
-# ---------- Stage 2: Paradox Hunter (Chỉ chạy khi bật chế độ sâu) ----------
+# ---------- Stage 2: Insights & Paradox Hunter (Dùng API Key 2) --------------
 def paradox_plan(question, primary, schema_text):
     evidence = [{"id": x["id"], "title": x["title"], "rows": x["records"][:6]} for x in primary]
     prompt = f"""
@@ -559,7 +610,7 @@ USER QUESTION: {question}
 PRIMARY PIVOT EVIDENCE: {evidence}
 AVAILABLE TABLES & COLUMNS: {schema_text}
 
-Create exactly 2 BROAD, falsifiable cross-tab queries that could reveal a surprising reversal or hidden anomaly.
+Create 1 to 2 BROAD cross-tab queries that could reveal a surprising reversal or hidden anomaly.
 Rules:
 - SQLite SELECT/WITH syntax only.
 - Wrap column names with spaces/accents in double quotes `"col_name"`.
@@ -570,33 +621,16 @@ Return only:
 '''sql
 SELECT ...
 '''
-## T2 | short test question
-'''sql
-SELECT ...
-'''
 """.replace("'''", "`" * 3)
-    return parse_plan(ask_llm(prompt), "T", 2)
+    raw, used_key = ask_llm(prompt, role="insight")
+    return parse_plan(raw, "T", 2), used_key
 
-def execute_plan(plan, tables):
-    out = []
-    for item in plan:
-        df, check = execute_query(item["sql"], tables)
-        out.append({
-            **item,
-            "status": check["status"],
-            "messages": check["messages"],
-            "records": df.to_dict(orient="records"),
-            "columns": df.columns.tolist()
-        })
-    return out
-
-# ---------- Stage 3: Final Judge + Strategist (Chỉ chạy khi bật chế độ sâu) ---
-def final_report(question, primary, tests):
+def extract_insights_report(question, primary, tests):
     p = [{"id": x["id"], "title": x["title"], "rows": x["records"][:10]} for x in primary if x["records"]]
     t = [{"id": x["id"], "title": x["title"], "rows": x["records"][:15]} for x in tests if x["records"]]
 
     prompt = f"""
-You are the FINAL DATA JUDGE + BUSINESS STRATEGIST.
+You are the SENIOR DATA INSIGHTS ANALYST.
 
 USER QUESTION:
 {question}
@@ -608,26 +642,51 @@ PARADOX TEST RESULTS:
 {t}
 
 CRITICAL INSTRUCTIONS:
-1. GROUNDED IN DATA ONLY: Base all numbers and insights strictly on the tables above.
-2. MANDATORY STRATEGY SECTIONS: Generate 1-2 actionable recommendations for EVERY time horizon (SHORT TERM, MEDIUM TERM, LONG TERM).
-3. FACTS ONLY IN INSIGHTS: 'BASIC INSIGHTS' and 'PARADOXICAL INSIGHTS' must contain ONLY descriptive facts and numbers. No advice or action verbs ("cần", "nên", "đề xuất") in Insights.
-4. OUTLOOKS: For each horizon, provide exactly 3 bullets: OUTLOOK, KPI, CONFIDENCE.
+1. GROUNDED IN DATA ONLY: Base all numbers and facts strictly on the tables above.
+2. FACTS ONLY: 'BASIC INSIGHTS' and 'PARADOXICAL INSIGHTS' must contain ONLY descriptive facts and numbers. Do NOT write strategic recommendations or action verbs ("cần", "nên", "đề xuất") here.
 
 Return EXACTLY this format:
 
 ## CONCLUSION
-[Short summary of findings]
+[Short summary of key findings]
 
 ## BASIC INSIGHTS
-- [Fact 1 with numbers]
-- [Fact 2 with numbers]
+- [Fact 1 with specific numbers]
+- [Fact 2 with specific numbers]
 
 ## TEST JUDGMENTS
 - [T1] SUPPORTED: ...
-- [T2] NOT SUPPORTED: ...
 
 ## PARADOXICAL INSIGHTS
-- [Fact 3 or "Không có insight nghịch lý đủ chắc được xác minh trong lượt này."]
+- [Surprising reversal/anomaly with numbers, or "Không có insight nghịch lý đủ chắc được xác minh trong lượt này."]
+
+Use the user's language (Vietnamese if user asked in Vietnamese).
+"""
+    raw, used_key = ask_llm(prompt, role="insight")
+    return parse_insights_output(raw), used_key
+
+# ---------- Stage 3: Hoạch định Chiến lược & Dự báo (Dùng API Key 3) ----------
+def generate_strategy_report(question, primary, insights_data):
+    p = [{"id": x["id"], "title": x["title"], "rows": x["records"][:8]} for x in primary if x["records"]]
+    prompt = f"""
+You are the CHIEF BUSINESS STRATEGIST.
+
+USER QUESTION:
+{question}
+
+PIVOT DATA SUMMARY:
+{p}
+
+VERIFIED INSIGHTS:
+- Summary: {insights_data.get('answer', '')}
+- Basic Insights: {insights_data.get('basic_insights', [])}
+- Paradoxical Insights: {insights_data.get('paradoxical_insights', [])}
+
+CRITICAL INSTRUCTIONS:
+1. Generate 1-2 concrete, actionable strategic recommendations for EVERY time horizon (SHORT TERM, MEDIUM TERM, LONG TERM) based strictly on the data and insights above.
+2. For each horizon, provide an OUTLOOK block with 3 bullets: OUTLOOK, KPI, CONFIDENCE.
+
+Return EXACTLY this format:
 
 ## SHORT TERM
 - [Actionable solution 1]
@@ -654,13 +713,27 @@ Return EXACTLY this format:
 - CONFIDENCE: LOW | MEDIUM | HIGH — [reason]
 
 ## LIMITATIONS
-- [Limitation or data gap]
+- [Data limitation or scope note]
 
 Use the user's language (Vietnamese if user asked in Vietnamese).
 """
-    return parse_final(ask_llm(prompt))
+    raw, used_key = ask_llm(prompt, role="strategy")
+    return parse_strategy_output(raw), used_key
 
-# ---------- Workflow Orchestrator (Chế độ Nhẹ vs Chế độ Sâu) ----------------
+def execute_plan(plan, tables):
+    out = []
+    for item in plan:
+        df, check = execute_query(item["sql"], tables)
+        out.append({
+            **item,
+            "status": check["status"],
+            "messages": check["messages"],
+            "records": df.to_dict(orient="records"),
+            "columns": df.columns.tolist()
+        })
+    return out
+
+# ---------- Workflow Orchestrator (Định tuyến 3 API Keys) ---------------------
 def empty_strategy():
     return {"short_term": [], "medium_term": [], "long_term": []}
 
@@ -672,12 +745,12 @@ def err_result(message, trace, primary=None, tests=None):
         "answer": message, "basic_insights": [], "paradoxical_insights": [],
         "strategy": empty_strategy(), "forecast": empty_forecast(), "limitations": [], "judgments": [],
         "primary_analyses": primary or [], "paradox_candidates": tests or [],
-        "stage_trace": trace, "error": True, "is_vision": False, "deep_mode": False
+        "stage_trace": trace, "error": True, "is_vision": False,
+        "has_insights": False, "has_strategy": False
     }
 
 def _build_fast_pivot_summary(usable_pivots: list) -> str:
-    """Tạo tóm tắt nhanh bằng Python từ các bảng Pivot vừa trích xuất (0 tốn API token)."""
-    lines = [f"Đã tổng hợp thành công **{len(usable_pivots)} bảng Pivot Table** theo yêu cầu:"]
+    lines = [f"Đã tổng hợp thành công **{len(usable_pivots)} bảng kết quả** theo yêu cầu:"]
     for item in usable_pivots:
         df = pd.DataFrame(item["records"])
         row_cnt = len(df)
@@ -687,48 +760,51 @@ def _build_fast_pivot_summary(usable_pivots: list) -> str:
             top_metric = num_cols[0]
             top_row = df.sort_values(top_metric, ascending=False).iloc[0]
             lines.append(
-                f"- **{item['id']} ({item['title']})**: {row_cnt} nhóm dữ liệu; dẫn đầu theo `{top_metric}` là **{top_row[first_col]}** ({top_row[top_metric]:,.2f})."
+                f"- **{item['id']} ({item['title']})**: {row_cnt} dòng; đứng đầu theo `{top_metric}` là **{top_row[first_col]}** ({top_row[top_metric]:,.2f})."
             )
         else:
             lines.append(f"- **{item['id']} ({item['title']})**: {row_cnt} dòng dữ liệu tổng hợp.")
-    lines.append("\nBạn có thể tải ngay báo cáo **Word (.docx)**, **PDF (.pdf)** hoặc **Excel (.xlsx)** ở các nút phía trên.")
     return "\n".join(lines)
 
-def ask_agent(question, history, tables, dataset_sig, force_deep=False):
-    deep_mode = wants_deep_analysis(question, force_deep=force_deep)
+def ask_agent(question, history, tables, force_deep=False):
+    want_insight, want_strategy = detect_requested_modes(question, force_deep=force_deep)
     schema_text = build_schema_description(tables)
     hist = "\n".join(f"{m['role']}: {m.get('content','')}" for m in history[-4:])
 
+    mode_label = (
+        "FULL (Query Key 1 -> Insights Key 2 -> Strategy Key 3)" if want_strategy
+        else ("INSIGHTS (Query Key 1 -> Insights Key 2)" if want_insight else "FAST QUERY & TOP-N (Chỉ dùng Key 1)")
+    )
     trace = {
-        "mode": "DEEP (Insights + Chiến lược + Dự báo)" if deep_mode else "FAST PIVOT & POWER BI (Nhẹ)",
-        "analyst": "RUNNING",
-        "paradox_hunter": "SKIPPED (Chỉ chạy khi yêu cầu Insights/Chiến lược)" if not deep_mode else "PENDING",
-        "strategist": "SKIPPED (Chỉ chạy khi yêu cầu Insights/Chiến lược)" if not deep_mode else "PENDING"
+        "mode": mode_label,
+        "query_stage": "RUNNING",
+        "insight_stage": "PENDING" if want_insight else "SKIPPED (Chỉ chạy khi hỏi Insights)",
+        "strategy_stage": "PENDING" if want_strategy else "SKIPPED (Chỉ chạy khi hỏi Chiến lược)"
     }
 
-    # Bước 1: Tạo bảng Pivot Table (Luôn chạy - chỉ 1 LLM call)
+    # BƯỚC 1: LUÔN DÙNG API KEY 1 (Truy vấn & Top N)
     try:
-        plan = analyst_plan(question, hist, schema_text, max_queries=4 if deep_mode else 2)
+        plan, key1_label = analyst_plan(question, hist, schema_text, max_queries=3 if want_insight else 2)
     except Exception as e:
-        trace["analyst"] = "FAILED"
-        return err_result(friendly_error(e, "Pivot Analyst"), trace)
+        trace["query_stage"] = "FAILED"
+        return err_result(friendly_error(e, "Truy vấn dữ liệu (Key 1)"), trace)
 
     if not plan:
-        trace["analyst"] = "FAILED"
-        return err_result("Chưa tạo được bảng Pivot phù hợp. Hãy thử nêu rõ tên cột cần nhóm hoặc tính tổng.", trace)
+        trace["query_stage"] = "FAILED"
+        return err_result("Chưa tạo được bảng truy vấn phù hợp. Hãy nêu rõ tên cột hoặc yêu cầu Top N cụ thể.", trace)
 
     primary = execute_plan(plan, tables)
-    primary = repair_results_once("Analyst", question, primary, tables, schema_text)
+    primary = repair_results_once("Analyst", question, primary, tables, schema_text, role="query")
     usable = [x for x in primary if x["status"] == "SAFE" and x["records"]]
 
     if not usable:
-        trace["analyst"] = "FAILED"
-        return err_result("Không trích xuất được dữ liệu hợp lệ cho bảng Pivot này.", trace, primary)
+        trace["query_stage"] = "FAILED"
+        return err_result("Không trích xuất được dữ liệu hợp lệ cho yêu cầu này.", trace, primary)
 
-    trace["analyst"] = f"COMPLETED — {len(usable)} bảng Pivot"
+    trace["query_stage"] = f"COMPLETED ({key1_label}) — {len(usable)} bảng"
 
-    # Nếu KHÔNG yêu cầu Insights / Chiến lược / Dự báo -> Trả về ngay kết quả Pivot & Power BI!
-    if not deep_mode:
+    # Nếu chỉ hỏi Top 3 / Pivot thông thường -> Trả về ngay (Tiết kiệm Key 2 & Key 3)
+    if not want_insight:
         return {
             "answer": _build_fast_pivot_summary(usable),
             "basic_insights": [],
@@ -742,38 +818,72 @@ def ask_agent(question, history, tables, dataset_sig, force_deep=False):
             "stage_trace": trace,
             "error": False,
             "is_vision": False,
-            "deep_mode": False
+            "has_insights": False,
+            "has_strategy": False
         }
 
-    # Bước 2 & 3: Chỉ chạy khi người dùng yêu cầu Insights / Chiến lược / Dự báo
-    trace["paradox_hunter"] = "RUNNING"
+    # BƯỚC 2: DÙNG API KEY 2 (Tìm Insights & Nghịch lý)
+    trace["insight_stage"] = "RUNNING"
+    tests = []
+    usable_tests = []
     try:
-        test_plan = paradox_plan(question, usable, schema_text)
+        test_plan, _ = paradox_plan(question, usable, schema_text)
+        if test_plan:
+            tests = execute_plan(test_plan, tables)
+            tests = repair_results_once("Paradox Hunter", question, tests, tables, schema_text, role="insight")
+            usable_tests = [x for x in tests if x["status"] == "SAFE" and x["records"]]
     except Exception:
-        test_plan = []
+        tests = []
 
-    tests = execute_plan(test_plan, tables) if test_plan else []
-    if tests:
-        tests = repair_results_once("Paradox Hunter", question, tests, tables, schema_text)
-    usable_tests = [x for x in tests if x["status"] == "SAFE" and x["records"]]
-    trace["paradox_hunter"] = f"COMPLETED — {len(usable_tests)} bảng kiểm chứng" if test_plan else "SKIPPED"
-
-    trace["strategist"] = "RUNNING"
     try:
-        report = final_report(question, usable, usable_tests)
+        insights_data, key2_label = extract_insights_report(question, usable, usable_tests)
+        trace["insight_stage"] = f"COMPLETED ({key2_label})"
     except Exception as e:
-        trace["strategist"] = "FAILED"
-        return err_result(friendly_error(e, "Insights & Strategist"), trace, primary, tests)
+        trace["insight_stage"] = "FAILED"
+        return err_result(friendly_error(e, "Tìm Insights (Key 2)"), trace, primary, tests)
 
-    trace["strategist"] = "COMPLETED"
+    if not want_strategy:
+        return {
+            "answer": insights_data["answer"],
+            "basic_insights": insights_data["basic_insights"],
+            "paradoxical_insights": insights_data["paradoxical_insights"],
+            "judgments": insights_data["judgments"],
+            "strategy": empty_strategy(),
+            "forecast": empty_forecast(),
+            "limitations": [],
+            "primary_analyses": primary,
+            "paradox_candidates": tests,
+            "stage_trace": trace,
+            "error": False,
+            "is_vision": False,
+            "has_insights": True,
+            "has_strategy": False
+        }
+
+    # BƯỚC 3: DÙNG API KEY 3 (Hoạch định Chiến lược & Dự báo)
+    trace["strategy_stage"] = "RUNNING"
+    try:
+        strat_data, key3_label = generate_strategy_report(question, usable, insights_data)
+        trace["strategy_stage"] = f"COMPLETED ({key3_label})"
+    except Exception as e:
+        trace["strategy_stage"] = "FAILED"
+        return err_result(friendly_error(e, "Hoạch định Chiến lược (Key 3)"), trace, primary, tests)
+
     return {
-        **report,
+        "answer": insights_data["answer"],
+        "basic_insights": insights_data["basic_insights"],
+        "paradoxical_insights": insights_data["paradoxical_insights"],
+        "judgments": insights_data["judgments"],
+        "strategy": strat_data["strategy"],
+        "forecast": strat_data["forecast"],
+        "limitations": strat_data["limitations"],
         "primary_analyses": primary,
         "paradox_candidates": tests,
         "stage_trace": trace,
         "error": False,
         "is_vision": False,
-        "deep_mode": True
+        "has_insights": True,
+        "has_strategy": True
     }
 
 # ==============================================================================
@@ -785,9 +895,15 @@ def _clean_md(text: str) -> str:
     return cleaned.strip()
 
 def _strip_accents(text: str) -> str:
-    text = text.replace("đ", "d").replace("Đ", "D")
+    replacements = {
+        "đ": "d", "Đ": "D", "×": "x", "—": "-", "–": "-",
+        "→": "->", "←": "<-", "•": "-", "“": '"', "”": '"', "’": "'"
+    }
+    for k, v in replacements.items():
+        text = text.replace(k, v)
     nfkd = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in nfkd if not unicodedata.combining(c))
+    ascii_only = "".join(c for c in nfkd if not unicodedata.combining(c))
+    return ascii_only.encode("latin-1", errors="ignore").decode("latin-1")
 
 def _soft_wrap_long_tokens(text: str, max_len: int = 55) -> str:
     words = text.split(" ")
@@ -827,8 +943,9 @@ def build_docx_report(question: str, r: dict) -> bytes:
     style.font.name = "Arial"
     style.font.size = Pt(11)
 
-    is_deep = bool(r.get("deep_mode"))
-    title_text = "BÁO CÁO PIVOT TABLE, INSIGHTS & CHIẾN LƯỢC AI" if is_deep else "BÁO CÁO TỔNG HỢP PIVOT TABLE (POWER BI)"
+    has_ins = bool(r.get("has_insights"))
+    has_str = bool(r.get("has_strategy"))
+    title_text = "BÁO CÁO PIVOT TABLE, INSIGHTS & CHIẾN LƯỢC AI" if (has_ins or has_str) else "BÁO CÁO TỔNG HỢP PIVOT TABLE (POWER BI)"
     doc.add_heading(title_text, level=0)
 
     now_str = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
@@ -853,7 +970,7 @@ def build_docx_report(question: str, r: dict) -> bytes:
         if valid_pivots:
             doc.add_heading("2. Bảng số liệu Pivot Table", level=1)
             for item in valid_pivots:
-                doc.add_heading(f"{item['id']} — {item['title']}", level=2)
+                doc.add_heading(f"{item['id']} - {item['title']}", level=2)
                 df_p = pd.DataFrame(item["records"]).head(25)
                 tbl = doc.add_table(rows=1, cols=len(df_p.columns))
                 tbl.style = "Table Grid"
@@ -864,8 +981,7 @@ def build_docx_report(question: str, r: dict) -> bytes:
                     for c_idx, val in enumerate(row_vals):
                         row_cells[c_idx].text = "" if pd.isna(val) else str(val)
 
-        # Chỉ xuất Insights, Chiến lược, Dự báo nếu có dữ liệu (khi được yêu cầu)
-        if is_deep:
+        if has_ins:
             doc.add_heading("3. Insight cơ bản & Insight nghịch lý", level=1)
             for item in r.get("basic_insights") or []:
                 doc.add_paragraph(_clean_md(item), style="List Bullet")
@@ -875,6 +991,7 @@ def build_docx_report(question: str, r: dict) -> bytes:
             for item in r.get("paradoxical_insights") or []:
                 doc.add_paragraph(_clean_md(item), style="List Bullet")
 
+        if has_str:
             doc.add_heading("4. Đề xuất chiến lược & Dự báo (Outlook)", level=1)
             strat = r.get("strategy", empty_strategy())
             fore = r.get("forecast", empty_forecast())
@@ -937,7 +1054,6 @@ def build_pdf_report(question: str, r: dict) -> bytes:
         usable_w = pdf.w - pdf.l_margin - pdf.r_margin
         col_w = max(18.0, usable_w / max(1, len(cols)))
 
-        # Header
         pdf.set_font(font_family, "B", 8.5)
         pdf.set_fill_color(230, 236, 245)
         for c in cols:
@@ -945,7 +1061,6 @@ def build_pdf_report(question: str, r: dict) -> bytes:
             pdf.cell(col_w, 6.5, label, border=1, fill=True)
         pdf.ln()
 
-        # Rows
         pdf.set_font(font_family, "", 8.5)
         for _, row in df_show.iterrows():
             for c in df_show.columns:
@@ -955,8 +1070,9 @@ def build_pdf_report(question: str, r: dict) -> bytes:
             pdf.ln()
         pdf.ln(2)
 
-    is_deep = bool(r.get("deep_mode"))
-    title_text = "BÁO CÁO PIVOT TABLE, INSIGHTS & CHIẾN LƯỢC AI" if is_deep else "BÁO CÁO TỔNG HỢP PIVOT TABLE (POWER BI)"
+    has_ins = bool(r.get("has_insights"))
+    has_str = bool(r.get("has_strategy"))
+    title_text = "BÁO CÁO PIVOT TABLE, INSIGHTS & CHIẾN LƯỢC AI" if (has_ins or has_str) else "BÁO CÁO TỔNG HỢP PIVOT TABLE (POWER BI)"
     write_heading(title_text, size=14)
 
     now_str = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
@@ -980,10 +1096,10 @@ def build_pdf_report(question: str, r: dict) -> bytes:
         if valid_pivots:
             write_heading("2. Bảng số liệu Pivot Table", size=12)
             for item in valid_pivots:
-                write_heading(f"{item['id']} — {item['title']}", size=10.5)
+                write_heading(f"{item['id']} - {item['title']}", size=10.5)
                 write_pivot_table(pd.DataFrame(item["records"]))
 
-        if is_deep:
+        if has_ins:
             write_heading("3. Insight cơ bản & Insight nghịch lý", size=12)
             for item in r.get("basic_insights") or []:
                 write_body(item, bullet=True)
@@ -993,6 +1109,7 @@ def build_pdf_report(question: str, r: dict) -> bytes:
             for item in r.get("paradoxical_insights") or []:
                 write_body(item, bullet=True)
 
+        if has_str:
             write_heading("4. Đề xuất chiến lược & Dự báo (Outlook)", size=12)
             strat = r.get("strategy", empty_strategy())
             fore = r.get("forecast", empty_forecast())
@@ -1036,19 +1153,20 @@ if "chats" not in st.session_state:
     st.session_state.chats = {}
 if "current_chat_id" not in st.session_state or st.session_state.current_chat_id not in st.session_state.chats:
     create_chat()
-if "user_gemini_api_key" not in st.session_state:
-    st.session_state["user_gemini_api_key"] = ""
+for k_name in ["api_key_query", "api_key_insight", "api_key_strategy"]:
+    if k_name not in st.session_state:
+        st.session_state[k_name] = ""
 
 with st.sidebar:
     st.markdown("### 🔥 Group 3 - TINE313")
     st.markdown("---")
 
-    # 1. TẢI LÊN BẤT KỲ FILE EXCEL / CSV NÀO (CHẠY NGAY POWER BI & PIVOT KHÔNG CẦN API KEY)
+    # 1. TẢI LÊN BẤT KỲ FILE EXCEL / CSV NÀO
     st.markdown("📂 **1. Nguồn dữ liệu (Excel / CSV)**")
     uploaded_dataset = st.file_uploader(
         "Tải lên file Excel hoặc CSV bất kỳ:",
         type=["xlsx", "xls", "csv"],
-        help="Tự động tạo Dashboard Power BI & Pivot Table ngay lập tức."
+        help="Tự động dựng thẻ KPI Power BI & Pivot Table ngay khi tải lên."
     )
 
     if uploaded_dataset is not None:
@@ -1067,23 +1185,37 @@ with st.sidebar:
 
     st.markdown("---")
 
-    # 2. Ô NHẬP 1 API KEY GOOGLE AI STUDIO (CHỈ CẦN KHI CHAT VỚI AI)
-    st.markdown("🔑 **2. Google AI Studio API Key**")
-    api_input = st.text_input(
-        "Dán API Key:",
-        value=st.session_state["user_gemini_api_key"],
+    # 2. CẤU HÌNH 3 API KEYS RIÊNG BIỆT
+    st.markdown("🔑 **2. Cấu hình 3 Google AI Studio Keys**")
+    k1_in = st.text_input(
+        "Key 1 — Truy vấn & Top N (VD: Top 3...):",
+        value=st.session_state["api_key_query"],
         type="password",
-        placeholder="AIzaSy...",
-        label_visibility="collapsed"
+        placeholder="AIzaSy... (Key 1: Query / Top N)"
     )
-    if st.button("✅ Lưu API Key", use_container_width=True):
-        st.session_state["user_gemini_api_key"] = api_input.strip()
+    k2_in = st.text_input(
+        "Key 2 — Tìm Insights & Nghịch lý:",
+        value=st.session_state["api_key_insight"],
+        type="password",
+        placeholder="AIzaSy... (Key 2: Insights)"
+    )
+    k3_in = st.text_input(
+        "Key 3 — Hoạch định Chiến lược:",
+        value=st.session_state["api_key_strategy"],
+        type="password",
+        placeholder="AIzaSy... (Key 3: Strategy)"
+    )
+
+    if st.button("✅ Lưu 3 API Keys", use_container_width=True):
+        st.session_state["api_key_query"] = k1_in.strip()
+        st.session_state["api_key_insight"] = k2_in.strip()
+        st.session_state["api_key_strategy"] = k3_in.strip()
         st.rerun()
 
-    if get_user_api_key():
-        st.success("🟢 Đã nhận API Key")
-    else:
-        st.caption("💡 Chỉ cần nhập Key khi muốn chat với AI; Power BI & Pivot tự động bên phải chạy miễn phí.")
+    s1 = "🟢 Key 1" if st.session_state["api_key_query"] else "⚪ Key 1"
+    s2 = "🟢 Key 2" if st.session_state["api_key_insight"] else "⚪ Key 2"
+    s3 = "🟢 Key 3" if st.session_state["api_key_strategy"] else "⚪ Key 3"
+    st.caption(f"Trạng thái: {s1} | {s2} | {s3}")
 
     st.markdown("---")
     if st.button("➕ Chat Mới", type="primary", use_container_width=True):
@@ -1138,7 +1270,68 @@ with st.sidebar:
 current = st.session_state.chats[st.session_state.current_chat_id]
 history = current["messages"]
 
-# ---------- UI HELPERS ----------
+# ---------- UI HELPERS (KPI CARDS + POWER BI + PIVOT) -----------------------
+def _fmt_kpi_num(val) -> str:
+    try:
+        v = float(val)
+        if abs(v) >= 1_000_000_000:
+            return f"{v / 1_000_000_000:,.2f}B"
+        if abs(v) >= 1_000_000:
+            return f"{v / 1_000_000:,.2f}M"
+        if v.is_integer():
+            return f"{int(v):,}"
+        return f"{v:,.2f}"
+    except Exception:
+        return str(val)
+
+def render_powerbi_kpi_cards(df: pd.DataFrame, primary_num_col: str = None, cat_col: str = None):
+    """Hiển thị dãy 4 ô vuông KPI tổng quát ngay trên đầu biểu đồ chuẩn Power BI."""
+    if df is None or df.empty:
+        return
+
+    num_cols = [c for c in df.select_dtypes(include="number").columns if not _is_id_like(c)]
+    if not num_cols:
+        num_cols = df.select_dtypes(include="number").columns.tolist()
+
+    metric_col = primary_num_col if (primary_num_col in num_cols) else (num_cols[0] if num_cols else None)
+    c1, c2, c3, c4 = st.columns(4)
+
+    with c1:
+        st.metric(label="📦 Tổng số dòng (Records)", value=f"{len(df):,}")
+
+    if metric_col:
+        s_valid = pd.to_numeric(df[metric_col], errors="coerce").dropna()
+        total_val = s_valid.sum() if not s_valid.empty else 0
+        avg_val = s_valid.mean() if not s_valid.empty else 0
+        max_val = s_valid.max() if not s_valid.empty else 0
+
+        with c2:
+            st.metric(label=f"💰 Tổng {metric_col}", value=_fmt_kpi_num(total_val))
+        with c3:
+            st.metric(label=f"📊 Trung bình {metric_col}", value=_fmt_kpi_num(avg_val))
+        with c4:
+            if cat_col and cat_col in df.columns and not df[cat_col].dropna().empty:
+                top_grp = df.groupby(cat_col)[metric_col].sum().sort_values(ascending=False)
+                top_name = str(top_grp.index[0])[:22]
+                st.metric(
+                    label=f"🏆 Dẫn đầu ({cat_col})",
+                    value=top_name,
+                    delta=f"{_fmt_kpi_num(top_grp.iloc[0])}"
+                )
+            else:
+                st.metric(label=f"🚀 Cao nhất ({metric_col})", value=_fmt_kpi_num(max_val))
+    else:
+        non_num = df.columns.tolist()
+        with c2:
+            st.metric(label="📋 Số cột dữ liệu", value=f"{len(non_num)}")
+        with c3:
+            first_c = non_num[0]
+            st.metric(label=f"🏷️ Số nhóm ({first_c})", value=f"{df[first_c].nunique():,}")
+        with c4:
+            first_c = non_num[0]
+            top_mode = df[first_c].mode().iloc[0] if not df[first_c].mode().empty else "N/A"
+            st.metric(label=f"🏆 Phổ biến nhất ({first_c})", value=str(top_mode)[:22])
+
 def render_list(items, empty):
     vals = [str(x).strip() for x in (items or []) if str(x).strip()]
     if not vals:
@@ -1149,19 +1342,11 @@ def render_list(items, empty):
 
 def render_audit(r):
     t = r.get("stage_trace", {})
-    with st.expander("🔍 Trạng thái xử lý"):
-        st.markdown(f"- **Chế độ:** {t.get('mode', 'FAST')}")
-        st.markdown(f"- **1. Pivot Builder:** {t.get('analyst', 'UNKNOWN')}")
-        st.markdown(f"- **2. Paradox Hunter:** {t.get('paradox_hunter', 'SKIPPED')}")
-        st.markdown(f"- **3. Insights & Strategist:** {t.get('strategist', 'SKIPPED')}")
-
-def analysis_frames(r):
-    out = []
-    for item in r.get("primary_analyses", []):
-        df = pd.DataFrame(item.get("records", []))
-        if not df.empty:
-            out.append((item, df))
-    return out
+    with st.expander("🔍 Lộ trình xử lý & Phân bổ 3 API Keys"):
+        st.markdown(f"- **Chế độ chạy:** {t.get('mode', 'FAST')}")
+        st.markdown(f"- **1. Truy vấn & Top N (Key 1):** {t.get('query_stage', 'UNKNOWN')}")
+        st.markdown(f"- **2. Tìm Insights (Key 2):** {t.get('insight_stage', 'SKIPPED')}")
+        st.markdown(f"- **3. Hoạch định Chiến lược (Key 3):** {t.get('strategy_stage', 'SKIPPED')}")
 
 def render_interactive_dashboard(pivots_list, key_prefix, raw_tables):
     frames = []
@@ -1171,12 +1356,12 @@ def render_interactive_dashboard(pivots_list, key_prefix, raw_tables):
             frames.append((item, df))
 
     tab_chart, tab_pivot, tab_summary = st.tabs([
-        "📈 Biểu đồ Power BI (Charts)",
+        "📈 Biểu đồ & Thẻ KPI Power BI",
         "🧮 Bảng Pivot xoay tự do (Interactive Matrix)",
         "📑 Các bảng Pivot tổng hợp"
     ])
 
-    # TAB 1: BIỂU ĐỒ POWER BI TƯƠNG TÁC
+    # TAB 1: THẺ KPI + BIỂU ĐỒ POWER BI TƯƠNG TÁC
     with tab_chart:
         all_sources = {}
         for item, df in frames:
@@ -1200,6 +1385,8 @@ def render_interactive_dashboard(pivots_list, key_prefix, raw_tables):
                     plot_df = df.copy()
                     chart_type = "Table"
                     show_table = False
+                    x_col = df.columns[0]
+                    y_col = None
                 else:
                     all_cols = df.columns.tolist()
                     categorical_cols = [c for c in all_cols if c not in numeric_cols]
@@ -1249,6 +1436,14 @@ def render_interactive_dashboard(pivots_list, key_prefix, raw_tables):
                     plot_df = plot_df.head(int(top_n))
 
             with col_graph:
+                # Dãy 4 ô vuông KPI tổng quát nằm ngay trên đầu biểu đồ
+                render_powerbi_kpi_cards(
+                    plot_df if not plot_df.empty else df,
+                    primary_num_col=y_col,
+                    cat_col=x_col if x_col not in (numeric_cols or []) else None
+                )
+                st.markdown("")
+
                 if not numeric_cols:
                     st.dataframe(plot_df, use_container_width=True, hide_index=True)
                 elif plot_df.empty:
@@ -1339,11 +1534,11 @@ def render_interactive_dashboard(pivots_list, key_prefix, raw_tables):
                         pv_display = pv_result.reset_index().round(2)
                         st.dataframe(pv_display, use_container_width=True, hide_index=True)
 
-                        # Xuất bảng Pivot đang xoay ra Word / PDF / Excel
                         custom_report_obj = {
-                            "answer": f"Bảng Pivot Table tùy chỉnh theo Hàng: {', '.join(row_fields)}" + (f" × Cột: {', '.join(col_fields)}" if col_fields else "") + f" | Giá trị: {agg_label} của {val_field}.",
+                            "answer": f"Bảng Pivot Table tùy chỉnh theo Hàng: {', '.join(row_fields)}" + (f" x Cột: {', '.join(col_fields)}" if col_fields else "") + f" | Giá trị: {agg_label} của {val_field}.",
                             "primary_analyses": [{"id": "PV1", "title": f"Pivot {val_field} theo {', '.join(row_fields)}", "records": pv_display.to_dict(orient="records")}],
-                            "deep_mode": False,
+                            "has_insights": False,
+                            "has_strategy": False,
                             "is_vision": False
                         }
                         b1, b2, b3 = st.columns(3)
@@ -1400,7 +1595,7 @@ def render_interactive_dashboard(pivots_list, key_prefix, raw_tables):
                 )
 
 # ==============================================================================
-# ---------- DYNAMIC BASELINE FORECAST (CHỈ HIỆN KHI YÊU CẦU DỰ BÁO) -----------
+# ---------- DYNAMIC BASELINE FORECAST (CHỈ HIỆN KHI YÊU CẦU CHIẾN LƯỢC) ------
 # ==============================================================================
 def _detect_time_and_kpi_candidates(tables: dict) -> list:
     candidates = []
@@ -1571,32 +1766,40 @@ def render_report(r, key_prefix, raw_tables, question=""):
         return
 
     if r.get("is_vision"):
-        st.success("👁️ AI Vision Agent đã hoàn tất phân tích biểu đồ.")
+        st.success("👁️ AI Vision Agent (Key 1) đã hoàn tất phân tích biểu đồ.")
         render_export_buttons(question, r, key_prefix)
         st.markdown(r["answer"])
         return
 
-    is_deep = bool(r.get("deep_mode"))
-    if is_deep:
-        st.success("🧠 Hoàn tất báo cáo chuyên sâu: Pivot Table + Insights + Chiến lược & Dự báo.")
+    has_ins = bool(r.get("has_insights"))
+    has_str = bool(r.get("has_strategy"))
+
+    if has_str:
+        st.success("🧠 Hoàn tất báo cáo toàn diện: Truy vấn (Key 1) → Insights (Key 2) → Chiến lược & Dự báo (Key 3).")
+    elif has_ins:
+        st.success("🔎 Hoàn tất truy vấn (Key 1) & phân tích Insights (Key 2).")
     else:
-        st.success("⚡ Hoàn tất báo cáo nhanh: Pivot Table & Power BI (Gõ từ khóa *'insights'*, *'chiến lược'*, *'dự báo'* nếu cần phân tích sâu).")
+        st.success("⚡ Hoàn tất truy vấn số liệu / Top N (Key 1). Gõ từ khóa *'insights'* (Key 2) hoặc *'chiến lược'* (Key 3) khi cần.")
 
     render_export_buttons(question, r, key_prefix)
     render_audit(r)
 
-    if not is_deep:
+    if not has_ins and not has_str:
         st.markdown(r["answer"])
         render_interactive_dashboard(r.get("primary_analyses", []), f"{key_prefix}_fast", raw_tables)
         return
 
-    # Giao diện đầy đủ chỉ hiện khi được yêu cầu phân tích sâu
-    a, b, c = st.tabs(["📊 Power BI & Pivot Table", "🧠 Insights & Kiểm chứng", "💡 Chiến lược & Dự báo"])
-    with a:
+    tabs_labels = ["📊 Power BI & Pivot Table", "🧠 Insights & Kiểm chứng (Key 2)"]
+    if has_str:
+        tabs_labels.append("💡 Chiến lược & Dự báo (Key 3)")
+    tabs = st.tabs(tabs_labels)
+
+    with tabs[0]:
         st.markdown("### Kết luận tổng quan")
         st.markdown(r["answer"])
         render_interactive_dashboard(r.get("primary_analyses", []), f"{key_prefix}_deep", raw_tables)
-    with b:
+
+    with tabs[1]:
         st.markdown("### 1. Insight cơ bản")
         render_list(r.get("basic_insights", []), "No basic insight produced.")
         st.markdown("### 2. Insight nghịch lý")
@@ -1610,31 +1813,34 @@ def render_report(r, key_prefix, raw_tables, question=""):
             j = jm.get(x["id"])
             if j:
                 (st.success if j["supported"] else st.warning)(("SUPPORTED — " if j["supported"] else "NOT SUPPORTED — ") + j["reason"])
-        if r.get("limitations"):
-            with st.expander("⚠️ Giới hạn diễn giải"):
-                render_list(r["limitations"], "")
-    with c:
-        s = r.get("strategy", empty_strategy())
-        f = r.get("forecast", empty_forecast())
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            st.markdown("### ⚡ Ngắn hạn")
-            render_list(s.get("short_term", []), "No short-term recommendation.")
-            st.markdown("#### 🔮 Dự báo")
-            render_outlook(f.get("short_term", []))
-        with c2:
-            st.markdown("### 🧭 Trung hạn")
-            render_list(s.get("medium_term", []), "No medium-term recommendation.")
-            st.markdown("#### 🔮 Dự báo")
-            render_outlook(f.get("medium_term", []))
-        with c3:
-            st.markdown("### 🏗️ Dài hạn")
-            render_list(s.get("long_term", []), "No long-term recommendation.")
-            st.markdown("#### 🔮 Dự báo")
-            render_outlook(f.get("long_term", []))
 
-        st.markdown("---")
-        render_baseline_forecast(f"{key_prefix}_forecast", raw_tables)
+    if has_str:
+        with tabs[2]:
+            s = r.get("strategy", empty_strategy())
+            f = r.get("forecast", empty_forecast())
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                st.markdown("### ⚡ Ngắn hạn")
+                render_list(s.get("short_term", []), "No short-term recommendation.")
+                st.markdown("#### 🔮 Dự báo")
+                render_outlook(f.get("short_term", []))
+            with c2:
+                st.markdown("### 🧭 Trung hạn")
+                render_list(s.get("medium_term", []), "No medium-term recommendation.")
+                st.markdown("#### 🔮 Dự báo")
+                render_outlook(f.get("medium_term", []))
+            with c3:
+                st.markdown("### 🏗️ Dài hạn")
+                render_list(s.get("long_term", []), "No long-term recommendation.")
+                st.markdown("#### 🔮 Dự báo")
+                render_outlook(f.get("long_term", []))
+
+            if r.get("limitations"):
+                with st.expander("⚠️ Giới hạn diễn giải"):
+                    render_list(r["limitations"], "")
+
+            st.markdown("---")
+            render_baseline_forecast(f"{key_prefix}_forecast", raw_tables)
 
 def render_message(m, msg_index, raw_tables, prev_question=""):
     with st.chat_message(m["role"]):
@@ -1653,18 +1859,19 @@ def render_message(m, msg_index, raw_tables, prev_question=""):
 
 # ---------- MAIN PAGE ----------
 st.title("📊 Power BI & Pivot Table AI Agent")
-st.markdown("Tự động tạo báo cáo **Power BI & Pivot Table** từ bất kỳ file Excel/CSV nào — Chỉ phân tích sâu *(Insights, Chiến lược, Dự báo)* khi được yêu cầu")
+st.markdown("Tự động dựng **Thẻ KPI tổng quát & Biểu đồ Power BI** — Phân tách **3 API Keys** chuyên biệt cho Truy vấn, Insights và Chiến lược")
 st.markdown("🔥 **Agent phát triển bởi: Group 3 - TINE313** 🔥")
 
 # ==============================================================================
-# ---------- KHU VỰC TỰ ĐỘNG: POWER BI & PIVOT TABLE NGAY KHI TẢI FILE ---------
+# ---------- KHU VỰC TỰ ĐỘNG: POWER BI KPI CARDS & PIVOT TABLE ----------------
 # ==============================================================================
 if active_tables:
     instant_pivots = generate_instant_pivots(active_tables)
     auto_report_obj = {
         "answer": f"Báo cáo Pivot Table & Power BI tự động từ nguồn dữ liệu {dataset_label} ({len(instant_pivots)} bảng Pivot được tổng hợp).",
         "primary_analyses": instant_pivots,
-        "deep_mode": False,
+        "has_insights": False,
+        "has_strategy": False,
         "is_vision": False
     }
 
@@ -1681,7 +1888,7 @@ if active_tables:
                 st.dataframe(t_df.head(50), use_container_width=True, hide_index=True)
 
 st.markdown("---")
-st.subheader("💬 Trợ lý AI tạo Pivot theo yêu cầu & Phân tích chuyên sâu")
+st.subheader("💬 Trợ lý AI Phân Tích (3 API Keys Chuyên Biệt)")
 
 for i, m in enumerate(history):
     prev_q = history[i - 1].get("content", "") if i > 0 and history[i - 1].get("role") == "user" else ""
@@ -1690,22 +1897,22 @@ for i, m in enumerate(history):
 col_up, col_opt = st.columns([2, 1])
 with col_up:
     uploaded_chart = st.file_uploader(
-        "🖼️ Kéo thả ảnh biểu đồ vào đây để AI đọc (Tùy chọn):",
+        "🖼️ Kéo thả ảnh biểu đồ vào đây để AI đọc (Dùng Key 1):",
         type=["png", "jpg", "jpeg"]
     )
 with col_opt:
     st.markdown("<br>", unsafe_allow_html=True)
     force_deep_mode = st.checkbox(
-        "🧠 Kèm Insights, Chiến lược & Dự báo",
+        "🧠 Chạy đủ cả Insights (Key 2) & Chiến lược (Key 3)",
         value=False,
-        help="Tắt = Chạy siêu nhẹ (chỉ tạo Pivot Table & xuất Word/PDF). Bật = Chạy phân tích sâu."
+        help="Tắt = Chỉ dùng Key 1 cho câu hỏi Top N / Pivot. Bật = Chạy đủ 3 Keys."
     )
 
-question = st.chat_input("VD: Tạo bảng Pivot tổng hợp doanh thu theo khu vực và tháng (hoặc thêm 'kèm insights & chiến lược')...")
+question = st.chat_input("VD: Top 3 sản phẩm doanh thu cao nhất? (Dùng Key 1) | Tìm insights & chiến lược tăng trưởng (Dùng Key 2 & 3)...")
 
 if question:
-    if not get_user_api_key():
-        st.error("⚠️ Bạn chưa nhập Google AI Studio API Key! Hãy dán key vào ô bên thanh trái và bấm **✅ Lưu API Key**.")
+    if not has_any_api_key():
+        st.error("⚠️ Bạn chưa nhập API Key! Hãy dán ít nhất **Key 1** vào thanh bên trái và bấm **✅ Lưu 3 API Keys**.")
         st.stop()
 
     if not uploaded_chart and not active_tables:
@@ -1720,18 +1927,25 @@ if question:
             st.image(img_bytes, width=400)
         st.markdown(question)
 
-    is_deep_req = wants_deep_analysis(question, force_deep=force_deep_mode)
-    spinner_msg = "🧠 Đang chạy phân tích sâu (Pivot + Insights + Chiến lược + Dự báo)..." if is_deep_req else "⚡ Đang tạo bảng Pivot Table theo yêu cầu..."
+    want_ins, want_str = detect_requested_modes(question, force_deep=force_deep_mode)
+    if img_b64:
+        spinner_msg = "👁️ Đang đọc biểu đồ bằng Key 1..."
+    elif want_str:
+        spinner_msg = "🧠 Đang chạy 3 Keys: Truy vấn (Key 1) → Insights (Key 2) → Chiến lược (Key 3)..."
+    elif want_ins:
+        spinner_msg = "🔎 Đang chạy Truy vấn (Key 1) → Tìm Insights (Key 2)..."
+    else:
+        spinner_msg = "⚡ Đang xử lý câu hỏi bằng Key 1..."
 
     with st.spinner(spinner_msg):
         if img_b64:
             try:
-                vision_text = ask_vision(question, img_b64)
-                result = {"answer": vision_text, "error": False, "is_vision": True, "deep_mode": False}
+                vision_text, _ = ask_vision(question, img_b64)
+                result = {"answer": vision_text, "error": False, "is_vision": True, "has_insights": False, "has_strategy": False}
             except Exception as e:
-                result = {"answer": f"Lỗi đọc ảnh từ Gemini Vision: {e}", "error": True, "is_vision": True, "deep_mode": False}
+                result = {"answer": f"Lỗi đọc ảnh từ Gemini Vision: {e}", "error": True, "is_vision": True, "has_insights": False, "has_strategy": False}
         else:
-            result = ask_agent(question, history, active_tables, dataset_sig, force_deep=force_deep_mode)
+            result = ask_agent(question, history, active_tables, force_deep=force_deep_mode)
 
     history.append({"role": "user", "content": question, "image": img_b64})
     history.append({"role": "assistant", "content": result["answer"], "result": result})
