@@ -323,7 +323,7 @@ def execute_query(sql: str, tables: dict, max_rows: int = 120):
 # ==============================================================================
 # ---------- QUẢN LÝ 3 API KEYS RIÊNG BIỆT (QUERY / INSIGHTS / STRATEGY) -------
 # ==============================================================================
-FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+FALLBACK_MODELS = ["gemini-3.6-flash", "gemini-3.6-flash-lite"]
 
 ROLE_LABELS = {
     "query": "API Key 1 (Truy vấn & Top N)",
