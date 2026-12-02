@@ -10,6 +10,10 @@ import unicodedata
 import uuid
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.font_manager import FontProperties
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -18,7 +22,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 try:
     from docx import Document
-    from docx.shared import Pt
+    from docx.shared import Inches, Pt
     HAS_DOCX = True
 except ImportError:
     HAS_DOCX = False
@@ -244,7 +248,6 @@ def analyze_preliminary_data(tables: dict, dataset_name: str) -> dict:
         dup_rows = int(df.duplicated().sum())
         col_types = classify_table_columns(df)
 
-        # Tìm khoảng thời gian nếu có cột ngày
         date_range_str = "Không có cột thời gian"
         if col_types["dates"]:
             d_col = col_types["dates"][0]
@@ -252,7 +255,6 @@ def analyze_preliminary_data(tables: dict, dataset_name: str) -> dict:
             if not parsed.empty:
                 date_range_str = f"{parsed.min().strftime('%d/%m/%Y')} đến {parsed.max().strftime('%d/%m/%Y')} (theo cột `{d_col}`)"
 
-        # Tóm tắt các chỉ số số học chính
         metric_highlights = []
         for m_col in col_types["metrics"][:3]:
             s = pd.to_numeric(df[m_col], errors="coerce").dropna()
@@ -285,7 +287,6 @@ def analyze_preliminary_data(tables: dict, dataset_name: str) -> dict:
             "col_details": col_details
         })
 
-        # Diễn giải dữ liệu cho biết gì
         cats_preview = ", ".join(f"`{c}`" for c in col_types["categories"][:4]) or "chưa có cột phân nhóm rõ ràng"
         metrics_preview = "; ".join(metric_highlights) if metric_highlights else "chủ yếu là dữ liệu đếm tần suất"
         narrative.append(
@@ -310,7 +311,6 @@ def analyze_preliminary_data(tables: dict, dataset_name: str) -> dict:
 # ---------- ĐỀ XUẤT & TỰ ĐỘNG DỰNG PIVOT TABLE (0 API CALL) -------------------
 # ==============================================================================
 def suggest_pivot_configurations(df: pd.DataFrame) -> list:
-    """Đề xuất các tổ hợp xoay Pivot khả thi dựa trên cấu trúc cột của bảng."""
     if df is None or df.empty:
         return []
 
@@ -324,7 +324,6 @@ def suggest_pivot_configurations(df: pd.DataFrame) -> list:
     primary_val = metrics[0] if metrics else (all_cols[0] if all_cols else None)
     default_agg = "Tổng (Sum)" if metrics else "Đếm (Count)"
 
-    # Gợi ý 1: Pivot 1 chiều theo cột phân loại đầu tiên
     if cats and primary_val:
         suggestions.append({
             "label": f"1️⃣ Tổng hợp `{primary_val}` theo `{cats[0]}`",
@@ -334,7 +333,6 @@ def suggest_pivot_configurations(df: pd.DataFrame) -> list:
             "agg": default_agg
         })
 
-    # Gợi ý 2: Ma trận Pivot 2 chiều (Hàng x Cột)
     if len(cats) >= 2 and primary_val:
         suggestions.append({
             "label": f"2️⃣ Ma trận 2 chiều: `{cats[0]}` × `{cats[1]}` ({primary_val})",
@@ -344,7 +342,6 @@ def suggest_pivot_configurations(df: pd.DataFrame) -> list:
             "agg": default_agg
         })
 
-    # Gợi ý 3: Pivot theo thời gian nếu có cột ngày
     if dates and primary_val:
         suggestions.append({
             "label": f"3️⃣ Thống kê `{primary_val}` theo `{dates[0]}`",
@@ -354,7 +351,6 @@ def suggest_pivot_configurations(df: pd.DataFrame) -> list:
             "agg": default_agg
         })
 
-    # Gợi ý 4: Pivot theo chỉ số thứ 2 nếu có nhiều cột số
     if cats and len(metrics) >= 2:
         suggestions.append({
             "label": f"4️⃣ So sánh `{metrics[1]}` theo `{cats[0]}`",
@@ -1063,34 +1059,8 @@ def ask_agent(question, history, tables, force_deep=False):
     }
 
 # ==============================================================================
-# ---------- XUẤT BÁO CÁO WORD (.DOCX), PDF (.PDF) & EXCEL (.XLSX) ĐẦY ĐỦ ------
+# ---------- VẼ BIỂU ĐỒ PNG CHẤT LƯỢNG CAO ĐỂ CHÈN VÀO WORD & PDF -------------
 # ==============================================================================
-def _clean_md(text: str) -> str:
-    cleaned = re.sub(r"\*\*(.*?)\*\*", r"\1", str(text))
-    cleaned = re.sub(r"`(.*?)`", r"\1", cleaned)
-    return cleaned.strip()
-
-def _strip_accents(text: str) -> str:
-    replacements = {
-        "đ": "d", "Đ": "D", "×": "x", "—": "-", "–": "-",
-        "→": "->", "←": "<-", "•": "-", "“": '"', "”": '"', "’": "'"
-    }
-    for k, v in replacements.items():
-        text = text.replace(k, v)
-    nfkd = unicodedata.normalize("NFKD", text)
-    ascii_only = "".join(c for c in nfkd if not unicodedata.combining(c))
-    return ascii_only.encode("latin-1", errors="ignore").decode("latin-1")
-
-def _soft_wrap_long_tokens(text: str, max_len: int = 55) -> str:
-    words = text.split(" ")
-    wrapped = []
-    for w in words:
-        if len(w) > max_len:
-            wrapped.append(" ".join(w[i:i + max_len] for i in range(0, len(w), max_len)))
-        else:
-            wrapped.append(w)
-    return " ".join(wrapped)
-
 def _find_unicode_fonts():
     regular_candidates = [
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
@@ -1110,6 +1080,196 @@ def _find_unicode_fonts():
     bold = next((str(p) for p in bold_candidates if p.exists()), reg)
     return reg, bold
 
+@st.cache_data(show_spinner=False)
+def build_chart_png(records: list, chart_type: str, x_col: str, y_col: str, color_col: str, title: str) -> bytes:
+    """Vẽ biểu đồ PNG bằng Matplotlib hỗ trợ đầy đủ tiếng Việt để nhúng vào Word và PDF."""
+    if not records:
+        return b""
+
+    df = pd.DataFrame(records).copy()
+    if x_col not in df.columns or y_col not in df.columns:
+        return b""
+
+    df[y_col] = pd.to_numeric(df[y_col], errors="coerce")
+    df = df.dropna(subset=[y_col])
+    if df.empty:
+        return b""
+
+    # Loại bỏ dòng "Tổng cộng" nếu có để biểu đồ không bị lệch tỷ lệ
+    df_clean = df[df[x_col].astype(str).str.strip().str.lower() != "tổng cộng"].copy()
+    if not df_clean.empty:
+        df = df_clean
+
+    df = df.head(20)
+
+    reg_font, bold_font = _find_unicode_fonts()
+    fp_reg = FontProperties(fname=reg_font, size=9) if reg_font else FontProperties(size=9)
+    fp_title = FontProperties(fname=bold_font, size=11) if bold_font else FontProperties(size=11, weight="bold")
+
+    fig, ax = plt.subplots(figsize=(7.6, 3.8), dpi=150)
+    palette = ["#2563eb", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6"]
+
+    c_type = (chart_type or "Bar").strip()
+    x_labels = df[x_col].astype(str).tolist()
+    y_vals = df[y_col].tolist()
+
+    try:
+        if c_type == "Pie / Donut":
+            df_pie = df.head(10)
+            p_labels = [s[:24] for s in df_pie[x_col].astype(str).tolist()]
+            p_vals = [max(0.0, float(v)) for v in df_pie[y_col].tolist()]
+            if sum(p_vals) > 0:
+                wedges, texts, autotexts = ax.pie(
+                    p_vals,
+                    labels=p_labels,
+                    autopct="%1.1f%%",
+                    startangle=90,
+                    colors=palette,
+                    wedgeprops=dict(width=0.55, edgecolor="white"),
+                    textprops={"fontproperties": fp_reg}
+                )
+                for at in autotexts:
+                    at.set_fontsize(8)
+                    at.set_color("#0f172a")
+            ax.axis("equal")
+
+        elif c_type == "Line":
+            if color_col and color_col in df.columns:
+                for idx_g, (grp_name, grp_df) in enumerate(df.groupby(color_col)):
+                    ax.plot(
+                        grp_df[x_col].astype(str),
+                        grp_df[y_col],
+                        marker="o",
+                        linewidth=2,
+                        color=palette[idx_g % len(palette)],
+                        label=str(grp_name)[:20]
+                    )
+                ax.legend(prop=fp_reg, frameon=True)
+            else:
+                ax.plot(x_labels, y_vals, marker="o", linewidth=2.2, color="#2563eb")
+            ax.grid(True, linestyle="--", alpha=0.35)
+
+        elif c_type == "Area":
+            ax.fill_between(range(len(x_labels)), y_vals, color="#3b82f6", alpha=0.3)
+            ax.plot(range(len(x_labels)), y_vals, marker="o", linewidth=2, color="#2563eb")
+            ax.set_xticks(range(len(x_labels)))
+            ax.set_xticklabels(x_labels, fontproperties=fp_reg)
+            ax.grid(True, linestyle="--", alpha=0.35)
+
+        elif c_type == "Scatter":
+            if color_col and color_col in df.columns:
+                for idx_g, (grp_name, grp_df) in enumerate(df.groupby(color_col)):
+                    ax.scatter(
+                        grp_df[x_col].astype(str),
+                        grp_df[y_col],
+                        s=55,
+                        color=palette[idx_g % len(palette)],
+                        label=str(grp_name)[:20]
+                    )
+                ax.legend(prop=fp_reg, frameon=True)
+            else:
+                ax.scatter(x_labels, y_vals, s=55, color="#2563eb")
+            ax.grid(True, linestyle="--", alpha=0.35)
+
+        else:  # Bar (Default)
+            if color_col and color_col in df.columns and df[color_col].nunique() <= 8:
+                piv_bar = df.pivot_table(index=x_col, columns=color_col, values=y_col, aggfunc="sum", fill_value=0)
+                x_pos = range(len(piv_bar.index))
+                n_bars = max(1, len(piv_bar.columns))
+                bar_w = 0.78 / n_bars
+                for idx_c, col_c in enumerate(piv_bar.columns):
+                    offsets = [p + (idx_c - (n_bars - 1) / 2) * bar_w for p in x_pos]
+                    ax.bar(offsets, piv_bar[col_c].tolist(), width=bar_w, color=palette[idx_c % len(palette)], label=str(col_c)[:20])
+                ax.set_xticks(list(x_pos))
+                ax.set_xticklabels([str(i)[:22] for i in piv_bar.index], fontproperties=fp_reg)
+                ax.legend(prop=fp_reg, frameon=True)
+            else:
+                bars = ax.bar(range(len(x_labels)), y_vals, color="#2563eb", width=0.62)
+                ax.set_xticks(range(len(x_labels)))
+                ax.set_xticklabels([s[:22] for s in x_labels], fontproperties=fp_reg)
+                if len(bars) <= 14:
+                    for b in bars:
+                        h_val = b.get_height()
+                        ax.annotate(
+                            f"{h_val:,.0f}" if abs(h_val) >= 10 else f"{h_val:,.2f}",
+                            xy=(b.get_x() + b.get_width() / 2, h_val),
+                            xytext=(0, 3),
+                            textcoords="offset points",
+                            ha="center",
+                            va="bottom",
+                            fontsize=7.5,
+                            color="#1e293b"
+                        )
+            ax.grid(axis="y", linestyle="--", alpha=0.35)
+
+        ax.set_title(str(title)[:75], fontproperties=fp_title, pad=12, color="#0f172a")
+        if c_type != "Pie / Donut":
+            ax.set_xlabel(str(x_col), fontproperties=fp_reg, color="#334155")
+            ax.set_ylabel(str(y_col), fontproperties=fp_reg, color="#334155")
+            plt.setp(ax.get_xticklabels(), rotation=28, ha="right", fontproperties=fp_reg)
+            plt.setp(ax.get_yticklabels(), fontproperties=fp_reg)
+            ax.spines["top"].set_visible(False)
+            ax.spines["right"].set_visible(False)
+
+        plt.tight_layout()
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        return buf.getvalue()
+    except Exception:
+        plt.close(fig)
+        return b""
+
+def build_chart_spec_from_df(df: pd.DataFrame, title: str) -> dict:
+    """Tự động chọn trục X, trục Y và loại biểu đồ phù hợp nhất từ một bảng Pivot."""
+    if df is None or df.empty or len(df.columns) < 2:
+        return {}
+    num_cols = df.select_dtypes(include="number").columns.tolist()
+    if not num_cols:
+        return {}
+    non_num = [c for c in df.columns if c not in num_cols]
+    x_col = non_num[0] if non_num else df.columns[0]
+    y_col = num_cols[0]
+    c_type = "Line" if any(k in x_col.lower() for k in ["tháng", "month", "date", "ngày", "năm"]) else "Bar"
+    return {
+        "title": title,
+        "chart_type": c_type,
+        "x_col": x_col,
+        "y_col": y_col,
+        "color_col": None,
+        "records": df.head(25).to_dict(orient="records")
+    }
+
+# ==============================================================================
+# ---------- XUẤT BÁO CÁO WORD (.DOCX), PDF (.PDF) & EXCEL (.XLSX) ĐẦY ĐỦ ------
+# ==============================================================================
+def _clean_md(text: str) -> str:
+    cleaned = re.sub(r"\*\*(.*?)\*\*", r"\1", str(text))
+    cleaned = re.sub(r"`(.*?)`", r"\1", cleaned)
+    cleaned = re.sub(r"[\r\t]+", " ", cleaned)
+    return cleaned.strip()
+
+def _strip_accents(text: str) -> str:
+    replacements = {
+        "đ": "d", "Đ": "D", "×": "x", "—": "-", "–": "-",
+        "→": "->", "←": "<-", "•": "-", "“": '"', "”": '"', "’": "'"
+    }
+    for k, v in replacements.items():
+        text = text.replace(k, v)
+    nfkd = unicodedata.normalize("NFKD", text)
+    ascii_only = "".join(c for c in nfkd if not unicodedata.combining(c))
+    return ascii_only.encode("latin-1", errors="ignore").decode("latin-1")
+
+def _soft_wrap_long_tokens(text: str, max_len: int = 45) -> str:
+    words = text.split(" ")
+    wrapped = []
+    for w in words:
+        if len(w) > max_len:
+            wrapped.append(" ".join(w[i:i + max_len] for i in range(0, len(w), max_len)))
+        else:
+            wrapped.append(w)
+    return " ".join(wrapped)
+
 def build_docx_report(question: str, r: dict) -> bytes:
     if not HAS_DOCX:
         raise RuntimeError("Thiếu thư viện python-docx trong requirements.txt")
@@ -1121,9 +1281,7 @@ def build_docx_report(question: str, r: dict) -> bytes:
 
     has_ins = bool(r.get("has_insights"))
     has_str = bool(r.get("has_strategy"))
-    title_text = r.get("report_title") or (
-        "BÁO CÁO PHÂN TÍCH DỮ LIỆU, POWER BI & PIVOT TABLE"
-    )
+    title_text = r.get("report_title") or "BÁO CÁO PHÂN TÍCH DỮ LIỆU, POWER BI & PIVOT TABLE"
     doc.add_heading(title_text, level=0)
 
     now_str = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
@@ -1144,7 +1302,7 @@ def build_docx_report(question: str, r: dict) -> bytes:
 
     sec_num = 1
 
-    # BƯỚC 1: PHÂN TÍCH SƠ BỘ DỮ LIỆU (NẾU CÓ)
+    # BƯỚC 1: PHÂN TÍCH SƠ BỘ DỮ LIỆU
     prelim = r.get("preliminary_data")
     if prelim and prelim.get("tables_info"):
         doc.add_heading(f"{sec_num}. Đọc dữ liệu & Phân tích sơ bộ", level=1)
@@ -1157,7 +1315,6 @@ def build_docx_report(question: str, r: dict) -> bytes:
             p_ai.add_run("Nhận định sơ bộ từ AI: ").bold = True
             p_ai.add_run(_clean_md(r["ai_prelim_summary"]))
 
-        # Bảng cấu trúc các sheet/bảng
         tbl_meta = doc.add_table(rows=1, cols=5)
         tbl_meta.style = "Table Grid"
         headers = ["Tên bảng", "Số hàng", "Số cột", "Ô trống", "Phạm vi thời gian"]
@@ -1187,6 +1344,24 @@ def build_docx_report(question: str, r: dict) -> bytes:
             rc[1].text = _clean_md(card.get("value", ""))
             rc[2].text = _clean_md(card.get("sub", ""))
 
+    # BƯỚC 2B: TOÀN BỘ BIỂU ĐỒ POWER BI
+    chart_specs = [c for c in (r.get("chart_specs") or []) if c and c.get("records")]
+    if chart_specs:
+        doc.add_heading(f"{sec_num}. Biểu đồ trực quan hóa Power BI ({len(chart_specs)} biểu đồ)", level=1)
+        sec_num += 1
+        for idx_c, c_spec in enumerate(chart_specs, 1):
+            png_bytes = build_chart_png(
+                c_spec.get("records", []),
+                c_spec.get("chart_type", "Bar"),
+                c_spec.get("x_col", ""),
+                c_spec.get("y_col", ""),
+                c_spec.get("color_col"),
+                c_spec.get("title", f"Biểu đồ {idx_c}")
+            )
+            if png_bytes:
+                doc.add_heading(f"Biểu đồ {idx_c}: {c_spec.get('title', '')}", level=2)
+                doc.add_picture(io.BytesIO(png_bytes), width=Inches(6.2))
+
     # TÓM TẮT KẾT QUẢ
     if r.get("answer"):
         doc.add_heading(f"{sec_num}. Tóm tắt tổng hợp", level=1)
@@ -1195,14 +1370,14 @@ def build_docx_report(question: str, r: dict) -> bytes:
             if line.strip():
                 doc.add_paragraph(_clean_md(line))
 
-    # BƯỚC 2B: BẢNG SỐ LIỆU PIVOT TABLE
+    # BƯỚC 2C: TẤT CẢ BẢNG SỐ LIỆU PIVOT TABLE
     valid_pivots = [x for x in r.get("primary_analyses", []) if x.get("records")]
     if valid_pivots:
-        doc.add_heading(f"{sec_num}. Bảng số liệu Pivot Table", level=1)
+        doc.add_heading(f"{sec_num}. Toàn bộ bảng số liệu Pivot Table ({len(valid_pivots)} bảng)", level=1)
         sec_num += 1
         for item in valid_pivots:
             doc.add_heading(f"{item['id']} - {item['title']}", level=2)
-            df_p = pd.DataFrame(item["records"]).head(30)
+            df_p = pd.DataFrame(item["records"]).head(35)
             tbl = doc.add_table(rows=1, cols=len(df_p.columns))
             tbl.style = "Table Grid"
             for c_idx, col_name in enumerate(df_p.columns):
@@ -1256,8 +1431,12 @@ def build_pdf_report(question: str, r: dict) -> bytes:
         raise RuntimeError("Thiếu thư viện fpdf2 trong requirements.txt")
 
     pdf = FPDF()
+    pdf.set_margins(left=14, top=14, right=14)
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
+
+    # Chiều rộng khả dụng cố định của trang giấy -> chống lỗi "Not enough horizontal space"
+    effective_w = pdf.w - pdf.l_margin - pdf.r_margin
 
     reg_font, bold_font = _find_unicode_fonts()
     if reg_font:
@@ -1268,41 +1447,60 @@ def build_pdf_report(question: str, r: dict) -> bytes:
         font_family = "Helvetica"
 
     def prepare_txt(text: str) -> str:
-        t = _soft_wrap_long_tokens(_clean_md(text))
-        return _strip_accents(t) if font_family == "Helvetica" else t
+        t = _soft_wrap_long_tokens(_clean_md(text), max_len=45)
+        t = _strip_accents(t) if font_family == "Helvetica" else t
+        return t.strip()
 
-    def write_heading(text, size=13):
+    def write_heading(text, size=12.5):
+        txt = prepare_txt(text)
+        if not txt:
+            return
         pdf.ln(3)
+        pdf.set_x(pdf.l_margin)
         pdf.set_font(font_family, "B", size)
-        pdf.multi_cell(0, 7, prepare_txt(text))
+        pdf.multi_cell(effective_w, 7, txt)
         pdf.ln(1)
+        pdf.set_x(pdf.l_margin)
 
     def write_body(text, bullet=False):
-        pdf.set_font(font_family, "", 10)
+        txt = prepare_txt(text)
+        if not txt:
+            return
+        pdf.set_x(pdf.l_margin)
+        pdf.set_font(font_family, "", 9.8)
         prefix = "- " if bullet else ""
-        pdf.multi_cell(0, 5.5, prepare_txt(prefix + str(text)))
+        pdf.multi_cell(effective_w, 5.5, prefix + txt)
+        pdf.set_x(pdf.l_margin)
 
     def write_pivot_table(df_p: pd.DataFrame):
-        df_show = df_p.head(25).iloc[:, :7].copy()
-        cols = [str(c) for c in df_show.columns]
-        usable_w = pdf.w - pdf.l_margin - pdf.r_margin
-        col_w = max(20.0, usable_w / max(1, len(cols)))
+        max_cols = min(8, len(df_p.columns))
+        df_show = df_p.head(25).iloc[:, :max_cols].copy()
+        if len(df_p.columns) > max_cols:
+            write_body(f"(Hiển thị {max_cols}/{len(df_p.columns)} cột đầu; tải file Word/Excel để xem đủ toàn bộ cột)")
 
-        pdf.set_font(font_family, "B", 8)
+        cols = [str(c) for c in df_show.columns]
+        col_w = effective_w / max(1, len(cols))
+        max_chars = max(8, int(col_w / 2.2))
+
+        pdf.set_x(pdf.l_margin)
+        pdf.set_font(font_family, "B", 7.8)
         pdf.set_fill_color(230, 236, 245)
         for c in cols:
-            label = prepare_txt(c)[:22]
+            label = prepare_txt(c)[:max_chars]
             pdf.cell(col_w, 6.5, label, border=1, fill=True)
         pdf.ln()
+        pdf.set_x(pdf.l_margin)
 
-        pdf.set_font(font_family, "", 8)
+        pdf.set_font(font_family, "", 7.8)
         for _, row in df_show.iterrows():
+            pdf.set_x(pdf.l_margin)
             for c in df_show.columns:
                 val = "" if pd.isna(row[c]) else str(row[c])
-                cell_txt = prepare_txt(val)[:22]
+                cell_txt = prepare_txt(val)[:max_chars]
                 pdf.cell(col_w, 6, cell_txt, border=1)
             pdf.ln()
         pdf.ln(2)
+        pdf.set_x(pdf.l_margin)
 
     has_ins = bool(r.get("has_insights"))
     has_str = bool(r.get("has_strategy"))
@@ -1344,6 +1542,31 @@ def build_pdf_report(question: str, r: dict) -> bytes:
             sub_txt = f" ({card.get('sub')})" if card.get("sub") else ""
             write_body(f"{card.get('title', '')}: {card.get('value', '')}{sub_txt}", bullet=True)
 
+    # BƯỚC 2B: TOÀN BỘ BIỂU ĐỒ POWER BI
+    chart_specs = [c for c in (r.get("chart_specs") or []) if c and c.get("records")]
+    if chart_specs:
+        write_heading(f"{sec_num}. Biểu đồ trực quan hóa Power BI ({len(chart_specs)} biểu đồ)", size=12)
+        sec_num += 1
+        for idx_c, c_spec in enumerate(chart_specs, 1):
+            png_bytes = build_chart_png(
+                c_spec.get("records", []),
+                c_spec.get("chart_type", "Bar"),
+                c_spec.get("x_col", ""),
+                c_spec.get("y_col", ""),
+                c_spec.get("color_col"),
+                c_spec.get("title", f"Biểu đồ {idx_c}")
+            )
+            if png_bytes:
+                write_heading(f"Biểu đồ {idx_c}: {c_spec.get('title', '')}", size=10.5)
+                img_w = effective_w
+                img_h = img_w * 0.50
+                if pdf.get_y() + img_h > pdf.page_break_trigger:
+                    pdf.add_page()
+                pdf.set_x(pdf.l_margin)
+                pdf.image(io.BytesIO(png_bytes), x=pdf.l_margin, y=pdf.get_y(), w=img_w)
+                pdf.set_y(pdf.get_y() + img_h + 4)
+                pdf.set_x(pdf.l_margin)
+
     if r.get("answer"):
         write_heading(f"{sec_num}. Tóm tắt tổng hợp", size=12)
         sec_num += 1
@@ -1351,10 +1574,10 @@ def build_pdf_report(question: str, r: dict) -> bytes:
             if line.strip():
                 write_body(line)
 
-    # BƯỚC 2B: BẢNG SỐ LIỆU PIVOT TABLE
+    # BƯỚC 2C: TẤT CẢ BẢNG SỐ LIỆU PIVOT TABLE
     valid_pivots = [x for x in r.get("primary_analyses", []) if x.get("records")]
     if valid_pivots:
-        write_heading(f"{sec_num}. Bảng số liệu Pivot Table", size=12)
+        write_heading(f"{sec_num}. Toàn bộ bảng số liệu Pivot Table ({len(valid_pivots)} bảng)", size=12)
         sec_num += 1
         for item in valid_pivots:
             write_heading(f"{item['id']} - {item['title']}", size=10.5)
@@ -1548,7 +1771,6 @@ def _fmt_kpi_num(val) -> str:
         return str(val)
 
 def compute_powerbi_kpi_cards(df: pd.DataFrame, primary_num_col: str = None, cat_col: str = None) -> list:
-    """Tính toán danh sách 4 thẻ KPI tổng quát (dùng chung cho UI và xuất Word/PDF)."""
     if df is None or df.empty:
         return []
 
@@ -1618,7 +1840,6 @@ def compute_powerbi_kpi_cards(df: pd.DataFrame, primary_num_col: str = None, cat
     return cards
 
 def render_powerbi_kpi_cards(cards: list):
-    """Hiển thị 4 ô vuông KPI Power BI với chữ tự động xuống dòng, không bị cắt."""
     if not cards:
         return
     cols = st.columns(len(cards))
@@ -1656,7 +1877,6 @@ def render_audit(r):
         st.markdown(f"- **3. Hoạch định Chiến lược (Key 3):** {t.get('strategy_stage', 'SKIPPED')}")
 
 def render_powerbi_and_pivot_section(pivots_list, key_prefix, raw_tables, save_to_session=False):
-    """Hiển thị liền mạch: Thẻ KPI Power BI -> Biểu đồ Power BI -> Interactive Pivot Table kèm gợi ý xoay."""
     frames = []
     for item in (pivots_list or []):
         df = pd.DataFrame(item.get("records", []))
@@ -1693,6 +1913,7 @@ def render_powerbi_and_pivot_section(pivots_list, key_prefix, raw_tables, save_t
             show_table = False
             x_col = df.columns[0]
             y_col = None
+            color_col = None
         else:
             all_cols = df.columns.tolist()
             categorical_cols = [c for c in all_cols if c not in numeric_cols]
@@ -1797,7 +2018,6 @@ def render_powerbi_and_pivot_section(pivots_list, key_prefix, raw_tables, save_t
         cat_pv_cols = col_classification["categories"]
         date_pv_cols = col_classification["dates"]
 
-        # Đề xuất các góc nhìn xoay Pivot khả thi cho bảng đang chọn
         pivot_suggestions = suggest_pivot_configurations(df_pv)
         if pivot_suggestions:
             st.markdown("💡 **Đề xuất xoay Pivot nhanh:**")
@@ -1846,7 +2066,6 @@ def render_powerbi_and_pivot_section(pivots_list, key_prefix, raw_tables, save_t
     pv_title_desc = ""
 
     with p_col_table:
-        # Thông báo rõ các cột có thể xoay Pivot được trong bảng này
         pivotable_dims = cat_pv_cols + date_pv_cols
         dims_str = ", ".join(f"`{c}`" for c in pivotable_dims[:8]) if pivotable_dims else "Chưa có cột phân nhóm rõ ràng"
         vals_str = ", ".join(f"`{c}`" for c in num_pv_cols[:8]) if num_pv_cols else "Chỉ đếm số dòng (Count)"
@@ -1882,6 +2101,17 @@ def render_powerbi_and_pivot_section(pivots_list, key_prefix, raw_tables, save_t
         st.session_state["latest_kpi_cards"] = kpi_cards
         st.session_state["latest_custom_pivot"] = pv_display
         st.session_state["latest_custom_pivot_title"] = pv_title_desc
+        if y_col and not plot_df.empty:
+            st.session_state["latest_main_chart_spec"] = {
+                "title": f"{selected_label} ({chart_type if chart_type != 'Table' else 'Bar'})",
+                "chart_type": "Bar" if chart_type == "Table" else chart_type,
+                "x_col": x_col,
+                "y_col": y_col,
+                "color_col": color_col,
+                "records": plot_df.head(30).to_dict(orient="records")
+            }
+        else:
+            st.session_state["latest_main_chart_spec"] = None
 
     return kpi_cards, pv_display, pv_title_desc
 
@@ -2072,7 +2302,17 @@ def render_chat_report(r, key_prefix, raw_tables, question=""):
     else:
         st.success("⚡ Hoàn tất truy vấn số liệu / Top N (Key 1).")
 
-    render_export_buttons(question, r, key_prefix)
+    # Đính kèm cả biểu đồ của bảng truy vấn AI nếu người dùng xuất file ngay tại Tab 4
+    r_export = dict(r)
+    ai_charts = []
+    for item in r.get("primary_analyses", []):
+        df_item = pd.DataFrame(item.get("records", []))
+        spec = build_chart_spec_from_df(df_item, f"{item['id']} — {item['title']}")
+        if spec:
+            ai_charts.append(spec)
+    r_export["chart_specs"] = ai_charts
+
+    render_export_buttons(question, r_export, key_prefix)
     render_audit(r)
 
     st.markdown(r["answer"])
@@ -2151,7 +2391,6 @@ with tab1:
     st.subheader("📋 Đọc dữ liệu & Phân tích sơ bộ cấu trúc")
     st.info(prelim_info["overview"])
 
-    # 4 ô vuông tổng quan cấp độ file (không cắt chữ)
     file_overview_cards = [
         {"title": "📁 Tên nguồn dữ liệu", "value": dataset_label, "sub": f"{len(active_tables)} bảng / sheet"},
         {"title": "📏 Tổng số hàng (Rows)", "value": f"{prelim_info['total_rows']:,}", "sub": "Tổng số bản ghi dữ liệu"},
@@ -2169,7 +2408,6 @@ with tab1:
     for line in prelim_info["narrative"]:
         st.markdown(f"- {line}")
 
-    # Tùy chọn nhờ AI (Key 1) diễn giải ngữ cảnh nghiệp vụ của bộ dữ liệu
     ai_prelim_key = f"ai_prelim_{dataset_sig}"
     if st.session_state.get(ai_prelim_key):
         st.success(f"**🧠 Nhận định ngữ cảnh dữ liệu từ AI:**\n\n{st.session_state[ai_prelim_key]}")
@@ -2218,17 +2456,17 @@ with tab2:
     )
 
 # ==============================================================================
-# TAB 3: XUẤT BÁO CÁO WORD / PDF ĐẦY ĐỦ MỌI BƯỚC TRÊN
+# TAB 3: XUẤT BÁO CÁO WORD / PDF ĐẦY ĐỦ MỌI BƯỚC & MỌI GRAPH + PIVOT
 # ==============================================================================
 with tab3:
     st.subheader("📄 Xuất báo cáo tổng hợp Word (.docx) & PDF (.pdf)")
     st.markdown(
-        "Báo cáo xuất ra sẽ tự động đóng gói **đầy đủ toàn bộ kết quả** từ các bước trước: "
-        "**1. Phân tích sơ bộ dữ liệu** $\\rightarrow$ **2. Các thẻ KPI tổng quát Power BI** $\\rightarrow$ "
-        "**3. Bảng Pivot đang xoay & Các bảng Pivot tổng hợp** $\\rightarrow$ **4. Kết quả hỏi đáp AI / Insights / Chiến lược (nếu có)**."
+        "File xuất ra tích hợp **toàn bộ kết quả** từ các bước trước: "
+        "**1. Phân tích sơ bộ** $\\rightarrow$ **2. Thẻ KPI Power BI** $\\rightarrow$ "
+        "**3. Tất cả Biểu đồ Power BI** $\\rightarrow$ **4. Tất cả Bảng Pivot Table** $\\rightarrow$ **5. Insights & Chiến lược AI (nếu có)**."
     )
 
-    # Gom danh sách các bảng Pivot (gồm bảng người dùng đang xoay ở Tab 2 + các bảng Pivot tự động)
+    # 1. Gom tất cả bảng Pivot từ Tab 2 (bảng đang xoay + các bảng tự động)
     combined_pivots = []
     latest_pv = st.session_state.get("latest_custom_pivot")
     latest_pv_title = st.session_state.get("latest_custom_pivot_title") or "Bảng Pivot tùy chỉnh (Tab 2)"
@@ -2241,7 +2479,29 @@ with tab3:
         })
     combined_pivots.extend(instant_pivots)
 
-    # Lấy kết quả AI mới nhất trong phiên chat (nếu người dùng đã chạy ở Tab 4)
+    # 2. Gom tất cả Biểu đồ Power BI từ Tab 2 (Biểu đồ chính + Biểu đồ cho mọi bảng Pivot)
+    all_chart_specs = []
+    seen_chart_titles = set()
+
+    main_chart = st.session_state.get("latest_main_chart_spec")
+    if main_chart and main_chart.get("records"):
+        all_chart_specs.append(main_chart)
+        seen_chart_titles.add(main_chart["title"])
+
+    if latest_pv is not None and not latest_pv.empty:
+        custom_chart = build_chart_spec_from_df(latest_pv, f"Biểu đồ Pivot tùy chỉnh: {latest_pv_title}")
+        if custom_chart and custom_chart["title"] not in seen_chart_titles:
+            all_chart_specs.append(custom_chart)
+            seen_chart_titles.add(custom_chart["title"])
+
+    for pv_item in instant_pivots:
+        df_inst = pd.DataFrame(pv_item.get("records", []))
+        inst_chart = build_chart_spec_from_df(df_inst, f"{pv_item['id']} — {pv_item['title']}")
+        if inst_chart and inst_chart["title"] not in seen_chart_titles:
+            all_chart_specs.append(inst_chart)
+            seen_chart_titles.add(inst_chart["title"])
+
+    # 3. Lấy kết quả AI mới nhất trong phiên chat (nếu đã chạy ở Tab 4)
     latest_ai_result = None
     latest_ai_question = ""
     for idx_m in range(len(history) - 1, -1, -1):
@@ -2252,17 +2512,27 @@ with tab3:
                 latest_ai_question = history[idx_m - 1].get("content", "")
             break
 
+    ai_pivots = (
+        latest_ai_result.get("primary_analyses", [])
+        if latest_ai_result and not latest_ai_result.get("is_vision") else []
+    )
+    for apv in ai_pivots:
+        df_apv = pd.DataFrame(apv.get("records", []))
+        apv_chart = build_chart_spec_from_df(df_apv, f"{apv['id']} — {apv['title']}")
+        if apv_chart and apv_chart["title"] not in seen_chart_titles:
+            all_chart_specs.append(apv_chart)
+            seen_chart_titles.add(apv_chart["title"])
+
     full_report_payload = {
         "report_title": f"BÁO CÁO PHÂN TÍCH DỮ LIỆU, POWER BI & PIVOT TABLE — {dataset_label}",
         "preliminary_data": prelim_info,
         "ai_prelim_summary": st.session_state.get(f"ai_prelim_{dataset_sig}", ""),
         "kpi_cards": st.session_state.get("latest_kpi_cards") or [],
+        "chart_specs": all_chart_specs,
         "answer": latest_ai_result["answer"] if latest_ai_result else (
-            f"Báo cáo tổng hợp tự động từ nguồn dữ liệu {dataset_label} gồm {len(combined_pivots)} bảng Pivot Table."
+            f"Báo cáo tổng hợp tự động từ nguồn dữ liệu {dataset_label} gồm {len(all_chart_specs)} biểu đồ Power BI và {len(combined_pivots)} bảng Pivot Table."
         ),
-        "primary_analyses": combined_pivots + (
-            latest_ai_result.get("primary_analyses", []) if latest_ai_result and not latest_ai_result.get("is_vision") else []
-        ),
+        "primary_analyses": combined_pivots + ai_pivots,
         "has_insights": bool(latest_ai_result.get("has_insights")) if latest_ai_result else False,
         "has_strategy": bool(latest_ai_result.get("has_strategy")) if latest_ai_result else False,
         "basic_insights": latest_ai_result.get("basic_insights", []) if latest_ai_result else [],
@@ -2278,7 +2548,7 @@ with tab3:
     render_export_buttons(req_label, full_report_payload, key_prefix=f"full_export_{dataset_sig}")
 
     st.markdown("---")
-    with st.expander("👀 Xem trước nội dung sẽ có trong file Word / PDF", expanded=True):
+    with st.expander("👀 Xem trước toàn bộ nội dung & biểu đồ sẽ xuất ra Word / PDF", expanded=True):
         st.markdown(f"**1. Phân tích sơ bộ:** {prelim_info['overview']}")
         for line in prelim_info["narrative"]:
             st.markdown(f"- {line}")
@@ -2286,12 +2556,26 @@ with tab3:
         st.markdown("**2. Các thẻ KPI tổng quát Power BI:**")
         render_powerbi_kpi_cards(full_report_payload["kpi_cards"])
 
-        st.markdown(f"**3. Danh sách các bảng Pivot đưa vào báo cáo ({len(full_report_payload['primary_analyses'])} bảng):**")
+        st.markdown(f"**3. Toàn bộ Biểu đồ Power BI được chèn vào báo cáo ({len(all_chart_specs)} biểu đồ):**")
+        for idx_c, c_spec in enumerate(all_chart_specs, 1):
+            st.markdown(f"- **Biểu đồ {idx_c}:** {c_spec['title']}")
+            png_preview = build_chart_png(
+                c_spec.get("records", []),
+                c_spec.get("chart_type", "Bar"),
+                c_spec.get("x_col", ""),
+                c_spec.get("y_col", ""),
+                c_spec.get("color_col"),
+                c_spec.get("title", "")
+            )
+            if png_preview:
+                st.image(png_preview, width=650)
+
+        st.markdown(f"**4. Toàn bộ bảng Pivot Table đưa vào báo cáo ({len(full_report_payload['primary_analyses'])} bảng):**")
         for pv in full_report_payload["primary_analyses"]:
             st.markdown(f"- **{pv['id']}**: {pv['title']} ({len(pv.get('records', []))} dòng)")
 
         if full_report_payload["has_insights"] or full_report_payload["has_strategy"]:
-            st.markdown("**4. Kèm kết quả AI Insights & Chiến lược từ Tab 4:** Đã đính kèm đầy đủ.")
+            st.markdown("**5. Kèm kết quả AI Insights & Chiến lược từ Tab 4:** Đã đính kèm đầy đủ.")
 
 # ==============================================================================
 # TAB 4: TRỢ LÝ AI CHUYÊN SÂU (3 API KEYS: TOP N / INSIGHTS / CHIẾN LƯỢC)
