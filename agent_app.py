@@ -500,14 +500,14 @@ def execute_query(sql: str, tables: dict, max_rows: int = 120):
         return pd.DataFrame(), {"status": "ERROR", "messages": [f"Execution error: {type(e).__name__}: {e}"]}
 
 # ==============================================================================
-# ---------- QUẢN LÝ 3 API KEYS RIÊNG BIỆT (QUERY / INSIGHTS / STRATEGY) -------
+# ---------- QUẢN LÝ API KEY (CHẠY MƯỢT VỚI 1 KEY HOẶC TÁCH 3 KEYS) -----------
 # ==============================================================================
 FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
 
 ROLE_LABELS = {
-    "query": "API Key 1 (Truy vấn & Top N)",
-    "insight": "API Key 2 (Tìm Insights)",
-    "strategy": "API Key 3 (Hoạch định Chiến lược)"
+    "query": "API Key chính (Truy vấn & Top N)",
+    "insight": "API Key Insights (hoặc dùng chung Key chính)",
+    "strategy": "API Key Chiến lược (hoặc dùng chung Key chính)"
 }
 
 def resolve_api_key(role: str):
@@ -516,20 +516,20 @@ def resolve_api_key(role: str):
     k3 = str(st.session_state.get("api_key_strategy", "")).strip()
 
     if role == "query":
-        return (k1, "Key 1 (Truy vấn & Top N)") if k1 else ("", "")
+        return (k1, "API Key chính") if k1 else ("", "")
     elif role == "insight":
         if k2:
-            return k2, "Key 2 (Tìm Insights)"
+            return k2, "Key 2 (Insights)"
         if k1:
-            return k1, "Key 1 (Dự phòng cho Insights)"
+            return k1, "API Key chính (Insights)"
         return "", ""
     elif role == "strategy":
         if k3:
-            return k3, "Key 3 (Hoạch định Chiến lược)"
+            return k3, "Key 3 (Chiến lược)"
         if k1:
-            return k1, "Key 1 (Dự phòng cho Chiến lược)"
+            return k1, "API Key chính (Chiến lược)"
         return "", ""
-    return k1, "Key 1"
+    return k1, "API Key chính"
 
 def has_any_api_key() -> bool:
     return any(
@@ -575,7 +575,7 @@ def ask_llm(prompt: str, role: str = "query"):
 def ask_vision(question: str, img_b64: str):
     api_key, used_label = resolve_api_key("query")
     if not api_key:
-        raise ValueError("Chưa nhập API Key 1 (Truy vấn & Top N) để đọc ảnh biểu đồ.")
+        raise ValueError("Chưa nhập API Key chính để đọc ảnh biểu đồ.")
 
     msg = HumanMessage(content=[
         {
@@ -693,6 +693,124 @@ def parse_strategy_output(text):
         "limitations": bullets(get_section(text, "LIMITATIONS"))
     }
 
+# ==============================================================================
+# ---------- RÚT INSIGHTS & CHIẾN LƯỢC TỪ CHÍNH CÁC BIỂU ĐỒ BÁO CÁO (2 CALLS) --
+# ==============================================================================
+def analyze_charts_to_insights_and_strategy(kpi_cards: list, chart_specs: list, dataset_label: str) -> dict:
+    """
+    Chỉ tốn 2 API calls:
+    - Call 1 (Insights): Đọc số liệu của các biểu đồ Power BI + thẻ KPI để rút Insights cơ bản & nghịch lý.
+    - Call 2 (Strategy): Dựa trực tiếp vào các Insights vừa tìm được để hoạch định Chiến lược & Dự báo.
+    """
+    valid_charts = [c for c in (chart_specs or []) if c and c.get("records")]
+    if not valid_charts and not kpi_cards:
+        raise ValueError("Chưa có dữ liệu biểu đồ hoặc thẻ KPI nào để phân tích.")
+
+    chart_digest = []
+    for idx, c in enumerate(valid_charts, 1):
+        chart_digest.append({
+            "chart_id": f"CHART_{idx}",
+            "title": c.get("title", f"Biểu đồ {idx}"),
+            "chart_type": c.get("chart_type", "Bar"),
+            "x_axis": c.get("x_col", ""),
+            "y_axis": c.get("y_col", ""),
+            "data_rows": c.get("records", [])[:20]
+        })
+
+    prompt_insights = f"""
+You are a SENIOR POWER BI & DATA INSIGHTS ANALYST.
+Analyze the Power BI KPI Cards and the underlying datasets of all Charts in the report for dataset "{dataset_label}".
+
+POWER BI KPI CARDS:
+{kpi_cards}
+
+REPORT CHARTS & UNDERLYING DATA:
+{chart_digest}
+
+CRITICAL INSTRUCTIONS:
+1. GROUNDED IN CHART DATA ONLY: Extract concrete insights strictly from the KPI cards and charts above (compare top vs bottom groups, concentration %, growth/decline trends across charts, and cross-chart contrasts).
+2. FACTS ONLY: 'BASIC INSIGHTS' and 'PARADOXICAL INSIGHTS' must contain ONLY descriptive facts and exact numbers from the charts. Do NOT put strategic recommendations ("cần", "nên", "đề xuất") in these sections.
+3. Write in Vietnamese.
+
+Return EXACTLY this format:
+
+## CONCLUSION
+[Tóm tắt 2-3 câu về bức tranh tổng thể rút ra từ các biểu đồ]
+
+## BASIC INSIGHTS
+- [Insight 1 từ biểu đồ kèm số liệu & tỷ trọng cụ thể]
+- [Insight 2 từ biểu đồ kèm số liệu cụ thể]
+- [Insight 3 từ biểu đồ kèm số liệu cụ thể]
+
+## PARADOXICAL INSIGHTS
+- [Điểm nghịch lý / chênh lệch bất thường khi đối chiếu các biểu đồ với nhau, hoặc "Không phát hiện nghịch lý rõ rệt giữa các biểu đồ hiện tại."]
+"""
+    raw_ins, used_ins_key = ask_llm(prompt_insights, role="insight")
+    insights_data = parse_insights_output(raw_ins)
+
+    prompt_strategy = f"""
+You are the CHIEF BUSINESS STRATEGIST.
+Based STRICTLY on the Insights extracted from the Power BI charts below, formulate an actionable Strategic Plan and Outlook across Short Term, Medium Term, and Long Term.
+
+DATASET: {dataset_label}
+
+KPI CARDS:
+{kpi_cards}
+
+EXTRACTED CHART INSIGHTS:
+- Summary: {insights_data.get('answer', '')}
+- Basic Insights: {insights_data.get('basic_insights', [])}
+- Paradoxical Insights: {insights_data.get('paradoxical_insights', [])}
+
+CRITICAL INSTRUCTIONS:
+1. Every strategic action MUST directly address a specific insight or bottleneck identified in the charts above.
+2. Provide 1-2 concrete recommendations for EACH horizon (SHORT TERM, MEDIUM TERM, LONG TERM).
+3. Provide an OUTLOOK block with 3 bullets (OUTLOOK, KPI, CONFIDENCE) for each horizon.
+4. Write in Vietnamese.
+
+Return EXACTLY this format:
+
+## SHORT TERM
+- [Hành động ngắn hạn 1 gắn trực tiếp với insight biểu đồ]
+
+## SHORT TERM OUTLOOK
+- OUTLOOK: IMPROVE | MIXED | UNCERTAIN | WORSEN — [lý do]
+- KPI: [tên chỉ số đo lường]
+- CONFIDENCE: LOW | MEDIUM | HIGH — [lý do]
+
+## MEDIUM TERM
+- [Hành động trung hạn 2 gắn trực tiếp với insight biểu đồ]
+
+## MEDIUM TERM OUTLOOK
+- OUTLOOK: IMPROVE | MIXED | UNCERTAIN | WORSEN — [lý do]
+- KPI: [tên chỉ số đo lường]
+- CONFIDENCE: LOW | MEDIUM | HIGH — [lý do]
+
+## LONG TERM
+- [Hành động dài hạn 3 gắn trực tiếp với insight biểu đồ]
+
+## LONG TERM OUTLOOK
+- OUTLOOK: IMPROVE | MIXED | UNCERTAIN | WORSEN — [lý do]
+- KPI: [tên chỉ số đo lường]
+- CONFIDENCE: LOW | MEDIUM | HIGH — [lý do]
+
+## LIMITATIONS
+- [Lưu ý về phạm vi dữ liệu biểu đồ]
+"""
+    raw_strat, used_strat_key = ask_llm(prompt_strategy, role="strategy")
+    strat_data = parse_strategy_output(raw_strat)
+
+    return {
+        "answer": insights_data["answer"],
+        "basic_insights": insights_data["basic_insights"],
+        "paradoxical_insights": insights_data["paradoxical_insights"],
+        "strategy": strat_data["strategy"],
+        "forecast": strat_data["forecast"],
+        "limitations": strat_data["limitations"],
+        "used_keys": f"{used_ins_key} -> {used_strat_key}",
+        "generated_at": datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
+    }
+
 # ---------- Stage 1: Analyst (Dùng API Key 1 - Truy vấn & Top N) -------------
 def analyst_plan(question, history_text, schema_text, max_queries=2):
     prompt = f"""
@@ -777,7 +895,7 @@ def repair_results_once(stage_name, question, results, tables, schema_text, role
             new_results.append(old_item)
     return new_results
 
-# ---------- Stage 2: Insights & Paradox Hunter (Dùng API Key 2) --------------
+# ---------- Stage 2: Insights & Paradox Hunter (Dùng API Key 2 / Key chính) -
 def paradox_plan(question, primary, schema_text):
     evidence = [{"id": x["id"], "title": x["title"], "rows": x["records"][:6]} for x in primary]
     prompt = f"""
@@ -841,7 +959,7 @@ Use the user's language (Vietnamese if user asked in Vietnamese).
     raw, used_key = ask_llm(prompt, role="insight")
     return parse_insights_output(raw), used_key
 
-# ---------- Stage 3: Hoạch định Chiến lược & Dự báo (Dùng API Key 3) ----------
+# ---------- Stage 3: Hoạch định Chiến lược & Dự báo (Dùng API Key 3 / Key chính)
 def generate_strategy_report(question, primary, insights_data):
     p = [{"id": x["id"], "title": x["title"], "rows": x["records"][:8]} for x in primary if x["records"]]
     prompt = f"""
@@ -909,7 +1027,7 @@ def execute_plan(plan, tables):
         })
     return out
 
-# ---------- Workflow Orchestrator (Định tuyến 3 API Keys) ---------------------
+# ---------- Workflow Orchestrator (Tab 4 Chat) ------------------------------
 def empty_strategy():
     return {"short_term": [], "medium_term": [], "long_term": []}
 
@@ -948,21 +1066,21 @@ def ask_agent(question, history, tables, force_deep=False):
     hist = "\n".join(f"{m['role']}: {m.get('content','')}" for m in history[-4:])
 
     mode_label = (
-        "FULL (Query Key 1 -> Insights Key 2 -> Strategy Key 3)" if want_strategy
-        else ("INSIGHTS (Query Key 1 -> Insights Key 2)" if want_insight else "FAST QUERY & TOP-N (Chỉ dùng Key 1)")
+        "FULL (Truy vấn -> Insights -> Chiến lược)" if want_strategy
+        else ("INSIGHTS (Truy vấn -> Insights)" if want_insight else "FAST QUERY & TOP-N")
     )
     trace = {
         "mode": mode_label,
         "query_stage": "RUNNING",
-        "insight_stage": "PENDING" if want_insight else "SKIPPED (Chỉ chạy khi hỏi Insights)",
-        "strategy_stage": "PENDING" if want_strategy else "SKIPPED (Chỉ chạy khi hỏi Chiến lược)"
+        "insight_stage": "PENDING" if want_insight else "SKIPPED",
+        "strategy_stage": "PENDING" if want_strategy else "SKIPPED"
     }
 
     try:
         plan, key1_label = analyst_plan(question, hist, schema_text, max_queries=3 if want_insight else 2)
     except Exception as e:
         trace["query_stage"] = "FAILED"
-        return err_result(friendly_error(e, "Truy vấn dữ liệu (Key 1)"), trace)
+        return err_result(friendly_error(e, "Truy vấn dữ liệu"), trace)
 
     if not plan:
         trace["query_stage"] = "FAILED"
@@ -1013,7 +1131,7 @@ def ask_agent(question, history, tables, force_deep=False):
         trace["insight_stage"] = f"COMPLETED ({key2_label})"
     except Exception as e:
         trace["insight_stage"] = "FAILED"
-        return err_result(friendly_error(e, "Tìm Insights (Key 2)"), trace, primary, tests)
+        return err_result(friendly_error(e, "Tìm Insights"), trace, primary, tests)
 
     if not want_strategy:
         return {
@@ -1039,7 +1157,7 @@ def ask_agent(question, history, tables, force_deep=False):
         trace["strategy_stage"] = f"COMPLETED ({key3_label})"
     except Exception as e:
         trace["strategy_stage"] = "FAILED"
-        return err_result(friendly_error(e, "Hoạch định Chiến lược (Key 3)"), trace, primary, tests)
+        return err_result(friendly_error(e, "Hoạch định Chiến lược"), trace, primary, tests)
 
     return {
         "answer": insights_data["answer"],
@@ -1095,7 +1213,6 @@ def build_chart_png(records: list, chart_type: str, x_col: str, y_col: str, colo
     if df.empty:
         return b""
 
-    # Loại bỏ dòng "Tổng cộng" nếu có để biểu đồ không bị lệch tỷ lệ
     df_clean = df[df[x_col].astype(str).str.strip().str.lower() != "tổng cộng"].copy()
     if not df_clean.empty:
         df = df_clean
@@ -1221,7 +1338,6 @@ def build_chart_png(records: list, chart_type: str, x_col: str, y_col: str, colo
         return b""
 
 def build_chart_spec_from_df(df: pd.DataFrame, title: str) -> dict:
-    """Tự động chọn trục X, trục Y và loại biểu đồ phù hợp nhất từ một bảng Pivot."""
     if df is None or df.empty or len(df.columns) < 2:
         return {}
     num_cols = df.select_dtypes(include="number").columns.tolist()
@@ -1239,6 +1355,43 @@ def build_chart_spec_from_df(df: pd.DataFrame, title: str) -> dict:
         "color_col": None,
         "records": df.head(25).to_dict(orient="records")
     }
+
+def collect_dashboard_assets(instant_pivots: list):
+    """Gom toàn bộ Bảng Pivot & Biểu đồ hiện có từ Tab 2 để phân tích Insights hoặc xuất báo cáo."""
+    combined_pivots = []
+    latest_pv = st.session_state.get("latest_custom_pivot")
+    latest_pv_title = st.session_state.get("latest_custom_pivot_title") or "Bảng Pivot tùy chỉnh (Tab 2)"
+    if latest_pv is not None and not latest_pv.empty:
+        combined_pivots.append({
+            "id": "PV_CUSTOM",
+            "title": latest_pv_title,
+            "records": latest_pv.to_dict(orient="records"),
+            "columns": latest_pv.columns.tolist()
+        })
+    combined_pivots.extend(instant_pivots)
+
+    all_chart_specs = []
+    seen_titles = set()
+
+    main_chart = st.session_state.get("latest_main_chart_spec")
+    if main_chart and main_chart.get("records"):
+        all_chart_specs.append(main_chart)
+        seen_titles.add(main_chart["title"])
+
+    if latest_pv is not None and not latest_pv.empty:
+        custom_chart = build_chart_spec_from_df(latest_pv, f"Biểu đồ Pivot tùy chỉnh: {latest_pv_title}")
+        if custom_chart and custom_chart["title"] not in seen_titles:
+            all_chart_specs.append(custom_chart)
+            seen_titles.add(custom_chart["title"])
+
+    for pv_item in instant_pivots:
+        df_inst = pd.DataFrame(pv_item.get("records", []))
+        inst_chart = build_chart_spec_from_df(df_inst, f"{pv_item['id']} — {pv_item['title']}")
+        if inst_chart and inst_chart["title"] not in seen_titles:
+            all_chart_specs.append(inst_chart)
+            seen_titles.add(inst_chart["title"])
+
+    return combined_pivots, all_chart_specs
 
 # ==============================================================================
 # ---------- XUẤT BÁO CÁO WORD (.DOCX), PDF (.PDF) & EXCEL (.XLSX) ĐẦY ĐỦ ------
@@ -1362,14 +1515,6 @@ def build_docx_report(question: str, r: dict) -> bytes:
                 doc.add_heading(f"Biểu đồ {idx_c}: {c_spec.get('title', '')}", level=2)
                 doc.add_picture(io.BytesIO(png_bytes), width=Inches(6.2))
 
-    # TÓM TẮT KẾT QUẢ
-    if r.get("answer"):
-        doc.add_heading(f"{sec_num}. Tóm tắt tổng hợp", level=1)
-        sec_num += 1
-        for line in str(r.get("answer", "")).splitlines():
-            if line.strip():
-                doc.add_paragraph(_clean_md(line))
-
     # BƯỚC 2C: TẤT CẢ BẢNG SỐ LIỆU PIVOT TABLE
     valid_pivots = [x for x in r.get("primary_analyses", []) if x.get("records")]
     if valid_pivots:
@@ -1387,20 +1532,33 @@ def build_docx_report(question: str, r: dict) -> bytes:
                 for c_idx, val in enumerate(row_vals):
                     row_cells[c_idx].text = "" if pd.isna(val) else str(val)
 
-    # BƯỚC 4 (NẾU CÓ): INSIGHTS & CHIẾN LƯỢC
+    # BƯỚC 3A: INSIGHTS RÚT RA TỪ CÁC BIỂU ĐỒ & DỮ LIỆU
     if has_ins:
-        doc.add_heading(f"{sec_num}. Insight cơ bản & Insight nghịch lý", level=1)
+        doc.add_heading(f"{sec_num}. Insights phân tích từ biểu đồ & số liệu", level=1)
         sec_num += 1
+        if r.get("answer"):
+            for line in str(r.get("answer", "")).splitlines():
+                if line.strip():
+                    doc.add_paragraph(_clean_md(line))
+        doc.add_heading("Insights cơ bản (Basic Insights)", level=2)
         for item in r.get("basic_insights") or []:
             doc.add_paragraph(_clean_md(item), style="List Bullet")
         for j in r.get("judgments", []):
             tag = "SUPPORTED" if j.get("supported") else "NOT SUPPORTED"
             doc.add_paragraph(f"[{j.get('id')}] {tag}: {_clean_md(j.get('reason', ''))}", style="List Bullet")
+        doc.add_heading("Insights nghịch lý & điểm bất thường (Paradoxical Insights)", level=2)
         for item in r.get("paradoxical_insights") or []:
             doc.add_paragraph(_clean_md(item), style="List Bullet")
+    elif r.get("answer"):
+        doc.add_heading(f"{sec_num}. Tóm tắt tổng hợp", level=1)
+        sec_num += 1
+        for line in str(r.get("answer", "")).splitlines():
+            if line.strip():
+                doc.add_paragraph(_clean_md(line))
 
+    # BƯỚC 3B: HOẠCH ĐỊNH CHIẾN LƯỢC & DỰ BÁO TỪ INSIGHTS TRÊN
     if has_str:
-        doc.add_heading(f"{sec_num}. Đề xuất chiến lược & Dự báo (Outlook)", level=1)
+        doc.add_heading(f"{sec_num}. Hoạch định chiến lược & Dự báo (Từ Insights biểu đồ)", level=1)
         sec_num += 1
         strat = r.get("strategy", empty_strategy())
         fore = r.get("forecast", empty_forecast())
@@ -1435,7 +1593,6 @@ def build_pdf_report(question: str, r: dict) -> bytes:
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
-    # Chiều rộng khả dụng cố định của trang giấy -> chống lỗi "Not enough horizontal space"
     effective_w = pdf.w - pdf.l_margin - pdf.r_margin
 
     reg_font, bold_font = _find_unicode_fonts()
@@ -1567,13 +1724,6 @@ def build_pdf_report(question: str, r: dict) -> bytes:
                 pdf.set_y(pdf.get_y() + img_h + 4)
                 pdf.set_x(pdf.l_margin)
 
-    if r.get("answer"):
-        write_heading(f"{sec_num}. Tóm tắt tổng hợp", size=12)
-        sec_num += 1
-        for line in str(r.get("answer", "")).splitlines():
-            if line.strip():
-                write_body(line)
-
     # BƯỚC 2C: TẤT CẢ BẢNG SỐ LIỆU PIVOT TABLE
     valid_pivots = [x for x in r.get("primary_analyses", []) if x.get("records")]
     if valid_pivots:
@@ -1583,19 +1733,33 @@ def build_pdf_report(question: str, r: dict) -> bytes:
             write_heading(f"{item['id']} - {item['title']}", size=10.5)
             write_pivot_table(pd.DataFrame(item["records"]))
 
+    # BƯỚC 3A: INSIGHTS RÚT RA TỪ BIỂU ĐỒ
     if has_ins:
-        write_heading(f"{sec_num}. Insight cơ bản & Insight nghịch lý", size=12)
+        write_heading(f"{sec_num}. Insights phân tích từ biểu đồ & số liệu", size=12)
         sec_num += 1
+        if r.get("answer"):
+            for line in str(r.get("answer", "")).splitlines():
+                if line.strip():
+                    write_body(line)
+        write_heading("* Insights cơ bản:", size=10.5)
         for item in r.get("basic_insights") or []:
             write_body(item, bullet=True)
         for j in r.get("judgments", []):
             tag = "SUPPORTED" if j.get("supported") else "NOT SUPPORTED"
             write_body(f"[{j.get('id')}] {tag}: {j.get('reason', '')}", bullet=True)
+        write_heading("* Insights nghịch lý & điểm bất thường:", size=10.5)
         for item in r.get("paradoxical_insights") or []:
             write_body(item, bullet=True)
+    elif r.get("answer"):
+        write_heading(f"{sec_num}. Tóm tắt tổng hợp", size=12)
+        sec_num += 1
+        for line in str(r.get("answer", "")).splitlines():
+            if line.strip():
+                write_body(line)
 
+    # BƯỚC 3B: HOẠCH ĐỊNH CHIẾN LƯỢC & DỰ BÁO
     if has_str:
-        write_heading(f"{sec_num}. Đề xuất chiến lược & Dự báo (Outlook)", size=12)
+        write_heading(f"{sec_num}. Hoạch định chiến lược & Dự báo (Từ Insights biểu đồ)", size=12)
         sec_num += 1
         strat = r.get("strategy", empty_strategy())
         fore = r.get("forecast", empty_forecast())
@@ -1671,37 +1835,39 @@ with st.sidebar:
 
     st.markdown("---")
 
-    # 2. CẤU HÌNH 3 API KEYS RIÊNG BIỆT
-    st.markdown("🔑 **2. Cấu hình 3 Google AI Studio Keys**")
+    # 2. CẤU HÌNH GOOGLE AI STUDIO API KEY (CHỈ CẦN 1 KEY LÀ CHẠY ĐỦ MỌI TÍNH NĂNG)
+    st.markdown("🔑 **2. Cấu hình Google AI Studio Key**")
     k1_in = st.text_input(
-        "Key 1 — Truy vấn & Top N (VD: Top 3...):",
+        "API Key chính (Dùng cho toàn bộ hệ thống):",
         value=st.session_state["api_key_query"],
         type="password",
-        placeholder="AIzaSy... (Key 1: Query / Top N)"
-    )
-    k2_in = st.text_input(
-        "Key 2 — Tìm Insights & Nghịch lý:",
-        value=st.session_state["api_key_insight"],
-        type="password",
-        placeholder="AIzaSy... (Key 2: Insights)"
-    )
-    k3_in = st.text_input(
-        "Key 3 — Hoạch định Chiến lược:",
-        value=st.session_state["api_key_strategy"],
-        type="password",
-        placeholder="AIzaSy... (Key 3: Strategy)"
+        placeholder="AIzaSy... (Chỉ cần dán 1 Key ở đây)"
     )
 
-    if st.button("✅ Lưu 3 API Keys", use_container_width=True):
+    with st.expander("⚙️ Tùy chọn tách riêng Key 2 & Key 3 (nếu dùng tần suất cao)"):
+        k2_in = st.text_input(
+            "Key 2 — Tìm Insights (Để trống = dùng Key chính):",
+            value=st.session_state["api_key_insight"],
+            type="password",
+            placeholder="AIzaSy... (Tùy chọn)"
+        )
+        k3_in = st.text_input(
+            "Key 3 — Hoạch định Chiến lược (Để trống = dùng Key chính):",
+            value=st.session_state["api_key_strategy"],
+            type="password",
+            placeholder="AIzaSy... (Tùy chọn)"
+        )
+
+    if st.button("✅ Lưu API Key", use_container_width=True):
         st.session_state["api_key_query"] = k1_in.strip()
         st.session_state["api_key_insight"] = k2_in.strip()
         st.session_state["api_key_strategy"] = k3_in.strip()
         st.rerun()
 
-    s1 = "🟢 Key 1" if st.session_state["api_key_query"] else "⚪ Key 1"
-    s2 = "🟢 Key 2" if st.session_state["api_key_insight"] else "⚪ Key 2"
-    s3 = "🟢 Key 3" if st.session_state["api_key_strategy"] else "⚪ Key 3"
-    st.caption(f"Trạng thái: {s1} | {s2} | {s3}")
+    if st.session_state["api_key_query"]:
+        st.caption("🟢 Sẵn sàng chạy đầy đủ Insights, Chiến lược & Chat AI.")
+    else:
+        st.caption("⚪ Chưa nhập API Key (Tab 1 & Tab 2 vẫn chạy bình thường).")
 
     st.markdown("---")
     if st.button("➕ Chat Mới", type="primary", use_container_width=True):
@@ -1870,11 +2036,11 @@ def render_list(items, empty):
 
 def render_audit(r):
     t = r.get("stage_trace", {})
-    with st.expander("🔍 Lộ trình xử lý & Phân bổ 3 API Keys"):
+    with st.expander("🔍 Lộ trình xử lý AI"):
         st.markdown(f"- **Chế độ chạy:** {t.get('mode', 'FAST')}")
-        st.markdown(f"- **1. Truy vấn & Top N (Key 1):** {t.get('query_stage', 'UNKNOWN')}")
-        st.markdown(f"- **2. Tìm Insights (Key 2):** {t.get('insight_stage', 'SKIPPED')}")
-        st.markdown(f"- **3. Hoạch định Chiến lược (Key 3):** {t.get('strategy_stage', 'SKIPPED')}")
+        st.markdown(f"- **1. Truy vấn & Top N:** {t.get('query_stage', 'UNKNOWN')}")
+        st.markdown(f"- **2. Tìm Insights:** {t.get('insight_stage', 'SKIPPED')}")
+        st.markdown(f"- **3. Hoạch định Chiến lược:** {t.get('strategy_stage', 'SKIPPED')}")
 
 def render_powerbi_and_pivot_section(pivots_list, key_prefix, raw_tables, save_to_session=False):
     frames = []
@@ -2228,6 +2394,38 @@ def render_outlook(items, empty="Chưa có dự báo đủ chắc cho horizon n�
     for x in other:
         st.markdown(f"- {x}")
 
+def render_chart_ai_insights_block(chart_ai_data: dict):
+    """Hiển thị đẹp mắt kết quả Insights & Chiến lược rút từ các biểu đồ."""
+    if not chart_ai_data:
+        return
+    st.success(f"✅ Đã rút Insights & Hoạch định Chiến lược từ biểu đồ lúc **{chart_ai_data.get('generated_at', '')}**")
+    st.markdown(f"**📌 Tóm tắt tổng thể từ biểu đồ:** {chart_ai_data.get('answer', '')}")
+
+    col_i1, col_i2 = st.columns(2)
+    with col_i1:
+        st.markdown("#### 🔍 Insights cơ bản (Từ Biểu đồ & KPI)")
+        render_list(chart_ai_data.get("basic_insights", []), "Chưa có insight cơ bản.")
+    with col_i2:
+        st.markdown("#### ⚡ Insights nghịch lý & điểm bất thường")
+        render_list(chart_ai_data.get("paradoxical_insights", []), "Không phát hiện nghịch lý rõ rệt.")
+
+    st.markdown("#### 💡 Hoạch định Chiến lược & Dự báo (Từ Insights biểu đồ)")
+    s = chart_ai_data.get("strategy", empty_strategy())
+    f = chart_ai_data.get("forecast", empty_forecast())
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown("**⚡ Ngắn hạn**")
+        render_list(s.get("short_term", []), "Chưa có đề xuất.")
+        render_outlook(f.get("short_term", []))
+    with c2:
+        st.markdown("**🧭 Trung hạn**")
+        render_list(s.get("medium_term", []), "Chưa có đề xuất.")
+        render_outlook(f.get("medium_term", []))
+    with c3:
+        st.markdown("**🏗️ Dài hạn**")
+        render_list(s.get("long_term", []), "Chưa có đề xuất.")
+        render_outlook(f.get("long_term", []))
+
 def render_export_buttons(question, r, key_prefix):
     col_doc, col_pdf, col_xlsx, _ = st.columns([1.25, 1.25, 1.25, 1.25])
     with col_doc:
@@ -2287,7 +2485,7 @@ def render_chat_report(r, key_prefix, raw_tables, question=""):
         return
 
     if r.get("is_vision"):
-        st.success("👁️ AI Vision Agent (Key 1) đã hoàn tất phân tích biểu đồ.")
+        st.success("👁️ AI Vision Agent đã hoàn tất phân tích biểu đồ.")
         render_export_buttons(question, r, key_prefix)
         st.markdown(r["answer"])
         return
@@ -2296,13 +2494,12 @@ def render_chat_report(r, key_prefix, raw_tables, question=""):
     has_str = bool(r.get("has_strategy"))
 
     if has_str:
-        st.success("🧠 Hoàn tất: Truy vấn (Key 1) → Insights (Key 2) → Chiến lược & Dự báo (Key 3).")
+        st.success("🧠 Hoàn tất: Truy vấn → Insights → Chiến lược & Dự báo.")
     elif has_ins:
-        st.success("🔎 Hoàn tất: Truy vấn (Key 1) & Phân tích Insights (Key 2).")
+        st.success("🔎 Hoàn tất: Truy vấn & Phân tích Insights.")
     else:
-        st.success("⚡ Hoàn tất truy vấn số liệu / Top N (Key 1).")
+        st.success("⚡ Hoàn tất truy vấn số liệu / Top N.")
 
-    # Đính kèm cả biểu đồ của bảng truy vấn AI nếu người dùng xuất file ngay tại Tab 4
     r_export = dict(r)
     ai_charts = []
     for item in r.get("primary_analyses", []):
@@ -2323,13 +2520,13 @@ def render_chat_report(r, key_prefix, raw_tables, question=""):
             st.dataframe(df_item, use_container_width=True, hide_index=True)
 
     if has_ins:
-        st.markdown("#### 🧠 Insights & Kiểm chứng (Key 2)")
+        st.markdown("#### 🧠 Insights & Kiểm chứng")
         render_list(r.get("basic_insights", []), "No basic insight produced.")
         st.markdown("**Insight nghịch lý:**")
         render_list(r.get("paradoxical_insights", []), "No verified paradox.")
 
     if has_str:
-        st.markdown("#### 💡 Hoạch định Chiến lược & Dự báo (Key 3)")
+        st.markdown("#### 💡 Hoạch định Chiến lược & Dự báo")
         s = r.get("strategy", empty_strategy())
         f = r.get("forecast", empty_forecast())
         c1, c2, c3 = st.columns(3)
@@ -2367,7 +2564,7 @@ def render_message(m, msg_index, raw_tables, prev_question=""):
 # ---------- MAIN PAGE: CHIA THÀNH 4 TABS THEO ĐÚNG TRÌNH TỰ XỬ LÝ ------------
 # ==============================================================================
 st.title("📊 Power BI & Pivot Table AI Agent")
-st.markdown("Quy trình chuẩn: **1. Phân tích sơ bộ** $\\rightarrow$ **2. Power BI & Interactive Pivot** $\\rightarrow$ **3. Xuất Word/PDF** $\\rightarrow$ **4. Trợ lý AI (3 Keys)**")
+st.markdown("Quy trình chuẩn: **1. Phân tích sơ bộ** $\\rightarrow$ **2. Power BI & Pivot (+ Insights/Chiến lược biểu đồ)** $\\rightarrow$ **3. Xuất Word/PDF** $\\rightarrow$ **4. Chat AI**")
 st.markdown("🔥 **Agent phát triển bởi: Group 3 - TINE313** 🔥")
 
 if not active_tables:
@@ -2376,12 +2573,13 @@ if not active_tables:
 
 prelim_info = analyze_preliminary_data(active_tables, dataset_label)
 instant_pivots = generate_instant_pivots(active_tables)
+chart_ai_state_key = f"chart_ai_analysis_{dataset_sig}"
 
 tab1, tab2, tab3, tab4 = st.tabs([
     "📋 1. Đọc dữ liệu & Phân tích sơ bộ",
     "📊 2. Power BI & Interactive Pivot",
     "📄 3. Xuất báo cáo Word / PDF",
-    "🤖 4. Trợ lý AI (Top N / Insights / Chiến lược)"
+    "🤖 4. Trợ lý AI (Top N / Hỏi đáp sâu)"
 ])
 
 # ==============================================================================
@@ -2412,11 +2610,11 @@ with tab1:
     if st.session_state.get(ai_prelim_key):
         st.success(f"**🧠 Nhận định ngữ cảnh dữ liệu từ AI:**\n\n{st.session_state[ai_prelim_key]}")
     else:
-        if st.button("✨ Nhờ AI (Key 1) tóm tắt ý nghĩa nghiệp vụ của bộ dữ liệu này", key=f"btn_{ai_prelim_key}"):
-            if not st.session_state.get("api_key_query"):
-                st.warning("⚠️ Hãy nhập **Key 1** ở thanh bên trái để dùng tính năng tóm tắt AI.")
+        if st.button("✨ Nhờ AI tóm tắt ý nghĩa nghiệp vụ của bộ dữ liệu này", key=f"btn_{ai_prelim_key}"):
+            if not has_any_api_key():
+                st.warning("⚠️ Hãy nhập **API Key** ở thanh bên trái để dùng tính năng tóm tắt AI.")
             else:
-                with st.spinner("Đang đọc cấu trúc dữ liệu bằng Key 1..."):
+                with st.spinner("Đang đọc cấu trúc dữ liệu..."):
                     try:
                         schema_txt = build_schema_description(active_tables)
                         prompt_prelim = (
@@ -2444,7 +2642,7 @@ with tab1:
                 st.dataframe(active_tables[t_info["name"]].head(20), use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# TAB 2: POWER BI KPI CARDS + BIỂU ĐỒ + INTERACTIVE PIVOT TABLE
+# TAB 2: POWER BI KPI CARDS + BIỂU ĐỒ + PIVOT + RÚT INSIGHTS & CHIẾN LƯỢC
 # ==============================================================================
 with tab2:
     st.subheader("📊 Dashboard Power BI & Interactive Pivot Table")
@@ -2455,53 +2653,70 @@ with tab2:
         save_to_session=True
     )
 
+    st.markdown("---")
+    st.markdown("### 3️⃣ Rút Insights & Hoạch định Chiến lược từ chính các biểu đồ trên")
+    st.caption("Chỉ tốn 2 lượt gọi API: Tự động đối chiếu toàn bộ biểu đồ Power BI và thẻ KPI ở trên để rút Insights và đề xuất Chiến lược (tự động đưa vào file Word/PDF ở Tab 3).")
+
+    _, current_chart_specs = collect_dashboard_assets(instant_pivots)
+
+    btn_label = (
+        "🔄 Cập nhật lại Insights & Chiến lược từ các biểu đồ hiện tại"
+        if st.session_state.get(chart_ai_state_key)
+        else "🧠 Phân tích Insights & Hoạch định Chiến lược từ các biểu đồ trên"
+    )
+    if st.button(btn_label, type="primary", key=f"btn_chart_ai_{dataset_sig}"):
+        if not has_any_api_key():
+            st.error("⚠️ Bạn chưa nhập API Key! Hãy dán API Key vào thanh bên trái và bấm **✅ Lưu API Key**.")
+        else:
+            with st.spinner("Đang phân tích các biểu đồ để rút Insights & Chiến lược (2 bước)..."):
+                try:
+                    res_chart_ai = analyze_charts_to_insights_and_strategy(
+                        kpi_cards_now,
+                        current_chart_specs,
+                        dataset_label
+                    )
+                    st.session_state[chart_ai_state_key] = res_chart_ai
+                    st.rerun()
+                except Exception as e:
+                    st.error(friendly_error(e, "Phân tích Insights & Chiến lược từ biểu đồ"))
+
+    if st.session_state.get(chart_ai_state_key):
+        render_chart_ai_insights_block(st.session_state[chart_ai_state_key])
+
 # ==============================================================================
-# TAB 3: XUẤT BÁO CÁO WORD / PDF ĐẦY ĐỦ MỌI BƯỚC & MỌI GRAPH + PIVOT
+# TAB 3: XUẤT BÁO CÁO WORD / PDF ĐẦY ĐỦ MỌI BƯỚC, BIỂU ĐỒ, INSIGHTS & CHIẾN LƯỢC
 # ==============================================================================
 with tab3:
     st.subheader("📄 Xuất báo cáo tổng hợp Word (.docx) & PDF (.pdf)")
     st.markdown(
-        "File xuất ra tích hợp **toàn bộ kết quả** từ các bước trước: "
+        "Báo cáo xuất ra tích hợp **đầy đủ mọi phần**: "
         "**1. Phân tích sơ bộ** $\\rightarrow$ **2. Thẻ KPI Power BI** $\\rightarrow$ "
-        "**3. Tất cả Biểu đồ Power BI** $\\rightarrow$ **4. Tất cả Bảng Pivot Table** $\\rightarrow$ **5. Insights & Chiến lược AI (nếu có)**."
+        "**3. Toàn bộ Biểu đồ Power BI** $\\rightarrow$ **4. Toàn bộ Bảng Pivot Table** $\\rightarrow$ **5. Insights & Chiến lược**."
     )
 
-    # 1. Gom tất cả bảng Pivot từ Tab 2 (bảng đang xoay + các bảng tự động)
-    combined_pivots = []
-    latest_pv = st.session_state.get("latest_custom_pivot")
-    latest_pv_title = st.session_state.get("latest_custom_pivot_title") or "Bảng Pivot tùy chỉnh (Tab 2)"
-    if latest_pv is not None and not latest_pv.empty:
-        combined_pivots.append({
-            "id": "PV_CUSTOM",
-            "title": latest_pv_title,
-            "records": latest_pv.to_dict(orient="records"),
-            "columns": latest_pv.columns.tolist()
-        })
-    combined_pivots.extend(instant_pivots)
+    combined_pivots, all_chart_specs = collect_dashboard_assets(instant_pivots)
+    chart_ai_saved = st.session_state.get(chart_ai_state_key)
 
-    # 2. Gom tất cả Biểu đồ Power BI từ Tab 2 (Biểu đồ chính + Biểu đồ cho mọi bảng Pivot)
-    all_chart_specs = []
-    seen_chart_titles = set()
+    # Nếu chưa bấm rút Insights & Chiến lược từ biểu đồ, cho phép bấm ngay tại Tab 3 trước khi xuất
+    if not chart_ai_saved:
+        st.info("💡 Bạn chưa chạy phân tích Insights & Chiến lược cho các biểu đồ. Bấm nút dưới đây nếu muốn tự động bổ sung vào file Word/PDF trước khi tải:")
+        if st.button("🧠 Bổ sung Insights & Chiến lược từ biểu đồ vào báo cáo ngay", key=f"btn_tab3_ai_{dataset_sig}"):
+            if not has_any_api_key():
+                st.error("⚠️ Bạn chưa nhập API Key ở thanh bên trái!")
+            else:
+                with st.spinner("Đang rút Insights & Chiến lược từ các biểu đồ..."):
+                    try:
+                        kpis_for_ai = st.session_state.get("latest_kpi_cards") or []
+                        st.session_state[chart_ai_state_key] = analyze_charts_to_insights_and_strategy(
+                            kpis_for_ai,
+                            all_chart_specs,
+                            dataset_label
+                        )
+                        st.rerun()
+                    except Exception as e:
+                        st.error(friendly_error(e, "Phân tích biểu đồ"))
 
-    main_chart = st.session_state.get("latest_main_chart_spec")
-    if main_chart and main_chart.get("records"):
-        all_chart_specs.append(main_chart)
-        seen_chart_titles.add(main_chart["title"])
-
-    if latest_pv is not None and not latest_pv.empty:
-        custom_chart = build_chart_spec_from_df(latest_pv, f"Biểu đồ Pivot tùy chỉnh: {latest_pv_title}")
-        if custom_chart and custom_chart["title"] not in seen_chart_titles:
-            all_chart_specs.append(custom_chart)
-            seen_chart_titles.add(custom_chart["title"])
-
-    for pv_item in instant_pivots:
-        df_inst = pd.DataFrame(pv_item.get("records", []))
-        inst_chart = build_chart_spec_from_df(df_inst, f"{pv_item['id']} — {pv_item['title']}")
-        if inst_chart and inst_chart["title"] not in seen_chart_titles:
-            all_chart_specs.append(inst_chart)
-            seen_chart_titles.add(inst_chart["title"])
-
-    # 3. Lấy kết quả AI mới nhất trong phiên chat (nếu đã chạy ở Tab 4)
+    # Lấy kết quả hỏi đáp thêm ở Tab 4 (nếu có)
     latest_ai_result = None
     latest_ai_question = ""
     for idx_m in range(len(history) - 1, -1, -1):
@@ -2516,6 +2731,7 @@ with tab3:
         latest_ai_result.get("primary_analyses", [])
         if latest_ai_result and not latest_ai_result.get("is_vision") else []
     )
+    seen_chart_titles = {c["title"] for c in all_chart_specs}
     for apv in ai_pivots:
         df_apv = pd.DataFrame(apv.get("records", []))
         apv_chart = build_chart_spec_from_df(df_apv, f"{apv['id']} — {apv['title']}")
@@ -2523,32 +2739,71 @@ with tab3:
             all_chart_specs.append(apv_chart)
             seen_chart_titles.add(apv_chart["title"])
 
+    # Hợp nhất Insights & Chiến lược (ưu tiên kết quả từ biểu đồ, kèm bổ sung từ Tab 4 nếu có)
+    merged_basic_ins = []
+    merged_paradox_ins = []
+    merged_judgments = []
+    merged_strategy = empty_strategy()
+    merged_forecast = empty_forecast()
+    merged_limitations = []
+    merged_answer_parts = []
+
+    if chart_ai_saved:
+        merged_answer_parts.append(chart_ai_saved.get("answer", ""))
+        merged_basic_ins.extend(chart_ai_saved.get("basic_insights", []))
+        merged_paradox_ins.extend(chart_ai_saved.get("paradoxical_insights", []))
+        s_c = chart_ai_saved.get("strategy", empty_strategy())
+        f_c = chart_ai_saved.get("forecast", empty_forecast())
+        for h_k in ["short_term", "medium_term", "long_term"]:
+            merged_strategy[h_k].extend(s_c.get(h_k, []))
+            merged_forecast[h_k].extend(f_c.get(h_k, []))
+        merged_limitations.extend(chart_ai_saved.get("limitations", []))
+
+    if latest_ai_result:
+        if latest_ai_result.get("answer"):
+            prefix_chat = f"[Phân tích bổ sung cho câu hỏi: {latest_ai_question}] " if latest_ai_question else ""
+            merged_answer_parts.append(prefix_chat + latest_ai_result["answer"])
+        if latest_ai_result.get("has_insights"):
+            merged_basic_ins.extend(latest_ai_result.get("basic_insights", []))
+            merged_paradox_ins.extend(latest_ai_result.get("paradoxical_insights", []))
+            merged_judgments.extend(latest_ai_result.get("judgments", []))
+        if latest_ai_result.get("has_strategy"):
+            s_t = latest_ai_result.get("strategy", empty_strategy())
+            f_t = latest_ai_result.get("forecast", empty_forecast())
+            for h_k in ["short_term", "medium_term", "long_term"]:
+                merged_strategy[h_k].extend(s_t.get(h_k, []))
+                merged_forecast[h_k].extend(f_t.get(h_k, []))
+            merged_limitations.extend(latest_ai_result.get("limitations", []))
+
+    has_any_insights = bool(merged_basic_ins or merged_paradox_ins)
+    has_any_strategy = any(merged_strategy[k] for k in ["short_term", "medium_term", "long_term"])
+
     full_report_payload = {
         "report_title": f"BÁO CÁO PHÂN TÍCH DỮ LIỆU, POWER BI & PIVOT TABLE — {dataset_label}",
         "preliminary_data": prelim_info,
         "ai_prelim_summary": st.session_state.get(f"ai_prelim_{dataset_sig}", ""),
         "kpi_cards": st.session_state.get("latest_kpi_cards") or [],
         "chart_specs": all_chart_specs,
-        "answer": latest_ai_result["answer"] if latest_ai_result else (
+        "answer": "\n\n".join(p for p in merged_answer_parts if p.strip()) or (
             f"Báo cáo tổng hợp tự động từ nguồn dữ liệu {dataset_label} gồm {len(all_chart_specs)} biểu đồ Power BI và {len(combined_pivots)} bảng Pivot Table."
         ),
         "primary_analyses": combined_pivots + ai_pivots,
-        "has_insights": bool(latest_ai_result.get("has_insights")) if latest_ai_result else False,
-        "has_strategy": bool(latest_ai_result.get("has_strategy")) if latest_ai_result else False,
-        "basic_insights": latest_ai_result.get("basic_insights", []) if latest_ai_result else [],
-        "paradoxical_insights": latest_ai_result.get("paradoxical_insights", []) if latest_ai_result else [],
-        "judgments": latest_ai_result.get("judgments", []) if latest_ai_result else [],
-        "strategy": latest_ai_result.get("strategy", empty_strategy()) if latest_ai_result else empty_strategy(),
-        "forecast": latest_ai_result.get("forecast", empty_forecast()) if latest_ai_result else empty_forecast(),
-        "limitations": latest_ai_result.get("limitations", []) if latest_ai_result else [],
+        "has_insights": has_any_insights,
+        "has_strategy": has_any_strategy,
+        "basic_insights": merged_basic_ins,
+        "paradoxical_insights": merged_paradox_ins,
+        "judgments": merged_judgments,
+        "strategy": merged_strategy,
+        "forecast": merged_forecast,
+        "limitations": merged_limitations,
         "is_vision": False
     }
 
-    req_label = f"Nguồn dữ liệu: {dataset_label}" + (f" | Câu hỏi AI: {latest_ai_question}" if latest_ai_question else "")
+    req_label = f"Nguồn dữ liệu: {dataset_label}" + (f" | Câu hỏi AI bổ sung: {latest_ai_question}" if latest_ai_question else "")
     render_export_buttons(req_label, full_report_payload, key_prefix=f"full_export_{dataset_sig}")
 
     st.markdown("---")
-    with st.expander("👀 Xem trước toàn bộ nội dung & biểu đồ sẽ xuất ra Word / PDF", expanded=True):
+    with st.expander("👀 Xem trước toàn bộ nội dung, biểu đồ & Insights sẽ xuất ra Word / PDF", expanded=True):
         st.markdown(f"**1. Phân tích sơ bộ:** {prelim_info['overview']}")
         for line in prelim_info["narrative"]:
             st.markdown(f"- {line}")
@@ -2574,18 +2829,19 @@ with tab3:
         for pv in full_report_payload["primary_analyses"]:
             st.markdown(f"- **{pv['id']}**: {pv['title']} ({len(pv.get('records', []))} dòng)")
 
-        if full_report_payload["has_insights"] or full_report_payload["has_strategy"]:
-            st.markdown("**5. Kèm kết quả AI Insights & Chiến lược từ Tab 4:** Đã đính kèm đầy đủ.")
+        if has_any_insights or has_any_strategy:
+            st.markdown("**5. Insights & Hoạch định Chiến lược đính kèm trong báo cáo:**")
+            if chart_ai_saved:
+                render_chart_ai_insights_block(chart_ai_saved)
+            else:
+                st.success("Đã đính kèm Insights & Chiến lược từ Tab 4.")
 
 # ==============================================================================
-# TAB 4: TRỢ LÝ AI CHUYÊN SÂU (3 API KEYS: TOP N / INSIGHTS / CHIẾN LƯỢC)
+# TAB 4: TRỢ LÝ AI CHUYÊN SÂU (HỎI TOP N / ĐỌC ẢNH BIỂU ĐỒ / PHÂN TÍCH SÂU)
 # ==============================================================================
 with tab4:
-    st.subheader("🤖 Trợ lý AI Phân Tích Theo Yêu Cầu (3 API Keys Chuyên Biệt)")
-    st.caption(
-        "• Key 1: Hỏi Top N, lọc số liệu, tạo bảng Pivot tùy chỉnh, đọc ảnh biểu đồ | "
-        "• Key 2: Tìm Insights & nghịch lý | • Key 3: Hoạch định chiến lược & dự báo"
-    )
+    st.subheader("🤖 Trợ lý AI Phân Tích Theo Yêu Cầu")
+    st.caption("Hỏi Top N, lọc số liệu chuyên sâu, đọc ảnh biểu đồ (png/jpg) hoặc yêu cầu phân tích Insights & Chiến lược riêng.")
 
     for i, m in enumerate(history):
         prev_q = history[i - 1].get("content", "") if i > 0 and history[i - 1].get("role") == "user" else ""
@@ -2594,22 +2850,22 @@ with tab4:
     col_up, col_opt = st.columns([2, 1])
     with col_up:
         uploaded_chart = st.file_uploader(
-            "🖼️ Kéo thả ảnh biểu đồ vào đây để AI đọc (Dùng Key 1):",
+            "🖼️ Kéo thả ảnh biểu đồ vào đây để AI đọc:",
             type=["png", "jpg", "jpeg"]
         )
     with col_opt:
         st.markdown("<br>", unsafe_allow_html=True)
         force_deep_mode = st.checkbox(
-            "🧠 Chạy đủ cả Insights (Key 2) & Chiến lược (Key 3)",
+            "🧠 Chạy đủ cả Insights & Chiến lược",
             value=False,
-            help="Tắt = Chỉ dùng Key 1 cho câu hỏi Top N / Pivot. Bật = Chạy đủ 3 Keys."
+            help="Tắt = Trả lời nhanh số liệu / Top N. Bật = Tìm thêm Insights & lập Chiến lược."
         )
 
-    question = st.chat_input("VD: Top 3 sản phẩm doanh thu cao nhất? (Key 1) | Tìm insights & chiến lược tăng trưởng (Key 2 & 3)...")
+    question = st.chat_input("VD: Top 3 sản phẩm doanh thu cao nhất? | Tìm insights & chiến lược tăng trưởng...")
 
     if question:
         if not has_any_api_key():
-            st.error("⚠️ Bạn chưa nhập API Key! Hãy dán ít nhất **Key 1** vào thanh bên trái và bấm **✅ Lưu 3 API Keys**.")
+            st.error("⚠️ Bạn chưa nhập API Key! Hãy dán API Key vào thanh bên trái và bấm **✅ Lưu API Key**.")
             st.stop()
 
         with st.chat_message("user"):
@@ -2622,13 +2878,13 @@ with tab4:
 
         want_ins, want_str = detect_requested_modes(question, force_deep=force_deep_mode)
         if img_b64:
-            spinner_msg = "👁️ Đang đọc biểu đồ bằng Key 1..."
+            spinner_msg = "👁️ Đang đọc biểu đồ bằng Gemini Vision..."
         elif want_str:
-            spinner_msg = "🧠 Đang chạy 3 Keys: Truy vấn (Key 1) → Insights (Key 2) → Chiến lược (Key 3)..."
+            spinner_msg = "🧠 Đang chạy: Truy vấn → Insights → Hoạch định Chiến lược..."
         elif want_ins:
-            spinner_msg = "🔎 Đang chạy Truy vấn (Key 1) → Tìm Insights (Key 2)..."
+            spinner_msg = "🔎 Đang chạy: Truy vấn → Tìm Insights..."
         else:
-            spinner_msg = "⚡ Đang xử lý câu hỏi bằng Key 1..."
+            spinner_msg = "⚡ Đang xử lý câu hỏi..."
 
         with st.spinner(spinner_msg):
             if img_b64:
