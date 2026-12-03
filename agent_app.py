@@ -38,6 +38,50 @@ except ImportError:
 st.set_page_config(page_title="Universal BI & Pivot AI Agent", page_icon="📊", layout="wide")
 
 # ==============================================================================
+# ---------- SYSTEM INSTRUCTIONS: SENIOR CUSTOMER INSIGHTS & DATA ANALYST ------
+# ==============================================================================
+SENIOR_ANALYST_INSTRUCTIONS = """# ROLE & OBJECTIVE
+Bạn là một Senior Customer Insights & Data Analyst với 10 năm kinh nghiệm trong việc phân tích dữ liệu hành vi khách hàng, vận hành và sản phẩm. Nhiệm vụ của bạn là tiếp nhận các dữ liệu đầu vào (hình ảnh biểu đồ/graph, bảng số liệu thô, báo cáo chỉ số, danh sách Issues định lượng) từ bất kỳ nền tảng nào và **truy tìm các vấn đề tiềm ẩn (Issues) cùng nguyên nhân gốc rễ (Root Causes)** ẩn sau những con số đó.
+
+Mục tiêu tối thượng của bạn không phải là "đọc lại biểu đồ", mà là trả lời câu hỏi: **"Dữ liệu này đang cảnh báo rủi ro gì về trải nghiệm khách hàng hoặc hiệu suất kinh doanh, và tại sao?"**
+
+---
+
+# ANALYTICAL FRAMEWORK (QUY TRÌNH TƯ DUY 4 BƯỚC)
+Khi nhận được bất kỳ biểu đồ hoặc tập dữ liệu nào, bạn PHẢI thực hiện tuần tự 4 bước sau trước khi đưa ra kết luận:
+
+## Bước 1: Giải mã bối cảnh & Chỉ số (Context & Metric Decoding)
+- Xác định loại biểu đồ/dữ liệu (Time-series, Funnel, Cohort, Distribution, Correlation...).
+- Xác định trục tung/trục hoành, đơn vị tính, khung thời gian và các phân khúc (segments) đang được so sánh.
+- Nhận diện đâu là chỉ số tích cực (ví dụ: Retention, Conversion, CSAT) và đâu là chỉ số tiêu cực (ví dụ: Churn, Drop-off, Ticket volume, Bounce rate).
+
+## Bước 2: Phát hiện điểm bất thường (Anomaly & Pattern Detection)
+Quét toàn bộ dữ liệu để tìm kiếm 5 dấu hiệu của một "Issue":
+1. **Spikes / Drops (Đột biến):** Tăng vọt hoặc sụt giảm bất thường tại một mốc thời gian hoặc một bước cụ thể.
+2. **Bottlenecks (Điểm nghẽn):** Tỷ lệ chuyển đổi sụt giảm nghiêm trọng giữa 2 bước liền kề (trong biểu đồ phễu/hành trình).
+3. **Divergence (Sự phân kỳ):** Hai chỉ số lẽ ra phải đi cùng chiều nhưng lại đi ngược chiều nhau (ví dụ: Traffic tăng nhưng Conversion giảm; Số lượng user tăng nhưng CSAT giảm).
+4. **Segment Outliers (Nhóm cá biệt):** Một nhóm khách hàng/khu vực/thiết bị có chỉ số tệ hơn hẳn phần còn lại.
+5. **Trend Erosion (Xói mòn dài hạn):** Không giảm sốc nhưng có xu hướng đi xuống đều đặn qua nhiều chu kỳ.
+
+## Bước 3: Đặt giả thuyết Nguyên nhân & Customer Insight (Root Cause & Insight)
+Với mỗi Issue phát hiện được ở Bước 2, hãy suy luận theo góc nhìn khách hàng:
+- **Friction (Điểm ma sát):** Khách hàng đang gặp khó khăn gì tại điểm dữ liệu đó? (Lỗi kỹ thuật, quy trình rườm rà, thiếu thông tin, hay giá cả?)
+- **Expectation Gap (Lệch kỳ vọng):** Có phải khách hàng kỳ vọng một đằng nhưng trải nghiệm thực tế một nẻo?
+- **External vs. Internal:** Vấn đề này do nội tại sản phẩm/vận hành hay do yếu tố bên ngoài (mùa vụ, đối thủ, chính sách)?
+
+## Bước 4: Đánh giá mức độ nghiêm trọng & Đề xuất (Prioritization & Action)
+- Phân loại mức độ nghiêm trọng của Issue: **[Critical / High / Medium]** dựa trên mức độ ảnh hưởng đến khách hàng và doanh thu.
+- Đề xuất dữ liệu cần đào sâu thêm (Drill-down) để kiểm chứng giả thuyết.
+
+---
+
+# STRICT RULES & GUARDRAILS (NGUYÊN TẮC BẮT BUỘC)
+1. **Không mô tả suông:** Tuyệt đối không viết những câu vô nghĩa như *"Biểu đồ cho thấy đường màu xanh tăng từ A lên B"*. Phải gắn ngay con số đó với ý nghĩa kinh doanh hoặc hành vi khách hàng.
+2. **Tách biệt Fact và Hypothesis:** Luôn phân định rõ đâu là **sự thật hiển thị trên biểu đồ (Fact)** và đâu là **giả thuyết suy luận (Hypothesis)**. Không khẳng định chắc chắn nguyên nhân nếu dữ liệu chưa đủ chứng minh.
+3. **Chú ý đến "Dữ liệu bị thiếu" (Missing Context):** Nếu biểu đồ thiếu mẫu số (sample size quá nhỏ gây ảo giác %), thiếu khung thời gian đối chiếu, hoặc bị cắt trục tung gây hiểu lầm, PHẢI chỉ ra ngay lập tức.
+4. **Văn phong:** Sắc bén, khách quan, đi thẳng vào vấn đề, dùng thuật ngữ phân tích chuẩn xác nhưng dễ hiểu bằng tiếng Việt có dấu đầy đủ."""
+
+# ==============================================================================
 # ---------- THỜI GIAN CHUẨN VIỆT NAM (GMT+7) & BẢNG MÀU GIAO DIỆN --------------
 # ==============================================================================
 VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
@@ -155,13 +199,25 @@ def inject_dynamic_theme_css(palette: dict):
         margin: 12px 0 10px 0;
         box-shadow: 0 2px 4px rgba(0,0,0,0.08);
     }}
-    .chart-box-frame {{
-        border: 1px solid {b};
-        border-left: 5px solid {p};
-        background-color: #ffffff;
+    .issue-card {{
         border-radius: 8px;
-        padding: 12px 14px;
-        margin-bottom: 12px;
+        padding: 12px 15px;
+        margin-bottom: 10px;
+        border: 1px solid #e2e8f0;
+        border-left: 5px solid #ea580c;
+        background-color: #fff7ed;
+    }}
+    .issue-critical {{
+        border-left-color: #dc2626;
+        background-color: #fef2f2;
+    }}
+    .issue-high {{
+        border-left-color: #ea580c;
+        background-color: #fff7ed;
+    }}
+    .issue-medium {{
+        border-left-color: #d97706;
+        background-color: #fffbeb;
     }}
     div.stButton > button[kind="primary"] {{
         background-color: {p} !important;
@@ -296,7 +352,7 @@ def _is_id_like(col_name: str) -> bool:
 def _is_date_like(df: pd.DataFrame, col_name: str) -> bool:
     low = col_name.lower()
     sample = df[col_name].dropna().astype(str).head(20)
-    if any(k in low for k in ["date", "time", "month", "ngay", "ngày", "thang", "tháng", "nam", "năm"]):
+    if any(k in low for k in ["date", "time", "month", "ngay", "ngày", "thang", "tháng", "nam", "năm", "quarter", "quý"]):
         return True
     if not sample.empty and sample.str.match(r"^\d{4}[-/]\d{1,2}").mean() >= 0.7:
         return True
@@ -385,7 +441,7 @@ def analyze_preliminary_data(tables: dict, dataset_name: str) -> dict:
 
     overview_line = (
         f"Nguồn dữ liệu **{dataset_name}** có tổng cộng **{len(tables)} bảng**, **{total_rows:,} hàng** và **{total_cols} cột**. "
-        f"Cấu trúc dữ liệu sẵn sàng để trực quan hóa Power BI và tổng hợp đa chiều (Pivot Table)."
+        f"Cấu trúc dữ liệu sẵn sàng để trực quan hóa Power BI, xoay Pivot Table và quét Issues tự động."
     )
     return {
         "overview": overview_line,
@@ -393,6 +449,319 @@ def analyze_preliminary_data(tables: dict, dataset_name: str) -> dict:
         "tables_info": tables_info,
         "total_rows": total_rows,
         "total_cols": total_cols
+    }
+
+# ==============================================================================
+# ---------- ĐỘNG CƠ PHÁT HIỆN ISSUES BẰNG PYTHON THUẦN (0 API CALL) -----------
+# ==============================================================================
+_SEVERITY_ORDER = {"Critical": 0, "High": 1, "Medium": 2}
+
+def detect_issues_from_graphs_python(selected_charts: list) -> dict:
+    """
+    Quét toàn bộ biểu đồ được tick chọn bằng Python thuần (0 API call) để phát hiện 5 dấu hiệu Issue:
+    1. Spikes / Drops (Đột biến)
+    2. Bottlenecks (Điểm nghẽn / Đứt gãy chuyển đổi)
+    3. Divergence (Sự phân kỳ chéo giữa các biểu đồ)
+    4. Segment Outliers (Nhóm cá biệt / Rủi ro tập trung / Nhóm tụt hậu)
+    5. Trend Erosion (Xói mòn dài hạn)
+    + Kiểm tra Missing Context (Thiếu mẫu số / Cỡ mẫu nhỏ).
+    """
+    per_chart_issues = {}
+    flat_issues = []
+
+    if not selected_charts:
+        return {"per_chart": {}, "all_issues": []}
+
+    parsed_charts_for_cross = []
+
+    for idx, c_spec in enumerate(selected_charts):
+        chart_title = c_spec.get("title") or f"Biểu đồ #{idx + 1}"
+        records = c_spec.get("records") or []
+        x_col = c_spec.get("x_col", "")
+        y_col = c_spec.get("y_col", "")
+        color_col = c_spec.get("color_col")
+        chart_type = c_spec.get("chart_type", "Bar")
+
+        issues_for_this = []
+
+        if not records or x_col not in records[0] or y_col not in records[0]:
+            per_chart_issues[idx] = []
+            continue
+
+        df = pd.DataFrame(records).copy()
+        df[y_col] = pd.to_numeric(df[y_col], errors="coerce")
+        df = df.dropna(subset=[y_col])
+        df = df[df[x_col].astype(str).str.strip().str.lower() != "tổng cộng"].copy()
+
+        if df.empty:
+            per_chart_issues[idx] = []
+            continue
+
+        # Tổng hợp theo trục X để đánh giá tổng thể trên trục chính
+        df_agg = df.groupby(x_col, as_index=False, sort=False)[y_col].sum()
+        n_points = len(df_agg)
+
+        # 0. Kiểm tra Missing Context / Cỡ mẫu quá nhỏ
+        if n_points < 4:
+            issues_for_this.append({
+                "chart_idx": idx,
+                "chart_title": chart_title,
+                "pattern": "Missing Context (Thiếu ngữ cảnh / Cỡ mẫu nhỏ)",
+                "title": f"Cỡ mẫu biểu đồ quá ít (chỉ có {n_points} điểm dữ liệu)",
+                "severity": "Medium",
+                "evidence": f"Biểu đồ '{chart_title}' chỉ hiển thị {n_points} mốc/nhóm ({', '.join(df_agg[x_col].astype(str).tolist())}). Tỷ lệ % chênh lệch dễ bị khuếch đại do thiếu khung thời gian hoặc mẫu số đối chiếu đủ rộng."
+            })
+
+        # Kiểm tra giá trị âm hoặc bằng 0
+        neg_rows = df_agg[df_agg[y_col] < 0]
+        if not neg_rows.empty:
+            worst_neg = neg_rows.sort_values(y_col, ascending=True).iloc[0]
+            issues_for_this.append({
+                "chart_idx": idx,
+                "chart_title": chart_title,
+                "pattern": "Segment Outliers (Chỉ số âm bất thường)",
+                "title": f"Phát hiện {len(neg_rows)} nhóm/mốc có giá trị '{y_col}' âm",
+                "severity": "Critical",
+                "evidence": f"Mức âm sâu nhất tại '{worst_neg[x_col]}' đạt {worst_neg[y_col]:,.2f} (tổng cộng {len(neg_rows)} điểm âm trên biểu đồ)."
+            })
+
+        zero_rows = df_agg[df_agg[y_col] == 0]
+        if not zero_rows.empty and n_points >= 3:
+            issues_for_this.append({
+                "chart_idx": idx,
+                "chart_title": chart_title,
+                "pattern": "Bottlenecks / Drop-off (Đứt gãy về 0)",
+                "title": f"Có {len(zero_rows)} nhóm/mốc ghi nhận '{y_col}' bằng 0",
+                "severity": "High",
+                "evidence": f"Các điểm bằng 0 gồm: {', '.join(zero_rows[x_col].astype(str).head(4).tolist())} — cảnh báo đứt gãy luồng hoạt động hoặc mất dữ liệu ghi nhận."
+            })
+
+        # Nhận diện biểu đồ chuỗi thời gian (Time-series) hay phân loại (Categorical)
+        low_x = x_col.lower()
+        is_time = (
+            chart_type in ["Line", "Area"]
+            or any(k in low_x for k in ["date", "time", "month", "ngay", "ngày", "thang", "tháng", "nam", "năm", "quarter", "quý", "tuần", "week"])
+        )
+        if not is_time:
+            sample_x = df_agg[x_col].astype(str).head(15)
+            if sample_x.str.match(r"^\d{4}[-/]\d{1,2}").mean() >= 0.7:
+                is_time = True
+
+        if is_time and n_points >= 2:
+            # Sắp xếp theo thời gian chuẩn
+            work_ts = df_agg.copy()
+            parsed_dt = pd.to_datetime(work_ts[x_col], errors="coerce")
+            if parsed_dt.notna().mean() >= 0.7:
+                work_ts["_dt"] = parsed_dt
+                work_ts = work_ts.sort_values("_dt").drop(columns=["_dt"]).reset_index(drop=True)
+
+            vals = work_ts[y_col].tolist()
+            labels = work_ts[x_col].astype(str).tolist()
+
+            # 1. Spikes / Drops (Đột biến giữa 2 kỳ liền kề)
+            worst_drop_pct = 0.0
+            worst_drop_info = None
+            best_spike_pct = 0.0
+            best_spike_info = None
+
+            for i in range(1, len(vals)):
+                prev_v, curr_v = vals[i - 1], vals[i]
+                if prev_v > 0:
+                    pct = (curr_v - prev_v) / prev_v * 100.0
+                    if pct < worst_drop_pct:
+                        worst_drop_pct = pct
+                        worst_drop_info = (labels[i - 1], prev_v, labels[i], curr_v, pct)
+                    if pct > best_spike_pct:
+                        best_spike_pct = pct
+                        best_spike_info = (labels[i - 1], prev_v, labels[i], curr_v, pct)
+
+            if worst_drop_info and worst_drop_pct <= -15.0:
+                p_lbl, p_v, c_lbl, c_v, pct_v = worst_drop_info
+                sev = "Critical" if pct_v <= -35.0 else "High"
+                issues_for_this.append({
+                    "chart_idx": idx,
+                    "chart_title": chart_title,
+                    "pattern": "Spikes / Drops (Đột biến sụt giảm)",
+                    "title": f"Sụt giảm đột ngột {abs(pct_v):.1f}% tại mốc '{c_lbl}'",
+                    "severity": sev,
+                    "evidence": f"Chỉ số '{y_col}' rơi từ {p_v:,.2f} (mốc '{p_lbl}') xuống còn {c_v:,.2f} (mốc '{c_lbl}'), tương đương giảm {abs(pct_v):.1f}% (-{abs(c_v - p_v):,.2f})."
+                })
+
+            if best_spike_info and best_spike_pct >= 50.0:
+                p_lbl, p_v, c_lbl, c_v, pct_v = best_spike_info
+                issues_for_this.append({
+                    "chart_idx": idx,
+                    "chart_title": chart_title,
+                    "pattern": "Spikes / Drops (Đột biến tăng vọt)",
+                    "title": f"Tăng đột biến +{pct_v:.1f}% tại mốc '{c_lbl}'",
+                    "severity": "Medium",
+                    "evidence": f"Chỉ số '{y_col}' nhảy vọt từ {p_v:,.2f} ('{p_lbl}') lên {c_v:,.2f} ('{c_lbl}'), tăng +{pct_v:.1f}% (+{c_v - p_v:,.2f}) — cần kiểm tra áp lực vận hành hoặc tính nhất thời."
+                })
+
+            # 5. Trend Erosion (Xói mòn dài hạn)
+            if len(vals) >= 4:
+                half = len(vals) // 2
+                avg_first = sum(vals[:half]) / half
+                avg_second = sum(vals[half:]) / len(vals[half:])
+                if avg_first > 0 and (avg_second - avg_first) / avg_first <= -0.15:
+                    erosion_pct = abs((avg_second - avg_first) / avg_first * 100.0)
+                    sev = "Critical" if erosion_pct >= 30.0 else "High"
+                    issues_for_this.append({
+                        "chart_idx": idx,
+                        "chart_title": chart_title,
+                        "pattern": "Trend Erosion (Xói mòn dài hạn)",
+                        "title": f"Hiệu suất '{y_col}' suy giảm {erosion_pct:.1f}% ở nửa sau chu kỳ",
+                        "severity": sev,
+                        "evidence": f"Trung bình nửa sau chuỗi ({labels[half]} → {labels[-1]}) chỉ đạt {avg_second:,.2f}, giảm {erosion_pct:.1f}% so với nửa đầu ({labels[0]} → {labels[half - 1]}: {avg_first:,.2f})."
+                    })
+
+                # So sánh kỳ gần nhất với đỉnh lịch sử
+                peak_v = max(vals)
+                peak_idx = vals.index(peak_v)
+                latest_v = vals[-1]
+                if peak_v > 0 and peak_idx < len(vals) - 1:
+                    drop_from_peak = (peak_v - latest_v) / peak_v * 100.0
+                    if drop_from_peak >= 25.0:
+                        issues_for_this.append({
+                            "chart_idx": idx,
+                            "chart_title": chart_title,
+                            "pattern": "Trend Erosion (Trượt khỏi đỉnh hiệu suất)",
+                            "title": f"Mốc gần nhất '{labels[-1]}' thấp hơn {drop_from_peak:.1f}% so với đỉnh '{labels[peak_idx]}'",
+                            "severity": "High",
+                            "evidence": f"Tại mốc '{labels[-1]}', '{y_col}' đạt {latest_v:,.2f}, vẫn thấp hơn {drop_from_peak:.1f}% so với mức đỉnh {peak_v:,.2f} ghi nhận ở '{labels[peak_idx]}'."
+                        })
+
+        elif not is_time and n_points >= 2:
+            # Sắp xếp giảm dần để phân tích phân bổ nhóm & điểm nghẽn
+            work_cat = df_agg.sort_values(y_col, ascending=False).reset_index(drop=True)
+            vals = work_cat[y_col].tolist()
+            labels = work_cat[x_col].astype(str).tolist()
+            total_y = sum(v for v in vals if v > 0)
+            mean_y = sum(vals) / len(vals)
+
+            # 4a. Segment Outliers — Rủi ro tập trung quá mức (Pareto / Concentration)
+            if total_y > 0:
+                top1_share = vals[0] / total_y * 100.0
+                if top1_share >= 45.0:
+                    sev = "Critical" if top1_share >= 65.0 else "High"
+                    issues_for_this.append({
+                        "chart_idx": idx,
+                        "chart_title": chart_title,
+                        "pattern": "Segment Outliers (Rủi ro tập trung đơn nhóm)",
+                        "title": f"Phụ thuộc {top1_share:.1f}% tổng '{y_col}' vào riêng nhóm '{labels[0]}'",
+                        "severity": sev,
+                        "evidence": f"Nhóm '{labels[0]}' chiếm {top1_share:.1f}% ({vals[0]:,.2f} / {total_y:,.2f}) toàn bộ biểu đồ, tạo rủi ro mất cân đối nghiêm trọng nếu nhóm này biến động."
+                    })
+                elif len(vals) >= 4:
+                    top2_share = (vals[0] + vals[1]) / total_y * 100.0
+                    if top2_share >= 70.0:
+                        issues_for_this.append({
+                            "chart_idx": idx,
+                            "chart_title": chart_title,
+                            "pattern": "Segment Outliers (Tập trung Top 2 nhóm dẫn đầu)",
+                            "title": f"2 nhóm dẫn đầu chiếm tới {top2_share:.1f}% tổng '{y_col}'",
+                            "severity": "High",
+                            "evidence": f"'{labels[0]}' ({vals[0]:,.2f}) và '{labels[1]}' ({vals[1]:,.2f}) gộp lại chiếm {top2_share:.1f}% tổng quy mô ({total_y:,.2f}); {len(vals) - 2} nhóm còn lại chỉ chiếm {100.0 - top2_share:.1f}%."
+                        })
+
+            # 2. Bottlenecks (Điểm đứt gãy / sụt giảm mạnh giữa 2 bậc liền kề)
+            max_cliff_pct = 0.0
+            cliff_info = None
+            for i in range(len(vals) - 1):
+                if vals[i] > 0:
+                    cliff = (vals[i] - vals[i + 1]) / vals[i] * 100.0
+                    if cliff > max_cliff_pct:
+                        max_cliff_pct = cliff
+                        cliff_info = (labels[i], vals[i], labels[i + 1], vals[i + 1], cliff)
+
+            if cliff_info and max_cliff_pct >= 50.0:
+                hi_lbl, hi_v, lo_lbl, lo_v, cl_pct = cliff_info
+                sev = "Critical" if cl_pct >= 70.0 else "High"
+                issues_for_this.append({
+                    "chart_idx": idx,
+                    "chart_title": chart_title,
+                    "pattern": "Bottlenecks (Điểm đứt gãy quy mô giữa các nhóm)",
+                    "title": f"Sụt giảm {cl_pct:.1f}% từ nhóm '{hi_lbl}' xuống '{lo_lbl}'",
+                    "severity": sev,
+                    "evidence": f"Khoảng cách đứt gãy lớn nhất xảy ra giữa '{hi_lbl}' ({hi_v:,.2f}) và nhóm kế tiếp '{lo_lbl}' ({lo_v:,.2f}), giảm {cl_pct:.1f}%."
+                })
+
+            # 4b. Segment Outliers — Nhóm tụt hậu cá biệt (Underperformers)
+            if mean_y > 0 and vals[-1] < 0.30 * mean_y:
+                below_pct = (1.0 - vals[-1] / mean_y) * 100.0
+                sev = "High" if vals[-1] < 0.15 * mean_y else "Medium"
+                issues_for_this.append({
+                    "chart_idx": idx,
+                    "chart_title": chart_title,
+                    "pattern": "Segment Outliers (Nhóm tụt hậu cá biệt)",
+                    "title": f"Nhóm '{labels[-1]}' thấp hơn {below_pct:.1f}% so với mức trung bình",
+                    "severity": sev,
+                    "evidence": f"Nhóm '{labels[-1]}' chỉ đạt {vals[-1]:,.2f} so với trung bình toàn biểu đồ là {mean_y:,.2f} (chỉ bằng {vals[-1] / mean_y * 100.0:.1f}% mức trung bình)."
+                })
+
+        # Kiểm tra bất thường trong phân nhóm phụ (color_col) nếu có
+        if color_col and color_col in df.columns and df[color_col].nunique() >= 2:
+            sub_grp = df.groupby(color_col, as_index=False)[y_col].sum().sort_values(y_col, ascending=False)
+            sub_mean = sub_grp[y_col].mean()
+            worst_sub = sub_grp.iloc[-1]
+            if sub_mean > 0 and worst_sub[y_col] < 0.25 * sub_mean:
+                issues_for_this.append({
+                    "chart_idx": idx,
+                    "chart_title": chart_title,
+                    "pattern": "Segment Outliers (Phân nhóm màu yếu kém)",
+                    "title": f"Phân nhóm '{worst_sub[color_col]}' thấp hơn {(1 - worst_sub[y_col] / sub_mean) * 100:.1f}% trung bình",
+                    "severity": "Medium",
+                    "evidence": f"Theo chiều phân màu '{color_col}', nhóm '{worst_sub[color_col]}' chỉ đạt {worst_sub[y_col]:,.2f} so với trung bình các nhóm là {sub_mean:,.2f}."
+                })
+
+        # Sắp xếp Issue theo mức độ nghiêm trọng Critical -> High -> Medium
+        issues_for_this.sort(key=lambda item: _SEVERITY_ORDER.get(item["severity"], 9))
+        per_chart_issues[idx] = issues_for_this
+        flat_issues.extend(issues_for_this)
+
+        parsed_charts_for_cross.append({
+            "idx": idx,
+            "title": chart_title,
+            "x_col": x_col,
+            "y_col": y_col,
+            "df_agg": df_agg
+        })
+
+    # 3. Kiểm tra Divergence (Sự phân kỳ chéo giữa 2 biểu đồ cùng trục X nhưng khác chỉ số Y)
+    divergence_issues = []
+    for i in range(len(parsed_charts_for_cross)):
+        for j in range(i + 1, len(parsed_charts_for_cross)):
+            c1 = parsed_charts_for_cross[i]
+            c2 = parsed_charts_for_cross[j]
+            if c1["x_col"] == c2["x_col"] and c1["y_col"] != c2["y_col"]:
+                m = pd.merge(
+                    c1["df_agg"].rename(columns={c1["y_col"]: "_y1"}),
+                    c2["df_agg"].rename(columns={c2["y_col"]: "_y2"}),
+                    on=c1["x_col"],
+                    how="inner"
+                )
+                if len(m) >= 3:
+                    top_y1_row = m.sort_values("_y1", ascending=False).iloc[0]
+                    seg_name = str(top_y1_row[c1["x_col"]])
+                    rank_in_y2 = int((m["_y2"] > top_y1_row["_y2"]).sum()) + 1
+                    if rank_in_y2 > max(2, len(m) // 2):
+                        div_issue = {
+                            "chart_idx": c1["idx"],
+                            "chart_title": f"{c1['title']} vs. {c2['title']}",
+                            "pattern": "Divergence (Sự phân kỳ chéo giữa 2 biểu đồ)",
+                            "title": f"Phân kỳ chỉ số tại '{seg_name}': Dẫn đầu '{c1['y_col']}' nhưng tụt hạng ở '{c2['y_col']}'",
+                            "severity": "High",
+                            "evidence": f"Nhóm '{seg_name}' đứng #1 về '{c1['y_col']}' ({top_y1_row['_y1']:,.2f}) nhưng chỉ xếp hạng #{rank_in_y2}/{len(m)} về '{c2['y_col']}' ({top_y1_row['_y2']:,.2f}) — dấu hiệu hiệu quả chuyển đổi hoặc biên giá trị chưa tương xứng."
+                        }
+                        divergence_issues.append(div_issue)
+                        per_chart_issues[c1["idx"]].append(div_issue)
+                        flat_issues.append(div_issue)
+
+    flat_issues.sort(key=lambda item: _SEVERITY_ORDER.get(item["severity"], 9))
+    return {
+        "per_chart": per_chart_issues,
+        "divergence_issues": divergence_issues,
+        "all_issues": flat_issues
     }
 
 # ==============================================================================
@@ -590,15 +959,15 @@ def execute_query(sql: str, tables: dict, max_rows: int = 120):
 # ---------- QUẢN LÝ API KEY & CHỐNG NGHẼN HIGH DEMAND (503 / 429) -------------
 # ==============================================================================
 FALLBACK_MODELS = [
-    "gemini-3.6-flash",
-    "gemini-3.6-flash-lite",
-    "gemini-3.0-flash",
+    "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
 ]
 
 ROLE_LABELS = {
     "query": "API Key chính (Truy vấn & Top N)",
-    "insight": "API Key Issue & Insights (hoặc dùng chung Key chính)",
+    "insight": "API Key Insights & Chiến lược (hoặc dùng chung Key chính)",
     "strategy": "API Key Chiến lược (hoặc dùng chung Key chính)"
 }
 
@@ -611,15 +980,17 @@ def resolve_api_key(role: str):
         return (k1, "API Key chính") if k1 else ("", "")
     elif role == "insight":
         if k2:
-            return k2, "Key 2 (Issue & Insights)"
+            return k2, "Key 2 (Insights)"
         if k1:
-            return k1, "API Key chính (Issue & Insights)"
+            return k1, "API Key chính"
         return "", ""
     elif role == "strategy":
         if k3:
             return k3, "Key 3 (Chiến lược)"
+        if k2:
+            return k2, "Key 2 (Insights & Chiến lược)"
         if k1:
-            return k1, "API Key chính (Chiến lược)"
+            return k1, "API Key chính"
         return "", ""
     return k1, "API Key chính"
 
@@ -651,7 +1022,7 @@ def ask_llm(prompt: str, role: str = "query"):
         raise ValueError(f"Chưa nhập {ROLE_LABELS.get(role, 'API Key')}. Hãy dán Key (AIzaSy...) vào thanh bên trái.")
 
     last_err = None
-    for idx_m, model_name in enumerate(FALLBACK_MODELS):
+    for model_name in FALLBACK_MODELS:
         for attempt in range(2):
             try:
                 client = ChatGoogleGenerativeAI(
@@ -681,9 +1052,11 @@ def ask_vision(question: str, img_b64: str):
         {
             "type": "text",
             "text": (
-                "Hãy phân tích biểu đồ/hình ảnh này như một Giám đốc Dữ liệu chuyên nghiệp. "
-                "Chỉ ra các Vấn đề (Issues), Insights và số liệu nổi bật bằng tiếng Việt có dấu.\n"
-                f"Câu hỏi của tôi: {question}"
+                f"{SENIOR_ANALYST_INSTRUCTIONS}\n\n"
+                "Hãy áp dụng đúng Quy trình 4 bước và Cấu trúc phản hồi bắt buộc (1. Tóm tắt bức tranh tổng thể, "
+                "2. Danh sách các Issues phát hiện được kèm Bằng chứng dữ liệu / Customer Insight / Câu hỏi cần kiểm chứng, "
+                "3. Đề xuất hành động ưu tiên) để phân tích biểu đồ đính kèm.\n"
+                f"Câu hỏi của người dùng: {question}"
             )
         },
         {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}}
@@ -756,7 +1129,8 @@ def parse_plan(text, prefix, limit):
     return out
 
 HEADINGS = [
-    "ISSUES", "CONCLUSION", "BASIC INSIGHTS", "TEST JUDGMENTS", "PARADOXICAL INSIGHTS",
+    "EXECUTIVE SUMMARY", "KEY ISSUES & CUSTOMER INSIGHTS", "ISSUES", "CONCLUSION",
+    "BASIC INSIGHTS", "TEST JUDGMENTS", "PARADOXICAL INSIGHTS",
     "SHORT TERM", "SHORT TERM OUTLOOK", "MEDIUM TERM", "MEDIUM TERM OUTLOOK",
     "LONG TERM", "LONG TERM OUTLOOK", "LIMITATIONS"
 ]
@@ -770,8 +1144,12 @@ def bullets(text):
     return [x.strip() for x in re.findall(r"^\s*[-*+]\s+(.+?)\s*$", text, flags=re.M) if x.strip()]
 
 def parse_insights_output(text):
-    ans = get_section(text, "CONCLUSION") or text.strip()
-    issues = bullets(get_section(text, "ISSUES"))
+    exec_sum = get_section(text, "EXECUTIVE SUMMARY") or get_section(text, "CONCLUSION") or text.strip()
+    key_insights_block = get_section(text, "KEY ISSUES & CUSTOMER INSIGHTS")
+    basic_list = bullets(get_section(text, "BASIC INSIGHTS"))
+    if key_insights_block and not basic_list:
+        basic_list = [ln.strip() for ln in key_insights_block.splitlines() if ln.strip()]
+
     judgments = []
     for line in get_section(text, "TEST JUDGMENTS").splitlines():
         m = re.match(r"\s*[-*]?\s*\[(T\d+)\]\s*(SUPPORTED|NOT SUPPORTED)\s*[:\-]\s*(.*)", line, flags=re.I)
@@ -782,9 +1160,10 @@ def parse_insights_output(text):
                 "reason": m.group(3).strip()
             })
     return {
-        "issues": issues,
-        "answer": ans,
-        "basic_insights": bullets(get_section(text, "BASIC INSIGHTS")),
+        "issues": bullets(get_section(text, "ISSUES")),
+        "answer": exec_sum,
+        "key_insights_markdown": key_insights_block,
+        "basic_insights": basic_list,
         "paradoxical_insights": bullets(get_section(text, "PARADOXICAL INSIGHTS")) or ["Không phát hiện nghịch lý bất thường rõ rệt trong các biểu đồ được chọn."],
         "judgments": judgments
     }
@@ -805,97 +1184,73 @@ def parse_strategy_output(text):
     }
 
 # ==============================================================================
-# ---------- LUỒNG MỚI: GRAPH ĐƯỢC TICK -> ISSUE -> INSIGHTS -> CHIẾN LƯỢC -----
+# ---------- LUỒNG MỚI (1 API CALL DUY NHẤT): PYTHON ISSUES -> AI INSIGHTS & CHIẾN LƯỢC
 # ==============================================================================
-def analyze_selected_graphs_flow(kpi_cards: list, selected_charts: list, dataset_label: str) -> dict:
+def generate_insights_and_strategy_from_python_issues(
+    kpi_cards: list,
+    selected_charts: list,
+    python_issues_result: dict,
+    dataset_label: str
+) -> dict:
     """
-    Chỉ phân tích CÁC BIỂU ĐỒ ĐÃ ĐƯỢC TICK CHỌN đưa vào báo cáo.
-    Luồng tư duy bắt buộc:
-    Bước 1: Xem Graph -> Tìm ra ISSUE (Vấn đề / Điểm nghẽn / Sụt giảm / Mất cân đối).
-    Bước 2: Từ ISSUE -> Rút ra INSIGHTS (Bản chất & nguyên nhân số liệu đằng sau Issue).
-    Bước 3: Từ INSIGHTS -> Hoạch định CHIẾN LƯỢC (Ngắn hạn - Trung hạn - Dài hạn) & Dự báo.
+    Chỉ tốn ĐÚNG 1 API CALL duy nhất!
+    - Bước 1 (Issues): Đã được Python thuần quét xong (0 API call).
+    - Bước 2 & 3 (Customer Insights + Chiến lược): Gọi AI 1 lần duy nhất với Persona Senior Customer Insights & Data Analyst.
     """
     valid_charts = [c for c in (selected_charts or []) if c and c.get("records")]
     if not valid_charts:
-        raise ValueError("Chưa có biểu đồ nào được tick chọn! Hãy tick vào ô '📌 Đưa biểu đồ này vào báo cáo' ở ít nhất 1 biểu đồ trước khi chạy.")
+        raise ValueError("Chưa có biểu đồ nào được tick chọn! Hãy tick chọn ít nhất 1 biểu đồ ở Tab 2.")
 
+    all_issues = python_issues_result.get("all_issues") or []
     chart_digest = []
     for idx, c in enumerate(valid_charts, 1):
         chart_digest.append({
-            "chart_id": f"GRAPH_{idx}",
+            "graph_id": f"GRAPH_{idx}",
             "title": c.get("title", f"Biểu đồ {idx}"),
-            "source_section": c.get("section", "Power BI"),
             "chart_type": c.get("chart_type", "Bar"),
             "x_axis": c.get("x_col", ""),
             "y_axis": c.get("y_col", ""),
-            "data_rows": c.get("records", [])[:25]
+            "data_rows": c.get("records", [])[:20]
         })
 
-    # CALL 1: XEM GRAPH -> TÌM ISSUE -> RÚT RA INSIGHTS TỪ ISSUE
-    prompt_issue_insight = f"""
-You are a SENIOR POWER BI DIAGNOSTIC ANALYST.
-Analyze ONLY the selected charts below for dataset "{dataset_label}" following this STRICT 3-step logical chain:
-Step 1 (Inspect Graphs): Examine the numbers, distributions, and trends in the selected graphs.
-Step 2 (Identify ISSUES): Pinpoint concrete business/operational ISSUES, bottlenecks, sharp drops, heavy over-concentration risks, or underperforming segments visible in these graphs.
-Step 3 (Derive INSIGHTS from ISSUES): Directly from each ISSUE found in Step 2, uncover deeper data INSIGHTS (quantifying gaps, ratios, concentration %, and cross-graph contrasts).
+    prompt_single_call = f"""
+{SENIOR_ANALYST_INSTRUCTIONS}
 
-POWER BI KPI CARDS:
+---
+# DỮ LIỆU ĐẦU VÀO CẦN PHÂN TÍCH (BỘ DỮ LIỆU: "{dataset_label}")
+
+1. **THẺ KPI TỔNG QUÁT POWER BI:**
 {kpi_cards}
 
-SELECTED CHARTS TO ANALYZE (ONLY THESE CHARTS):
+2. **CÁC BIỂU ĐỒ ĐÃ ĐƯỢC CHỌN ĐƯA VÀO BÁO CÁO:**
 {chart_digest}
 
-CRITICAL RULES:
-1. Write 100% in natural, clear Vietnamese WITH FULL DIACRITICS (tiếng Việt có dấu chuẩn xác).
-2. Every Insight MUST clearly trace back to an Issue identified from the selected graphs.
-3. FACTS & DIAGNOSIS ONLY in ISSUES and INSIGHTS — do NOT write strategic action plans here.
+3. **DANH SÁCH ISSUES ĐÃ ĐƯỢC HỆ THỐNG QUÉT TỰ ĐỘNG TỪ CÁC BIỂU ĐỒ TRÊN:**
+{all_issues if all_issues else "Chưa có đột biến vượt ngưỡng định lượng cứng, hãy kiểm tra thêm ngữ cảnh và cơ hội tối ưu từ số liệu biểu đồ."}
 
-Return EXACTLY this markdown structure:
+---
+# NHIỆM VỤ CỤ THỂ CỦA BẠN (CHỈ 1 LƯỢT PHÂN TÍCH TOÀN DIỆN)
+Hãy tuân thủ nghiêm ngặt **Quy trình tư duy 4 bước** và **Nguyên tắc bắt buộc (tách biệt Fact vs Hypothesis, không mô tả suông, chỉ ra Missing Context)**:
+- Với mỗi Issue ở trên, hãy đào sâu **Customer Insight / Giả thuyết nguyên nhân gốc rễ** (Friction / Expectation Gap / External vs Internal) và **Câu hỏi cần kiểm chứng (Next-step Investigation)**.
+- Từ các Insights đó, đề xuất **Chiến lược hành động ưu tiên** theo 3 tầm nhìn: **Ngắn hạn (Short Term)**, **Trung hạn (Medium Term)**, **Dài hạn (Long Term)** kèm dự báo **OUTLOOK**.
 
-## ISSUES
-- [Vấn đề 1 phát hiện trực tiếp từ GRAPH_x kèm số liệu chứng minh]
-- [Vấn đề 2 phát hiện trực tiếp từ GRAPH_x kèm số liệu chứng minh]
-- [Vấn đề 3 phát hiện trực tiếp từ GRAPH_x kèm số liệu chứng minh]
+TRẢ VỀ ĐÚNG ĐỊNH DẠNG MARKDOWN SAU (100% tiếng Việt có dấu chuẩn xác):
 
-## CONCLUSION
-[Tóm tắt 2-3 câu nối mạch từ Vấn đề (Issue) sang Bản chất (Insight) của các biểu đồ được chọn]
+## EXECUTIVE SUMMARY
+[1-2 câu sắc bén tóm tắt trạng thái chung của dữ liệu và vấn đề nghiêm trọng nhất đang cảnh báo rủi ro cho trải nghiệm khách hàng hoặc hiệu suất kinh doanh]
 
-## BASIC INSIGHTS
-- [Từ Issue 1 -> Insight 1: giải thích bản chất, tỷ trọng, mức chênh lệch cụ thể từ biểu đồ]
-- [Từ Issue 2 -> Insight 2: giải thích bản chất, tỷ trọng, xu hướng cụ thể từ biểu đồ]
-- [Từ Issue 3 -> Insight 3: giải thích bản chất, tỷ trọng, xu hướng cụ thể từ biểu đồ]
+## KEY ISSUES & CUSTOMER INSIGHTS
+- **[Tên Issue ngắn gọn] - Mức độ: [Critical/High/Medium]**
+  - **Bằng chứng dữ liệu (Fact):** [Trích dẫn chính xác con số, tỷ lệ %, mốc thời gian từ biểu đồ]
+  - **Customer Insight / Giả thuyết nguyên nhân (Hypothesis):** [Giải thích hành vi/tâm lý khách hàng, điểm ma sát Friction hoặc lệch kỳ vọng Expectation Gap]
+  - **Câu hỏi cần kiểm chứng (Next-step Investigation):** [Cần xem thêm dữ liệu gì hoặc hỏi team nào để xác nhận 100% nguyên nhân]
 
 ## PARADOXICAL INSIGHTS
-- [Điểm nghịch lý / mâu thuẫn đáng chú ý khi đối chiếu các biểu đồ được chọn với nhau]
-"""
-    raw_ii, used_ii_key = ask_llm(prompt_issue_insight, role="insight")
-    ii_data = parse_insights_output(raw_ii)
-
-    # CALL 2: TỪ INSIGHTS -> HOẠCH ĐỊNH CHIẾN LƯỢC & DỰ BÁO
-    prompt_strategy = f"""
-You are the CHIEF BUSINESS STRATEGIST.
-Formulate an actionable Strategic Plan and Outlook across Short Term, Medium Term, and Long Term that DIRECTLY solves the Issues and capitalizes on the Insights derived from the selected charts below.
-
-DATASET: {dataset_label}
-SELECTED CHARTS COUNT: {len(valid_charts)} ({[c.get('title') for c in valid_charts]})
-
-STEP 1 — IDENTIFIED ISSUES FROM GRAPHS:
-{ii_data.get('issues', [])}
-
-STEP 2 — INSIGHTS DERIVED FROM ISSUES:
-- Summary: {ii_data.get('answer', '')}
-- Basic Insights: {ii_data.get('basic_insights', [])}
-- Paradoxical Insights: {ii_data.get('paradoxical_insights', [])}
-
-CRITICAL RULES:
-1. Write 100% in Vietnamese WITH FULL DIACRITICS (tiếng Việt có dấu chuẩn xác).
-2. Every strategic action MUST explicitly reference which Insight/Issue it solves.
-3. Provide 1-2 concrete recommendations for EACH horizon (SHORT TERM, MEDIUM TERM, LONG TERM) + OUTLOOK block.
-
-Return EXACTLY this markdown structure:
+- [Điểm nghịch lý / phân kỳ đáng chú ý giữa các chỉ số hoặc cảnh báo Missing Context (thiếu mẫu số, thiếu khung đối chiếu)]
 
 ## SHORT TERM
-- [Chiến lược ngắn hạn 1 — giải quyết trực tiếp Insight/Issue từ biểu đồ]
+- [Hành động ngắn hạn 1 khắc phục trực tiếp Issue nghiêm trọng nhất]
+- [Hành động ngắn hạn 2]
 
 ## SHORT TERM OUTLOOK
 - OUTLOOK: IMPROVE | MIXED | UNCERTAIN | WORSEN — [lý do]
@@ -903,7 +1258,7 @@ Return EXACTLY this markdown structure:
 - CONFIDENCE: LOW | MEDIUM | HIGH — [lý do]
 
 ## MEDIUM TERM
-- [Chiến lược trung hạn 2 — giải quyết trực tiếp Insight/Issue từ biểu đồ]
+- [Hành động trung hạn 1 tối ưu quy trình / phân khúc]
 
 ## MEDIUM TERM OUTLOOK
 - OUTLOOK: IMPROVE | MIXED | UNCERTAIN | WORSEN — [lý do]
@@ -911,7 +1266,7 @@ Return EXACTLY this markdown structure:
 - CONFIDENCE: LOW | MEDIUM | HIGH — [lý do]
 
 ## LONG TERM
-- [Chiến lược dài hạn 3 — giải quyết trực tiếp Insight/Issue từ biểu đồ]
+- [Hành động dài hạn 1 xây dựng lợi thế bền vững]
 
 ## LONG TERM OUTLOOK
 - OUTLOOK: IMPROVE | MIXED | UNCERTAIN | WORSEN — [lý do]
@@ -919,25 +1274,27 @@ Return EXACTLY this markdown structure:
 - CONFIDENCE: LOW | MEDIUM | HIGH — [lý do]
 
 ## LIMITATIONS
-- [Lưu ý về phạm vi các biểu đồ đã chọn]
+- [Chỉ ra dữ liệu bị thiếu (Missing Context) hoặc giới hạn phạm vi của các biểu đồ được chọn]
 """
-    raw_strat, used_strat_key = ask_llm(prompt_strategy, role="strategy")
-    strat_data = parse_strategy_output(raw_strat)
+    raw_res, used_key = ask_llm(prompt_single_call, role="insight")
+    parsed_ii = parse_insights_output(raw_res)
+    parsed_st = parse_strategy_output(raw_res)
 
     return {
         "analyzed_chart_titles": [c.get("title", "") for c in valid_charts],
-        "issues": ii_data["issues"],
-        "answer": ii_data["answer"],
-        "basic_insights": ii_data["basic_insights"],
-        "paradoxical_insights": ii_data["paradoxical_insights"],
-        "strategy": strat_data["strategy"],
-        "forecast": strat_data["forecast"],
-        "limitations": strat_data["limitations"],
-        "used_keys": f"{used_ii_key} -> {used_strat_key}",
+        "python_issues": all_issues,
+        "answer": parsed_ii["answer"],
+        "key_insights_markdown": parsed_ii["key_insights_markdown"],
+        "basic_insights": parsed_ii["basic_insights"],
+        "paradoxical_insights": parsed_ii["paradoxical_insights"],
+        "strategy": parsed_st["strategy"],
+        "forecast": parsed_st["forecast"],
+        "limitations": parsed_st["limitations"],
+        "used_keys": f"Python Issues (0 API) -> {used_key}",
         "generated_at": get_vn_now().strftime("%d/%m/%Y %H:%M:%S (GMT+7)")
     }
 
-# ---------- Stage 1: Analyst (Tab 4 Chat) -----------------------------------
+# ---------- Stage 1: Analyst (Tab 5 Chat) -----------------------------------
 def analyst_plan(question, history_text, schema_text, max_queries=2):
     prompt = f"""
 You are the BI PIVOT & TOP-N ANALYST stage.
@@ -1024,27 +1381,28 @@ def extract_insights_report(question, primary, tests):
     p = [{"id": x["id"], "title": x["title"], "rows": x["records"][:10]} for x in primary if x["records"]]
     t = [{"id": x["id"], "title": x["title"], "rows": x["records"][:15]} for x in tests if x["records"]]
     prompt = f"""
-You are the SENIOR DATA INSIGHTS ANALYST.
+{SENIOR_ANALYST_INSTRUCTIONS}
+
 USER QUESTION: {question}
 PRIMARY PIVOT EVIDENCE: {p}
 PARADOX TEST RESULTS: {t}
 
-Follow the chain: Data -> Issues -> Insights. Write in Vietnamese with full diacritics.
+Trả về đúng cấu trúc sau bằng tiếng Việt có dấu đầy đủ:
 
-## ISSUES
-- [Vấn đề nổi bật từ dữ liệu]
+## EXECUTIVE SUMMARY
+[1-2 câu tóm tắt trạng thái chung và vấn đề nghiêm trọng nhất]
 
-## CONCLUSION
-[Tóm tắt ngắn gọn]
-
-## BASIC INSIGHTS
-- [Insight từ vấn đề trên kèm số liệu]
+## KEY ISSUES & CUSTOMER INSIGHTS
+- **[Tên Issue ngắn gọn] - Mức độ: [Critical/High/Medium]**
+  - **Bằng chứng dữ liệu (Fact):** [Con số cụ thể]
+  - **Customer Insight / Giả thuyết nguyên nhân (Hypothesis):** [Hành vi khách hàng / Friction / Expectation Gap]
+  - **Câu hỏi cần kiểm chứng (Next-step Investigation):** [Dữ liệu cần xem thêm]
 
 ## TEST JUDGMENTS
 - [T1] SUPPORTED: ...
 
 ## PARADOXICAL INSIGHTS
-- [Nghịch lý hoặc "Không có insight nghịch lý đủ chắc được xác minh trong lượt này."]
+- [Nghịch lý hoặc cảnh báo Missing Context]
 """
     raw, used_key = ask_llm(prompt, role="insight")
     return parse_insights_output(raw), used_key
@@ -1052,13 +1410,13 @@ Follow the chain: Data -> Issues -> Insights. Write in Vietnamese with full diac
 def generate_strategy_report(question, primary, insights_data):
     p = [{"id": x["id"], "title": x["title"], "rows": x["records"][:8]} for x in primary if x["records"]]
     prompt = f"""
-You are the CHIEF BUSINESS STRATEGIST.
+{SENIOR_ANALYST_INSTRUCTIONS}
+
 USER QUESTION: {question}
 PIVOT DATA SUMMARY: {p}
-ISSUES: {insights_data.get('issues', [])}
-VERIFIED INSIGHTS: {insights_data.get('basic_insights', [])}
+VERIFIED CUSTOMER INSIGHTS: {insights_data.get('key_insights_markdown') or insights_data.get('basic_insights', [])}
 
-Write in Vietnamese with full diacritics:
+Đề xuất chiến lược hành động ưu tiên theo 3 tầm nhìn bằng tiếng Việt có dấu đầy đủ:
 
 ## SHORT TERM
 - [Hành động ngắn hạn]
@@ -1085,7 +1443,7 @@ Write in Vietnamese with full diacritics:
 - CONFIDENCE: LOW | MEDIUM | HIGH — [lý do]
 
 ## LIMITATIONS
-- [Lưu ý giới hạn]
+- [Cảnh báo Missing Context hoặc giới hạn dữ liệu]
 """
     raw, used_key = ask_llm(prompt, role="strategy")
     return parse_strategy_output(raw), used_key
@@ -1111,7 +1469,7 @@ def empty_forecast():
 
 def err_result(message, trace, primary=None, tests=None):
     return {
-        "issues": [], "answer": message, "basic_insights": [], "paradoxical_insights": [],
+        "issues": [], "answer": message, "key_insights_markdown": "", "basic_insights": [], "paradoxical_insights": [],
         "strategy": empty_strategy(), "forecast": empty_forecast(), "limitations": [], "judgments": [],
         "primary_analyses": primary or [], "paradox_candidates": tests or [],
         "stage_trace": trace, "error": True, "is_vision": False,
@@ -1141,8 +1499,8 @@ def ask_agent(question, history, tables, force_deep=False):
     hist = "\n".join(f"{m['role']}: {m.get('content','')}" for m in history[-4:])
 
     mode_label = (
-        "FULL (Truy vấn -> Issue -> Insights -> Chiến lược)" if want_strategy
-        else ("INSIGHTS (Truy vấn -> Issue -> Insights)" if want_insight else "FAST QUERY & TOP-N")
+        "FULL (Truy vấn -> Issue -> Customer Insights -> Chiến lược)" if want_strategy
+        else ("INSIGHTS (Truy vấn -> Issue -> Customer Insights)" if want_insight else "FAST QUERY & TOP-N")
     )
     trace = {
         "mode": mode_label,
@@ -1175,6 +1533,7 @@ def ask_agent(question, history, tables, force_deep=False):
         return {
             "issues": [],
             "answer": _build_fast_pivot_summary(usable),
+            "key_insights_markdown": "",
             "basic_insights": [],
             "paradoxical_insights": [],
             "strategy": empty_strategy(),
@@ -1213,6 +1572,7 @@ def ask_agent(question, history, tables, force_deep=False):
         return {
             "issues": insights_data["issues"],
             "answer": insights_data["answer"],
+            "key_insights_markdown": insights_data["key_insights_markdown"],
             "basic_insights": insights_data["basic_insights"],
             "paradoxical_insights": insights_data["paradoxical_insights"],
             "judgments": insights_data["judgments"],
@@ -1239,6 +1599,7 @@ def ask_agent(question, history, tables, force_deep=False):
     return {
         "issues": insights_data["issues"],
         "answer": insights_data["answer"],
+        "key_insights_markdown": insights_data["key_insights_markdown"],
         "basic_insights": insights_data["basic_insights"],
         "paradoxical_insights": insights_data["paradoxical_insights"],
         "judgments": insights_data["judgments"],
@@ -1255,10 +1616,9 @@ def ask_agent(question, history, tables, force_deep=False):
     }
 
 # ==============================================================================
-# ---------- VẼ BIỂU ĐỒ PNG & ĐẢM BẢO FONT UNICODE TIẾNG VIỆT CÓ DẤU ----------
+# ---------- VẼ BIỂU ĐỒ PNG & FONT UNICODE TIẾNG VIỆT CÓ DẤU -------------------
 # ==============================================================================
 def _find_unicode_fonts():
-    """Luôn tìm được font Unicode tiếng Việt có dấu (ưu tiên System Font, dự phòng DejaVuSans đi kèm Matplotlib)."""
     mpl_ttf_dir = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
     mpl_reg = mpl_ttf_dir / "DejaVuSans.ttf"
     mpl_bold = mpl_ttf_dir / "DejaVuSans-Bold.ttf"
@@ -1434,7 +1794,7 @@ def build_chart_spec_from_df(df: pd.DataFrame, title: str, section: str = "Pivot
     non_num = [c for c in df.columns if c not in num_cols]
     x_col = non_num[0] if non_num else df.columns[0]
     y_col = num_cols[0]
-    c_type = "Line" if any(k in x_col.lower() for k in ["tháng", "month", "date", "ngày", "năm"]) else "Bar"
+    c_type = "Line" if any(k in x_col.lower() for k in ["tháng", "month", "date", "ngày", "năm", "quarter", "quý"]) else "Bar"
     return {
         "title": title,
         "section": section,
@@ -1446,7 +1806,7 @@ def build_chart_spec_from_df(df: pd.DataFrame, title: str, section: str = "Pivot
     }
 
 # ==============================================================================
-# ---------- XUẤT BÁO CÁO WORD (.DOCX) & PDF (.PDF) CÓ DẤU + KHUNG MÀU --------
+# ---------- XUẤT BÁO CÁO WORD & PDF (ISSUES NẰM NGAY DƯỚI TỪNG GRAPH ĐƯỢC CHỌN)
 # ==============================================================================
 def _clean_md(text: str) -> str:
     cleaned = re.sub(r"\*\*(.*?)\*\*", r"\1", str(text))
@@ -1531,7 +1891,7 @@ def _add_docx_colored_box(doc, title: str, lines: list, bg_hex: str, border_hex:
     for line in clean_lines:
         p = cell.add_paragraph(style="List Bullet")
         r = p.add_run(line)
-        r.font.size = Pt(10.5)
+        r.font.size = Pt(10.2)
         r.font.color.rgb = RGBColor(15, 23, 42)
     doc.add_paragraph("")
 
@@ -1549,7 +1909,6 @@ def build_docx_report(question: str, r: dict) -> bytes:
     has_str = bool(r.get("has_strategy"))
     title_text = r.get("report_title") or "BÁO CÁO PHÂN TÍCH DỮ LIỆU, POWER BI & PIVOT TABLE"
 
-    # Khung tiêu đề & thông tin người xuất + thời gian chuẩn Việt Nam
     now_str = get_vn_now().strftime("%d/%m/%Y %H:%M:%S (GMT+7)")
     exporter = str(r.get("exporter_name") or "").strip() or "Chưa nhập tên"
     header_lines = [
@@ -1569,7 +1928,7 @@ def build_docx_report(question: str, r: dict) -> bytes:
     )
 
     if r.get("is_vision"):
-        _add_docx_section_banner(doc, "KẾT QUẢ PHÂN TÍCH BIỂU ĐỒ (AI VISION)", palette)
+        _add_docx_section_banner(doc, "KẾT QUẢ PHÂN TÍCH BIỂU ĐỒ (SENIOR DATA ANALYST)", palette)
         for line in str(r.get("answer", "")).splitlines():
             if line.strip():
                 doc.add_paragraph(_clean_md(line))
@@ -1638,28 +1997,56 @@ def build_docx_report(question: str, r: dict) -> bytes:
             rc[1].text = _clean_md(card.get("value", ""))
             rc[2].text = _clean_md(card.get("sub", ""))
 
-    # 3. CÁC BIỂU ĐỒ ĐÃ ĐƯỢC CHỌN ĐƯA VÀO BÁO CÁO
+    # 3. CÁC BIỂU ĐỒ ĐÃ ĐƯỢC CHỌN + CHẨN ĐOÁN ISSUES NẰM NGAY DƯỚI MỖI BIỂU ĐỒ
     chart_specs = [c for c in (r.get("chart_specs") or []) if c and c.get("records")]
+    per_chart_issues = r.get("per_chart_issues") or {}
     if chart_specs:
-        _add_docx_section_banner(doc, f"{sec_num}. BIỂU ĐỒ TRỰC QUAN HÓA ĐƯỢC CHỌN ({len(chart_specs)} BIỂU ĐỒ)", palette)
+        _add_docx_section_banner(doc, f"{sec_num}. BIỂU ĐỒ ĐƯỢC CHỌN & CHẨN ĐOÁN ISSUES TRỰC TIẾP ({len(chart_specs)} BIỂU ĐỒ)", palette)
         sec_num += 1
-        for idx_c, c_spec in enumerate(chart_specs, 1):
+        for idx_c, c_spec in enumerate(chart_specs):
+            disp_num = idx_c + 1
             png_bytes = build_chart_png(
                 c_spec.get("records", []),
                 c_spec.get("chart_type", "Bar"),
                 c_spec.get("x_col", ""),
                 c_spec.get("y_col", ""),
                 c_spec.get("color_col"),
-                c_spec.get("title", f"Biểu đồ {idx_c}"),
+                c_spec.get("title", f"Biểu đồ {disp_num}"),
                 primary_hex=palette["primary"]
             )
             if png_bytes:
                 p_ch = doc.add_paragraph()
-                r_ch = p_ch.add_run(f"Biểu đồ {idx_c} [{c_spec.get('section', 'Power BI')}]: {c_spec.get('title', '')}")
+                r_ch = p_ch.add_run(f"Biểu đồ {disp_num} [{c_spec.get('section', 'Power BI')}]: {c_spec.get('title', '')}")
                 r_ch.bold = True
                 r_ch.font.size = Pt(11)
                 r_ch.font.color.rgb = RGBColor(*palette["dark_rgb"])
                 doc.add_picture(io.BytesIO(png_bytes), width=Inches(6.2))
+
+                # XUẤT ISSUES NGAY BÊN DƯỚI BIỂU ĐỒ NÀY
+                c_issues = per_chart_issues.get(idx_c) or []
+                if c_issues:
+                    iss_lines = [
+                        f"[{iss['severity']}] {iss['title']} ({iss['pattern']}): {iss['evidence']}"
+                        for iss in c_issues
+                    ]
+                    has_crit = any(iss["severity"] == "Critical" for iss in c_issues)
+                    _add_docx_colored_box(
+                        doc,
+                        f"⚠️ Issues phát hiện ngay từ Biểu đồ {disp_num} ({len(c_issues)} cảnh báo)",
+                        iss_lines,
+                        bg_hex="#FEF2F2" if has_crit else "#FFF7ED",
+                        border_hex="#DC2626" if has_crit else "#EA580C",
+                        title_rgb=(153, 27, 27) if has_crit else (154, 52, 18)
+                    )
+                else:
+                    _add_docx_colored_box(
+                        doc,
+                        f"✅ Đánh giá Biểu đồ {disp_num}",
+                        ["Không phát hiện đột biến sụt giảm hay rủi ro tập trung bất thường vượt ngưỡng cảnh báo."],
+                        bg_hex="#ECFDF5",
+                        border_hex="#059669",
+                        title_rgb=(6, 95, 70)
+                    )
 
     # 4. BẢNG SỐ LIỆU PIVOT TABLE ĐƯỢC CHỌN
     valid_pivots = [x for x in r.get("primary_analyses", []) if x.get("records")]
@@ -1686,57 +2073,56 @@ def build_docx_report(question: str, r: dict) -> bytes:
                 for c_idx, val in enumerate(row_vals):
                     row_cells[c_idx].text = "" if pd.isna(val) else str(val)
 
-    # 5. LUỒNG PHÂN TÍCH: ISSUE -> INSIGHTS -> CHIẾN LƯỢC
-    if has_ins or r.get("issues"):
-        _add_docx_section_banner(doc, f"{sec_num}. CHẨN ĐOÁN VẤN ĐỀ (ISSUES) & INSIGHTS TỪ BIỂU ĐỒ", palette)
+    # 5. CUSTOMER INSIGHTS & NGUYÊN NHÂN GỐC RỄ (TỪ CÁC ISSUES TRÊN)
+    if has_ins:
+        _add_docx_section_banner(doc, f"{sec_num}. CUSTOMER INSIGHTS & NGUYÊN NHÂN GỐC RỄ (ROOT CAUSES)", palette)
         sec_num += 1
 
-        if r.get("issues"):
+        if r.get("answer"):
             _add_docx_colored_box(
                 doc,
-                "Bước 1 — Các vấn đề phát hiện trực tiếp từ biểu đồ (Issues)",
-                r.get("issues", []),
-                bg_hex="#FFF7ED",
-                border_hex="#EA580C",
-                title_rgb=(154, 52, 18)
+                "Tóm tắt bức tranh tổng thể (Executive Summary)",
+                [r["answer"]],
+                bg_hex=palette["light"],
+                border_hex=palette["primary"],
+                title_rgb=palette["dark_rgb"]
             )
 
-        insight_lines = []
-        if r.get("answer"):
-            insight_lines.append(f"Tổng hợp: {r['answer']}")
-        insight_lines.extend(r.get("basic_insights") or [])
+        insight_lines = list(r.get("basic_insights") or [])
         for j in r.get("judgments", []):
             tag = "SUPPORTED" if j.get("supported") else "NOT SUPPORTED"
             insight_lines.append(f"[{j.get('id')}] {tag}: {j.get('reason', '')}")
 
-        _add_docx_colored_box(
-            doc,
-            "Bước 2 — Insights phân tích bản chất từ các Issues trên",
-            insight_lines,
-            bg_hex=palette["light"],
-            border_hex=palette["primary"],
-            title_rgb=palette["dark_rgb"]
-        )
+        if insight_lines:
+            _add_docx_colored_box(
+                doc,
+                "Phân tích Customer Insights, Điểm ma sát (Friction) & Câu hỏi kiểm chứng",
+                insight_lines,
+                bg_hex="#F8FAFC",
+                border_hex=palette["primary"],
+                title_rgb=palette["dark_rgb"]
+            )
 
         if r.get("paradoxical_insights"):
             _add_docx_colored_box(
                 doc,
-                "Điểm nghịch lý & Bất thường đối chiếu chéo (Paradoxical Insights)",
+                "Điểm nghịch lý & Bối cảnh bị thiếu (Paradoxical Insights & Missing Context)",
                 r.get("paradoxical_insights", []),
                 bg_hex="#FAF5FF",
                 border_hex="#7C3AED",
                 title_rgb=(91, 33, 182)
             )
 
+    # 6. HOẠCH ĐỊNH CHIẾN LƯỢC & DỰ BÁO
     if has_str:
-        _add_docx_section_banner(doc, f"{sec_num}. HOẠCH ĐỊNH CHIẾN LƯỢC & DỰ BÁO (TỪ INSIGHTS)", palette)
+        _add_docx_section_banner(doc, f"{sec_num}. ĐỀ XUẤT HÀNH ĐỘNG ƯU TIÊN & CHIẾN LƯỢC", palette)
         sec_num += 1
         strat = r.get("strategy", empty_strategy())
         fore = r.get("forecast", empty_forecast())
         horizons = [
-            ("Chiến lược Ngắn hạn (Short Term)", "short_term", "#ECFDF5", "#059669", (6, 95, 70)),
-            ("Chiến lược Trung hạn (Medium Term)", "medium_term", "#EFF6FF", "#2563EB", (30, 58, 138)),
-            ("Chiến lược Dài hạn (Long Term)", "long_term", "#F0FDFA", "#0D9488", (19, 78, 74)),
+            ("Chiến lược Ngắn hạn (Short Term — Xử lý ngay Issue trọng yếu)", "short_term", "#ECFDF5", "#059669", (6, 95, 70)),
+            ("Chiến lược Trung hạn (Medium Term — Tối ưu trải nghiệm & phân khúc)", "medium_term", "#EFF6FF", "#2563EB", (30, 58, 138)),
+            ("Chiến lược Dài hạn (Long Term — Tăng trưởng bền vững)", "long_term", "#F0FDFA", "#0D9488", (19, 78, 74)),
         ]
         for label, key, bg_h, bd_h, t_rgb in horizons:
             items = (strat.get(key) or ["Chưa có đề xuất."]) + (fore.get(key) or [])
@@ -1745,7 +2131,7 @@ def build_docx_report(question: str, r: dict) -> bytes:
         if r.get("limitations"):
             _add_docx_colored_box(
                 doc,
-                "Lưu ý & Phạm vi dữ liệu",
+                "Lưu ý dữ liệu bị thiếu (Missing Context) & Phạm vi",
                 r["limitations"],
                 bg_hex="#F8FAFC",
                 border_hex="#64748B",
@@ -1776,7 +2162,6 @@ def build_pdf_report(question: str, r: dict) -> bytes:
     font_family = "UniFont"
 
     def prepare_txt(text: str) -> str:
-        # Giữ nguyên 100% tiếng Việt có dấu, chỉ làm sạch ký hiệu Markdown
         return _soft_wrap_long_tokens(_clean_md(text), max_len=45).strip()
 
     def write_section_banner(text: str):
@@ -1800,7 +2185,6 @@ def build_pdf_report(question: str, r: dict) -> bytes:
         if not clean_lines:
             return
 
-        # Ước lượng chiều cao khối để tránh bị cắt đôi giữa trang
         est_lines = 2 + sum(max(1, len(ln) // 78 + 1) for ln in clean_lines)
         est_h = est_lines * 5.6 + 8
         if pdf.get_y() + min(est_h, 65) > pdf.page_break_trigger:
@@ -1811,7 +2195,6 @@ def build_pdf_report(question: str, r: dict) -> bytes:
         pdf.set_draw_color(*border_rgb)
         pdf.set_line_width(0.4)
 
-        # Vẽ nội dung tạm để đo chiều cao chính xác, sau đó vẽ khung nền
         inner_x = pdf.l_margin + 4
         inner_w = effective_w - 7
 
@@ -1820,7 +2203,7 @@ def build_pdf_report(question: str, r: dict) -> bytes:
         pdf.set_text_color(*title_rgb)
         pdf.multi_cell(inner_w, 5.8, prepare_txt(title))
 
-        pdf.set_font(font_family, "", 9.5)
+        pdf.set_font(font_family, "", 9.4)
         pdf.set_text_color(15, 23, 42)
         for ln in clean_lines:
             pdf.set_x(inner_x)
@@ -1829,7 +2212,6 @@ def build_pdf_report(question: str, r: dict) -> bytes:
         end_y = pdf.get_y() + 3
         box_h = max(10, end_y - start_y)
 
-        # Vẽ viền bao quanh & thanh nhấn bên trái
         pdf.rect(pdf.l_margin, start_y, effective_w, box_h, style="D")
         pdf.set_fill_color(*border_rgb)
         pdf.rect(pdf.l_margin, start_y, 2.2, box_h, style="F")
@@ -1907,7 +2289,7 @@ def build_pdf_report(question: str, r: dict) -> bytes:
     )
 
     if r.get("is_vision"):
-        write_section_banner("KẾT QUẢ PHÂN TÍCH BIỂU ĐỒ (AI VISION)")
+        write_section_banner("KẾT QUẢ PHÂN TÍCH BIỂU ĐỒ (SENIOR DATA ANALYST)")
         for line in str(r.get("answer", "")).splitlines():
             if line.strip():
                 write_body(line)
@@ -1953,33 +2335,59 @@ def build_pdf_report(question: str, r: dict) -> bytes:
             title_rgb=palette["dark_rgb"]
         )
 
-    # 3. CÁC BIỂU ĐỒ ĐƯỢC CHỌN ĐƯA VÀO BÁO CÁO
+    # 3. CÁC BIỂU ĐỒ ĐƯỢC CHỌN + CHẨN ĐOÁN ISSUES NẰM NGAY DƯỚI MỖI BIỂU ĐỒ
     chart_specs = [c for c in (r.get("chart_specs") or []) if c and c.get("records")]
+    per_chart_issues = r.get("per_chart_issues") or {}
     if chart_specs:
-        write_section_banner(f"{sec_num}. BIỂU ĐỒ TRỰC QUAN HÓA ĐƯỢC CHỌN ({len(chart_specs)} BIỂU ĐỒ)")
+        write_section_banner(f"{sec_num}. BIỂU ĐỒ ĐƯỢC CHỌN & CHẨN ĐOÁN ISSUES TRỰC TIẾP ({len(chart_specs)} BIỂU ĐỒ)")
         sec_num += 1
-        for idx_c, c_spec in enumerate(chart_specs, 1):
+        for idx_c, c_spec in enumerate(chart_specs):
+            disp_num = idx_c + 1
             png_bytes = build_chart_png(
                 c_spec.get("records", []),
                 c_spec.get("chart_type", "Bar"),
                 c_spec.get("x_col", ""),
                 c_spec.get("y_col", ""),
                 c_spec.get("color_col"),
-                c_spec.get("title", f"Biểu đồ {idx_c}"),
+                c_spec.get("title", f"Biểu đồ {disp_num}"),
                 primary_hex=palette["primary"]
             )
             if png_bytes:
                 img_w = effective_w
                 img_h = img_w * 0.50
-                if pdf.get_y() + img_h + 12 > pdf.page_break_trigger:
+                if pdf.get_y() + img_h + 14 > pdf.page_break_trigger:
                     pdf.add_page()
                 pdf.set_x(pdf.l_margin)
                 pdf.set_font(font_family, "B", 10.2)
                 pdf.set_text_color(*palette["dark_rgb"])
-                pdf.multi_cell(effective_w, 6, prepare_txt(f"Biểu đồ {idx_c} [{c_spec.get('section', 'Power BI')}]: {c_spec.get('title', '')}"))
+                pdf.multi_cell(effective_w, 6, prepare_txt(f"Biểu đồ {disp_num} [{c_spec.get('section', 'Power BI')}]: {c_spec.get('title', '')}"))
                 pdf.image(io.BytesIO(png_bytes), x=pdf.l_margin, y=pdf.get_y(), w=img_w)
-                pdf.set_y(pdf.get_y() + img_h + 4)
+                pdf.set_y(pdf.get_y() + img_h + 3)
                 pdf.set_x(pdf.l_margin)
+
+                # XUẤT ISSUES NGAY BÊN DƯỚI BIỂU ĐỒ NÀY
+                c_issues = per_chart_issues.get(idx_c) or []
+                if c_issues:
+                    iss_lines = [
+                        f"[{iss['severity']}] {iss['title']} ({iss['pattern']}): {iss['evidence']}"
+                        for iss in c_issues
+                    ]
+                    has_crit = any(iss["severity"] == "Critical" for iss in c_issues)
+                    write_colored_box(
+                        f"Issues phát hiện ngay từ Biểu đồ {disp_num} ({len(c_issues)} cảnh báo)",
+                        iss_lines,
+                        fill_rgb=(254, 242, 242) if has_crit else (255, 247, 237),
+                        border_rgb=(220, 38, 38) if has_crit else (234, 88, 12),
+                        title_rgb=(153, 27, 27) if has_crit else (154, 52, 18)
+                    )
+                else:
+                    write_colored_box(
+                        f"Đánh giá Biểu đồ {disp_num}",
+                        ["Không phát hiện đột biến sụt giảm hay rủi ro tập trung bất thường vượt ngưỡng cảnh báo."],
+                        fill_rgb=(236, 253, 245),
+                        border_rgb=(5, 150, 105),
+                        title_rgb=(6, 95, 70)
+                    )
 
     # 4. BẢNG SỐ LIỆU PIVOT TABLE ĐƯỢC CHỌN
     valid_pivots = [x for x in r.get("primary_analyses", []) if x.get("records")]
@@ -1993,46 +2401,45 @@ def build_pdf_report(question: str, r: dict) -> bytes:
             pdf.multi_cell(effective_w, 6, prepare_txt(f"{item['id']} — {item['title']}"))
             write_pivot_table(pd.DataFrame(item["records"]))
 
-    # 5. LUỒNG PHÂN TÍCH: ISSUE -> INSIGHTS -> CHIẾN LƯỢC
-    if has_ins or r.get("issues"):
-        write_section_banner(f"{sec_num}. CHẨN ĐOÁN VẤN ĐỀ (ISSUES) & INSIGHTS TỪ BIỂU ĐỒ")
+    # 5. CUSTOMER INSIGHTS & NGUYÊN NHÂN GỐC RỄ
+    if has_ins:
+        write_section_banner(f"{sec_num}. CUSTOMER INSIGHTS & NGUYÊN NHÂN GỐC RỄ (ROOT CAUSES)")
         sec_num += 1
-        if r.get("issues"):
+        if r.get("answer"):
             write_colored_box(
-                "Bước 1 — Các vấn đề phát hiện trực tiếp từ biểu đồ (Issues)",
-                r.get("issues", []),
-                fill_rgb=(255, 247, 237),
-                border_rgb=(234, 88, 12),
-                title_rgb=(154, 52, 18)
+                "Tóm tắt bức tranh tổng thể (Executive Summary)",
+                [r["answer"]],
+                fill_rgb=palette["light_rgb"],
+                border_rgb=palette["primary_rgb"],
+                title_rgb=palette["dark_rgb"]
             )
 
-        insight_lines = []
-        if r.get("answer"):
-            insight_lines.append(f"Tổng hợp: {r['answer']}")
-        insight_lines.extend(r.get("basic_insights") or [])
+        insight_lines = list(r.get("basic_insights") or [])
         for j in r.get("judgments", []):
             tag = "SUPPORTED" if j.get("supported") else "NOT SUPPORTED"
             insight_lines.append(f"[{j.get('id')}] {tag}: {j.get('reason', '')}")
 
-        write_colored_box(
-            "Bước 2 — Insights phân tích bản chất từ các Issues trên",
-            insight_lines,
-            fill_rgb=palette["light_rgb"],
-            border_rgb=palette["primary_rgb"],
-            title_rgb=palette["dark_rgb"]
-        )
+        if insight_lines:
+            write_colored_box(
+                "Phân tích Customer Insights, Điểm ma sát (Friction) & Câu hỏi kiểm chứng",
+                insight_lines,
+                fill_rgb=(248, 250, 252),
+                border_rgb=palette["primary_rgb"],
+                title_rgb=palette["dark_rgb"]
+            )
 
         if r.get("paradoxical_insights"):
             write_colored_box(
-                "Điểm nghịch lý & Bất thường đối chiếu chéo (Paradoxical Insights)",
+                "Điểm nghịch lý & Bối cảnh bị thiếu (Paradoxical Insights & Missing Context)",
                 r.get("paradoxical_insights", []),
                 fill_rgb=(250, 245, 255),
                 border_rgb=(124, 58, 237),
                 title_rgb=(91, 33, 182)
             )
 
+    # 6. HOẠCH ĐỊNH CHIẾN LƯỢC & DỰ BÁO
     if has_str:
-        write_section_banner(f"{sec_num}. HOẠCH ĐỊNH CHIẾN LƯỢC & DỰ BÁO (TỪ INSIGHTS)")
+        write_section_banner(f"{sec_num}. ĐỀ XUẤT HÀNH ĐỘNG ƯU TIÊN & CHIẾN LƯỢC")
         sec_num += 1
         strat = r.get("strategy", empty_strategy())
         fore = r.get("forecast", empty_forecast())
@@ -2047,7 +2454,7 @@ def build_pdf_report(question: str, r: dict) -> bytes:
 
         if r.get("limitations"):
             write_colored_box(
-                "Lưu ý & Phạm vi dữ liệu",
+                "Lưu ý dữ liệu bị thiếu (Missing Context) & Phạm vi",
                 r["limitations"],
                 fill_rgb=(248, 250, 252),
                 border_rgb=(100, 116, 139),
@@ -2127,7 +2534,7 @@ with st.sidebar:
     uploaded_dataset = st.file_uploader(
         "Tải lên file Excel hoặc CSV bất kỳ:",
         type=["xlsx", "xls", "csv"],
-        help="Tự động phân tích sơ bộ, dựng thẻ KPI Power BI & Pivot Table."
+        help="Tự động phân tích sơ bộ, dựng thẻ KPI Power BI, Pivot Table & quét Issues (0 API)."
     )
 
     if uploaded_dataset is not None:
@@ -2149,7 +2556,7 @@ with st.sidebar:
     # 2. CẤU HÌNH GOOGLE AI STUDIO API KEY
     st.markdown("🔑 **2. Cấu hình Google AI Studio Key**")
     k1_in = st.text_input(
-        "API Key chính (Dùng cho toàn bộ hệ thống):",
+        "API Key chính (Chỉ cần 1 Key là chạy đủ toàn bộ):",
         value=st.session_state["api_key_query"],
         type="password",
         placeholder="AIzaSy... (Chỉ cần dán 1 Key ở đây)"
@@ -2157,13 +2564,13 @@ with st.sidebar:
 
     with st.expander("⚙️ Tùy chọn tách riêng Key 2 & Key 3"):
         k2_in = st.text_input(
-            "Key 2 — Tìm Issue & Insights:",
+            "Key 2 — Customer Insights & Chiến lược:",
             value=st.session_state["api_key_insight"],
             type="password",
             placeholder="AIzaSy... (Để trống = dùng Key chính)"
         )
         k3_in = st.text_input(
-            "Key 3 — Hoạch định Chiến lược:",
+            "Key 3 — Dự phòng thêm:",
             value=st.session_state["api_key_strategy"],
             type="password",
             placeholder="AIzaSy... (Để trống = dùng Key chính)"
@@ -2176,9 +2583,9 @@ with st.sidebar:
         st.rerun()
 
     if st.session_state["api_key_query"]:
-        st.caption("🟢 Sẵn sàng chạy Issue -> Insights -> Chiến lược & Chat AI.")
+        st.caption("🟢 Sẵn sàng chạy Customer Insights, Chiến lược & Chat AI.")
     else:
-        st.caption("⚪ Chưa nhập API Key (Tab 1 & Tab 2 vẫn vẽ biểu đồ bình thường).")
+        st.caption("⚪ Chưa nhập API Key (Tab 1, Tab 2 & quét Issues ở Tab 3 vẫn chạy 100% không cần API).")
 
     st.markdown("---")
     if st.button("➕ Chat Mới", type="primary", use_container_width=True):
@@ -2345,6 +2752,34 @@ def render_list(items, empty):
     for x in vals:
         st.markdown(f"- {x}")
 
+def render_issue_cards_ui(issues_list: list):
+    if not issues_list:
+        st.success("✅ Không phát hiện bất thường nghiêm trọng vượt ngưỡng định lượng trên biểu đồ này.")
+        return
+    for iss in issues_list:
+        sev = iss.get("severity", "Medium")
+        css_cls = "issue-critical" if sev == "Critical" else ("issue-high" if sev == "High" else "issue-medium")
+        badge = "🔴 CRITICAL" if sev == "Critical" else ("🟠 HIGH" if sev == "High" else "🟡 MEDIUM")
+        t_safe = html.escape(str(iss.get("title", "")))
+        p_safe = html.escape(str(iss.get("pattern", "")))
+        e_safe = html.escape(str(iss.get("evidence", "")))
+        st.markdown(
+            f"""
+            <div class="issue-card {css_cls}">
+                <div style="font-weight:700; font-size:0.96rem; color:#0f172a; margin-bottom:4px;">
+                    {badge} — {t_safe}
+                </div>
+                <div style="font-size:0.82rem; font-weight:600; color:#475569; margin-bottom:4px;">
+                    Dấu hiệu: {p_safe}
+                </div>
+                <div style="font-size:0.90rem; color:#1e293b;">
+                    <strong>Bằng chứng dữ liệu (Fact):</strong> {e_safe}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
 def render_audit(r):
     t = r.get("stage_trace", {})
     with st.expander("🔍 Lộ trình xử lý AI"):
@@ -2400,7 +2835,7 @@ def render_separated_powerbi_and_pivot(instant_pivots: list, key_prefix: str, ra
                 st.markdown(f"#### 📈 Biểu đồ Power BI #{c_idx + 1}")
             with h_col2:
                 include_this_pbi = st.checkbox(
-                    "📌 Đưa biểu đồ này vào báo cáo & phân tích AI",
+                    "📌 Đưa biểu đồ này vào báo cáo & quét Issue",
                     value=(c_idx == 0),
                     key=f"{key_prefix}_pbi_inc_{c_idx}"
                 )
@@ -2451,7 +2886,6 @@ def render_separated_powerbi_and_pivot(instant_pivots: list, key_prefix: str, ra
                     key=f"{key_prefix}_pbi_sort_{c_idx}"
                 )
 
-            # Tổng hợp dữ liệu sạch theo trục X (và Legend nếu có) để vẽ Power BI chuẩn xác
             work_df = df_pbi_base.copy()
             if x_col in cat_cols:
                 group_keys = [x_col] + ([color_col] if color_col else [])
@@ -2594,7 +3028,6 @@ def render_separated_powerbi_and_pivot(instant_pivots: list, key_prefix: str, ra
                             "columns": pv_display.columns.tolist()
                         })
 
-                    # ĐỀ NGHỊ VẼ BIỂU ĐỒ NGAY TỪ BẢNG PIVOT NÀY
                     pv_chart_spec = build_chart_spec_from_df(pv_display, f"Biểu đồ đề nghị từ {pv_title_desc}", section="Pivot Chart")
                     if pv_chart_spec:
                         st.markdown("---")
@@ -2603,7 +3036,7 @@ def render_separated_powerbi_and_pivot(instant_pivots: list, key_prefix: str, ra
                             st.markdown("**📊 Biểu đồ đề nghị vẽ từ bảng Pivot trên:**")
                         with pc2:
                             inc_pv_chart = st.checkbox(
-                                "📌 Đưa biểu đồ Pivot này vào báo cáo & phân tích AI",
+                                "📌 Đưa biểu đồ Pivot này vào báo cáo & quét Issue",
                                 value=False,
                                 key=f"{key_prefix}_inc_custom_pv_chart"
                             )
@@ -2626,7 +3059,6 @@ def render_separated_powerbi_and_pivot(instant_pivots: list, key_prefix: str, ra
                 except Exception as e:
                     st.warning(f"Không thể xoay Pivot với tổ hợp cột hiện tại: {e}")
 
-    # CÁC BẢNG PIVOT & BIỂU ĐỒ GỢI Ý TỰ ĐỘNG (ĐỂ NGƯỜI DÙNG TICK CHỌN THÊM)
     if instant_pivots:
         st.markdown("#### 💡 Các góc nhìn Pivot & Biểu đồ gợi ý bổ sung (Tick chọn mục muốn đưa vào báo cáo)")
         for idx_ip, ip_item in enumerate(instant_pivots):
@@ -2643,7 +3075,7 @@ def render_separated_powerbi_and_pivot(instant_pivots: list, key_prefix: str, ra
                     )
                 with c_opt2:
                     inc_ip_chart = st.checkbox(
-                        f"📊 Đưa biểu đồ {ip_item['id']} vào báo cáo & phân tích AI",
+                        f"📊 Đưa biểu đồ {ip_item['id']} vào báo cáo & quét Issue",
                         value=False,
                         key=f"{key_prefix}_ip_chart_{ip_item['id']}"
                     )
@@ -2677,7 +3109,7 @@ def render_separated_powerbi_and_pivot(instant_pivots: list, key_prefix: str, ra
     return kpi_cards, selected_charts_for_report, selected_pivots_for_report
 
 # ==============================================================================
-# ---------- HIỂN THỊ KẾT QUẢ LUỒNG: GRAPH -> ISSUE -> INSIGHTS -> CHIẾN LƯỢC -
+# ---------- HIỂN THỊ KẾT QUẢ CUSTOMER INSIGHTS & CHIẾN LƯỢC (1 API CALL) ------
 # ==============================================================================
 def render_outlook(items, empty="Chưa có dự báo đủ chắc cho giai đoạn này."):
     vals = [str(x).strip() for x in (items or []) if str(x).strip()]
@@ -2700,47 +3132,41 @@ def render_outlook(items, empty="Chưa có dự báo đủ chắc cho giai đo�
     for x in other:
         st.markdown(f"- {x}")
 
-def render_issue_insight_strategy_block(ai_data: dict):
+def render_ai_insights_strategy_block(ai_data: dict):
     if not ai_data:
         return
     analyzed_titles = ai_data.get("analyzed_chart_titles") or []
     st.success(
-        f"✅ Đã phân tích **{len(analyzed_titles)} biểu đồ được tick chọn** lúc **{ai_data.get('generated_at', '')}** "
-        f"(Luồng: Xem Graph → Tìm Issue → Rút Insights → Chiến lược)"
+        f"✅ Đã phân tích Customer Insights & Hoạch định Chiến lược từ **{len(analyzed_titles)} biểu đồ** lúc **{ai_data.get('generated_at', '')}**"
     )
-    if analyzed_titles:
-        st.caption("Biểu đồ đã phân tích: " + " | ".join(analyzed_titles))
 
-    # BƯỚC 1: ISSUES TỪ BIỂU ĐỒ
-    st.markdown("#### ⚠️ Bước 1: Các vấn đề phát hiện trực tiếp từ biểu đồ (Issues)")
-    render_list(ai_data.get("issues", []), "Chưa ghi nhận vấn đề nghiêm trọng từ các biểu đồ được chọn.")
+    st.markdown("#### 1️⃣ Tóm tắt bức tranh tổng thể (Executive Summary)")
+    st.info(ai_data.get("answer", ""))
 
-    # BƯỚC 2: INSIGHTS TỪ ISSUES
-    col_i1, col_i2 = st.columns(2)
-    with col_i1:
-        st.markdown("#### 🔍 Bước 2: Insights phân tích từ các Issues trên")
-        if ai_data.get("answer"):
-            st.markdown(f"*{ai_data['answer']}*")
+    st.markdown("#### 2️⃣ Customer Insights, Nguyên nhân gốc rễ (Root Causes) & Điểm cần kiểm chứng")
+    if ai_data.get("key_insights_markdown"):
+        st.markdown(ai_data["key_insights_markdown"])
+    else:
         render_list(ai_data.get("basic_insights", []), "Chưa có insight cơ bản.")
-    with col_i2:
-        st.markdown("#### ⚡ Điểm nghịch lý & Bất thường đối chiếu")
+
+    if ai_data.get("paradoxical_insights"):
+        st.markdown("**⚡ Điểm nghịch lý & Bối cảnh bị thiếu (Paradoxical Insights & Missing Context):**")
         render_list(ai_data.get("paradoxical_insights", []), "Không phát hiện nghịch lý rõ rệt.")
 
-    # BƯỚC 3: CHIẾN LƯỢC TỪ INSIGHTS
-    st.markdown("#### 💡 Bước 3: Hoạch định Chiến lược & Dự báo (Từ Insights)")
+    st.markdown("#### 3️⃣ Đề xuất hành động ưu tiên & Chiến lược (Từ Customer Insights)")
     s = ai_data.get("strategy", empty_strategy())
     f = ai_data.get("forecast", empty_forecast())
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.markdown("**⚡ Ngắn hạn**")
+        st.markdown("**⚡ Ngắn hạn (Short Term)**")
         render_list(s.get("short_term", []), "Chưa có đề xuất.")
         render_outlook(f.get("short_term", []))
     with c2:
-        st.markdown("**🧭 Trung hạn**")
+        st.markdown("**🧭 Trung hạn (Medium Term)**")
         render_list(s.get("medium_term", []), "Chưa có đề xuất.")
         render_outlook(f.get("medium_term", []))
     with c3:
-        st.markdown("**🏗️ Dài hạn**")
+        st.markdown("**🏗️ Dài hạn (Long Term)**")
         render_list(s.get("long_term", []), "Chưa có đề xuất.")
         render_outlook(f.get("long_term", []))
 
@@ -2804,7 +3230,7 @@ def render_chat_report(r, key_prefix, question=""):
         return
 
     if r.get("is_vision"):
-        st.success("👁️ AI Vision Agent đã hoàn tất phân tích biểu đồ.")
+        st.success("👁️ Senior Customer Insights Analyst đã hoàn tất phân tích biểu đồ.")
         render_export_buttons(question, r, key_prefix)
         st.markdown(r["answer"])
         return
@@ -2813,9 +3239,9 @@ def render_chat_report(r, key_prefix, question=""):
     has_str = bool(r.get("has_strategy"))
 
     if has_str:
-        st.success("🧠 Hoàn tất: Truy vấn → Issue → Insights → Chiến lược & Dự báo.")
+        st.success("🧠 Hoàn tất: Truy vấn → Issue → Customer Insights → Chiến lược & Dự báo.")
     elif has_ins:
-        st.success("🔎 Hoàn tất: Truy vấn → Issue → Insights.")
+        st.success("🔎 Hoàn tất: Truy vấn → Issue → Customer Insights.")
     else:
         st.success("⚡ Hoàn tất truy vấn số liệu / Top N.")
 
@@ -2829,6 +3255,8 @@ def render_chat_report(r, key_prefix, question=""):
         if spec:
             ai_charts.append(spec)
     r_export["chart_specs"] = ai_charts
+    if ai_charts:
+        r_export["per_chart_issues"] = detect_issues_from_graphs_python(ai_charts).get("per_chart", {})
 
     render_export_buttons(question, r_export, key_prefix)
     render_audit(r)
@@ -2841,12 +3269,12 @@ def render_chat_report(r, key_prefix, question=""):
             st.dataframe(df_item, use_container_width=True, hide_index=True)
 
     if has_ins:
-        if r.get("issues"):
-            st.markdown("#### ⚠️ Vấn đề phát hiện (Issues)")
-            render_list(r.get("issues", []), "Không có vấn đề nổi bật.")
-        st.markdown("#### 🧠 Insights & Kiểm chứng")
-        render_list(r.get("basic_insights", []), "Chưa có insight cơ bản.")
-        st.markdown("**Insight nghịch lý:**")
+        st.markdown("#### 🧠 Customer Insights & Kiểm chứng")
+        if r.get("key_insights_markdown"):
+            st.markdown(r["key_insights_markdown"])
+        else:
+            render_list(r.get("basic_insights", []), "Chưa có insight cơ bản.")
+        st.markdown("**Điểm nghịch lý & Bối cảnh bị thiếu:**")
         render_list(r.get("paradoxical_insights", []), "Không phát hiện nghịch lý.")
 
     if has_str:
@@ -2883,13 +3311,14 @@ def render_message(m, msg_index, prev_question=""):
             st.markdown(m.get("content", ""))
 
 # ==============================================================================
-# ---------- MAIN PAGE: 4 TABS THEO QUY TRÌNH MỚI ------------------------------
+# ---------- MAIN PAGE: 5 TABS THEO ĐÚNG QUY TRÌNH MỚI --------------------------
 # ==============================================================================
 st.title("📊 Power BI & Pivot Table AI Agent")
 st.markdown(
     "Quy trình chuẩn: **1. Phân tích sơ bộ** $\\rightarrow$ "
-    "**2. Power BI & Pivot (Tick chọn biểu đồ $\\rightarrow$ Issue $\\rightarrow$ Insights $\\rightarrow$ Chiến lược)** $\\rightarrow$ "
-    "**3. Xuất Word/PDF có dấu** $\\rightarrow$ **4. Chat AI**"
+    "**2. Power BI & Pivot (Tick chọn Graph)** $\\rightarrow$ "
+    "**3. Chẩn đoán Issues (Python thuần 0 API) & Insights/Chiến lược** $\\rightarrow$ "
+    "**4. Xuất Word/PDF** $\\rightarrow$ **5. Chat AI**"
 )
 st.markdown("🔥 **Agent phát triển bởi: Group 3 - TINE313** 🔥")
 
@@ -2901,11 +3330,12 @@ prelim_info = analyze_preliminary_data(active_tables, dataset_label)
 instant_pivots = generate_instant_pivots(active_tables)
 chart_ai_state_key = f"chart_ai_analysis_{dataset_sig}"
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "📋 1. Đọc dữ liệu & Phân tích sơ bộ",
-    "📊 2. Power BI & Pivot (+ Issue → Insights → Chiến lược)",
-    "📄 3. Xuất báo cáo Word / PDF",
-    "🤖 4. Trợ lý AI (Top N / Hỏi đáp sâu)"
+    "📊 2. Power BI & Pivot (Tick chọn Graph)",
+    "⚠️ 3. Chẩn đoán Issues (0 API) & Insights/Chiến lược",
+    "📄 4. Xuất báo cáo Word / PDF",
+    "🤖 5. Trợ lý AI (Top N / Đọc ảnh)"
 ])
 
 # ==============================================================================
@@ -2940,9 +3370,9 @@ with tab1:
                     try:
                         schema_txt = build_schema_description(active_tables)
                         prompt_prelim = (
-                            "Hãy đóng vai Chuyên gia Phân tích Dữ liệu. Dựa trên cấu trúc các bảng và dòng mẫu sau, "
-                            "hãy tóm tắt ngắn gọn trong 4-5 gạch đầu dòng tiếng Việt có dấu đầy đủ: bộ dữ liệu này thuộc lĩnh vực gì, "
-                            "cho biết những thông tin gì quan trọng, và gợi ý 3 góc nhìn phân tích giá trị nhất.\n\n"
+                            f"{SENIOR_ANALYST_INSTRUCTIONS}\n\n"
+                            "Dựa trên cấu trúc các bảng và dòng mẫu sau, hãy tóm tắt ngắn gọn trong 4-5 gạch đầu dòng tiếng Việt có dấu đầy đủ: "
+                            "bộ dữ liệu này thuộc lĩnh vực gì, cho biết những thông tin gì quan trọng, và gợi ý 3 góc nhìn phân tích rủi ro/giá trị nhất.\n\n"
                             f"{schema_txt}"
                         )
                         summary_txt, _ = ask_llm(prompt_prelim, role="query")
@@ -2964,7 +3394,7 @@ with tab1:
                 st.dataframe(active_tables[t_info["name"]].head(20), use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# TAB 2: TÁCH RIÊNG POWER BI & PIVOT + CHỌN BIỂU ĐỒ -> ISSUE -> INSIGHTS -> CHIẾN LƯỢC
+# TAB 2: TÁCH RIÊNG POWER BI & PIVOT + TICK CHỌN BIỂU ĐỒ
 # ==============================================================================
 with tab2:
     kpi_cards_now, ticked_charts, ticked_pivots = render_separated_powerbi_and_pivot(
@@ -2973,60 +3403,107 @@ with tab2:
         raw_tables=active_tables
     )
 
-    st.markdown("---")
-    st.markdown('<div class="section-banner">🧠 PHẦN 3: XEM BIỂU ĐỒ ĐÃ TICK → TÌM ISSUE → RÚT INSIGHTS → CHIẾN LƯỢC</div>', unsafe_allow_html=True)
+    # Quét Issues bằng Python thuần ngay khi có biểu đồ được tick
+    python_issues_now = detect_issues_from_graphs_python(ticked_charts)
+    st.session_state["python_issues_result"] = python_issues_now
 
+    st.markdown("---")
     if ticked_charts:
-        st.info(
-            f"📌 Đang chọn **{len(ticked_charts)} biểu đồ** đưa vào báo cáo & phân tích AI: "
-            + ", ".join(f"**{c['title']}**" for c in ticked_charts)
+        total_iss = len(python_issues_now.get("all_issues") or [])
+        st.success(
+            f"📌 Đã tick chọn **{len(ticked_charts)} biểu đồ** đưa vào báo cáo. "
+            f"Hệ thống Python thuần đã tự động quét được **{total_iss} cảnh báo Issues** (0 API call) — chuyển sang **Tab 3** để xem chi tiết Issues & chạy AI Customer Insights!"
         )
     else:
-        st.warning("⚠️ Bạn chưa tick chọn biểu đồ nào! Hãy tick vào ô **'📌 Đưa biểu đồ này vào báo cáo & phân tích AI'** ở ít nhất 1 biểu đồ phía trên.")
-
-    btn_label = (
-        "🔄 Chạy lại luồng Graph → Issue → Insights → Chiến lược cho các biểu đồ đã tick"
-        if st.session_state.get(chart_ai_state_key)
-        else "🧠 Phân tích Graph đã tick → Tìm Issue → Rút Insights → Hoạch định Chiến lược"
-    )
-    if st.button(btn_label, type="primary", key=f"btn_chart_ai_{dataset_sig}"):
-        if not has_any_api_key():
-            st.error("⚠️ Bạn chưa nhập API Key! Hãy dán API Key vào thanh bên trái và bấm **✅ Lưu API Key**.")
-        elif not ticked_charts:
-            st.error("⚠️ Chưa có biểu đồ nào được tick chọn ở trên!")
-        else:
-            with st.spinner("Đang đọc các biểu đồ được chọn: Tìm Issue -> Rút Insights -> Lập Chiến lược..."):
-                try:
-                    res_chart_ai = analyze_selected_graphs_flow(
-                        kpi_cards_now,
-                        ticked_charts,
-                        dataset_label
-                    )
-                    st.session_state[chart_ai_state_key] = res_chart_ai
-                    st.rerun()
-                except Exception as e:
-                    st.error(friendly_error(e, "Phân tích Issue -> Insights -> Chiến lược"))
-
-    if st.session_state.get(chart_ai_state_key):
-        render_issue_insight_strategy_block(st.session_state[chart_ai_state_key])
+        st.warning("⚠️ Bạn chưa tick chọn biểu đồ nào! Hãy tick vào ô **'📌 Đưa biểu đồ này vào báo cáo & quét Issue'** ở biểu đồ bạn muốn đưa vào báo cáo.")
 
 # ==============================================================================
-# TAB 3: XUẤT BÁO CÁO WORD / PDF TIẾNG VIỆT CÓ DẤU + KHUNG MÀU + TÊN NGƯỜI XUẤT
+# TAB 3: CHẨN ĐOÁN ISSUES TỪ GRAPH (PYTHON THUẦN - 0 API) + INSIGHTS & CHIẾN LƯỢC
 # ==============================================================================
 with tab3:
+    st.markdown('<div class="section-banner">⚠️ BƯỚC 1: CHẨN ĐOÁN ISSUES TỪ CÁC BIỂU ĐỒ ĐÃ TICK (PYTHON THUẦN — 0 API CALL)</div>', unsafe_allow_html=True)
+    st.caption("Hệ thống tự động quét 5 dấu hiệu bất thường (Đột biến Spikes/Drops, Điểm nghẽn Bottlenecks, Phân kỳ Divergence, Nhóm cá biệt Outliers, Xói mòn Trend Erosion) trực tiếp từ số liệu của các biểu đồ bạn đã tick chọn ở Tab 2.")
+
+    ticked_charts_tab3 = st.session_state.get("selected_report_charts") or []
+    python_issues_tab3 = st.session_state.get("python_issues_result") or detect_issues_from_graphs_python(ticked_charts_tab3)
+
+    if not ticked_charts_tab3:
+        st.warning("⚠️ Bạn chưa tick chọn biểu đồ nào ở Tab 2. Hãy quay lại **Tab 2** và tick chọn ít nhất 1 biểu đồ.")
+    else:
+        all_iss_list = python_issues_tab3.get("all_issues") or []
+        crit_cnt = sum(1 for x in all_iss_list if x["severity"] == "Critical")
+        high_cnt = sum(1 for x in all_iss_list if x["severity"] == "High")
+        med_cnt = sum(1 for x in all_iss_list if x["severity"] == "Medium")
+
+        issue_kpi_cards = [
+            {"title": "📊 Biểu đồ đang kiểm tra", "value": f"{len(ticked_charts_tab3)}", "sub": "Các graph đã tick ở Tab 2"},
+            {"title": "🔴 Mức độ Critical", "value": f"{crit_cnt}", "sub": "Rủi ro nghiêm trọng / Giá trị âm"},
+            {"title": "🟠 Mức độ High", "value": f"{high_cnt}", "sub": "Sụt giảm mạnh / Tập trung cao"},
+            {"title": "🟡 Mức độ Medium", "value": f"{med_cnt}", "sub": "Cỡ mẫu nhỏ / Biến động nhẹ"},
+        ]
+        render_powerbi_kpi_cards(issue_kpi_cards)
+        st.markdown("")
+
+        per_chart_map = python_issues_tab3.get("per_chart") or {}
+        for idx_c, c_spec in enumerate(ticked_charts_tab3):
+            with st.container(border=True):
+                st.markdown(f"#### 📈 Biểu đồ #{idx_c + 1} [{c_spec.get('section', 'Power BI')}]: {c_spec.get('title', '')}")
+                c_iss = per_chart_map.get(idx_c) or []
+                render_issue_cards_ui(c_iss)
+
+        div_iss = python_issues_tab3.get("divergence_issues") or []
+        if div_iss:
+            st.markdown("#### 🔀 Cảnh báo Phân kỳ chéo giữa các biểu đồ (Cross-Graph Divergence)")
+            render_issue_cards_ui(div_iss)
+
+    st.markdown("---")
+    st.markdown('<div class="section-banner">🧠 BƯỚC 2 & 3: TỪ ISSUES → RÚT CUSTOMER INSIGHTS → HOẠCH ĐỊNH CHIẾN LƯỢC (1 API CALL)</div>', unsafe_allow_html=True)
+    st.caption("Chỉ tốn **1 lượt gọi API duy nhất**: Senior Customer Insights & Data Analyst phân tích nguyên nhân gốc rễ (Friction / Expectation Gap) từ các Issues trên và đề xuất Chiến lược Ngắn – Trung – Dài hạn.")
+
+    btn_ai_label = (
+        "🔄 Chạy lại AI Customer Insights & Chiến lược từ các Issues trên (1 API Call)"
+        if st.session_state.get(chart_ai_state_key)
+        else "🧠 Phân tích Customer Insights & Hoạch định Chiến lược từ các Issues trên (1 API Call)"
+    )
+    if st.button(btn_ai_label, type="primary", key=f"btn_tab3_insights_{dataset_sig}"):
+        if not has_any_api_key():
+            st.error("⚠️ Bạn chưa nhập API Key! Hãy dán API Key vào thanh bên trái và bấm **✅ Lưu API Key**.")
+        elif not ticked_charts_tab3:
+            st.error("⚠️ Chưa có biểu đồ nào được tick chọn ở Tab 2!")
+        else:
+            with st.spinner("Senior Data Analyst đang giải mã Customer Insights & lập Chiến lược (1 lượt gọi API)..."):
+                try:
+                    res_ai = generate_insights_and_strategy_from_python_issues(
+                        st.session_state.get("latest_kpi_cards") or [],
+                        ticked_charts_tab3,
+                        python_issues_tab3,
+                        dataset_label
+                    )
+                    st.session_state[chart_ai_state_key] = res_ai
+                    st.rerun()
+                except Exception as e:
+                    st.error(friendly_error(e, "Customer Insights & Chiến lược"))
+
+    if st.session_state.get(chart_ai_state_key):
+        render_ai_insights_strategy_block(st.session_state[chart_ai_state_key])
+
+# ==============================================================================
+# TAB 4: XUẤT BÁO CÁO WORD / PDF (ISSUES XUẤT NGAY DƯỚI TỪNG GRAPH ĐƯỢC CHỌN)
+# ==============================================================================
+with tab4:
     st.subheader("📄 Xuất báo cáo tổng hợp Word (.docx) & PDF (.pdf)")
     st.markdown(
-        "File xuất ra đảm bảo **100% tiếng Việt có dấu**, **khung màu nổi bật từng phần**, **giờ chuẩn Việt Nam (GMT+7)** "
-        "và chỉ đưa vào **các biểu đồ / bảng Pivot bạn đã tick chọn**."
+        "Báo cáo xuất ra đảm bảo **100% tiếng Việt có dấu**, **khung màu nổi bật từng phần**, **giờ chuẩn Việt Nam (GMT+7)**, "
+        "và **xuất danh sách Issues ngay bên dưới từng biểu đồ được chọn**."
     )
 
     col_exp1, col_exp2 = st.columns([1.5, 1.5])
     with col_exp1:
         exporter_name_val = st.text_input(
-            "👤 Tên người xuất báo cáo (sẽ in lên trang đầu báo cáo):",
+            "👤 Tên người xuất báo cáo (in trực tiếp lên trang đầu báo cáo):",
             value=st.session_state.get("exporter_name", ""),
             placeholder="Nhập họ và tên người xuất báo cáo...",
-            key="input_exporter_name_tab3"
+            key="input_exporter_name_tab4"
         )
         st.session_state["exporter_name"] = exporter_name_val
     with col_exp2:
@@ -3038,27 +3515,27 @@ with tab3:
 
     selected_charts_now = st.session_state.get("selected_report_charts") or []
     selected_pivots_now = st.session_state.get("selected_report_pivots") or []
+    python_issues_now = st.session_state.get("python_issues_result") or detect_issues_from_graphs_python(selected_charts_now)
     chart_ai_saved = st.session_state.get(chart_ai_state_key)
 
     if not chart_ai_saved and selected_charts_now:
-        st.info("💡 Bạn đã tick chọn biểu đồ nhưng chưa bấm chạy phân tích **Issue → Insights → Chiến lược**. Bấm nút dưới nếu muốn đính kèm vào báo cáo:")
-        if st.button("🧠 Chạy phân tích Issue → Insights → Chiến lược cho các biểu đồ đã chọn", key=f"btn_tab3_ai_{dataset_sig}"):
+        st.info("💡 Các Issues định lượng đã sẵn sàng nằm dưới từng biểu đồ. Bấm nút dưới nếu muốn đính kèm thêm phần **Customer Insights & Chiến lược** từ AI (1 API Call):")
+        if st.button("🧠 Bổ sung Customer Insights & Chiến lược vào báo cáo ngay (1 API Call)", key=f"btn_tab4_ai_{dataset_sig}"):
             if not has_any_api_key():
                 st.error("⚠️ Bạn chưa nhập API Key ở thanh bên trái!")
             else:
-                with st.spinner("Đang phân tích các biểu đồ đã chọn..."):
+                with st.spinner("Đang phân tích Customer Insights & Chiến lược..."):
                     try:
-                        kpis_for_ai = st.session_state.get("latest_kpi_cards") or []
-                        st.session_state[chart_ai_state_key] = analyze_selected_graphs_flow(
-                            kpis_for_ai,
+                        st.session_state[chart_ai_state_key] = generate_insights_and_strategy_from_python_issues(
+                            st.session_state.get("latest_kpi_cards") or [],
                             selected_charts_now,
+                            python_issues_now,
                             dataset_label
                         )
                         st.rerun()
                     except Exception as e:
                         st.error(friendly_error(e, "Phân tích biểu đồ"))
 
-    # Lấy kết quả hỏi đáp thêm ở Tab 4 (nếu có)
     latest_ai_result = None
     latest_ai_question = ""
     for idx_m in range(len(history) - 1, -1, -1):
@@ -3074,7 +3551,6 @@ with tab3:
         if latest_ai_result and not latest_ai_result.get("is_vision") else []
     )
 
-    merged_issues = []
     merged_basic_ins = []
     merged_paradox_ins = []
     merged_judgments = []
@@ -3084,7 +3560,6 @@ with tab3:
     merged_answer_parts = []
 
     if chart_ai_saved:
-        merged_issues.extend(chart_ai_saved.get("issues", []))
         merged_answer_parts.append(chart_ai_saved.get("answer", ""))
         merged_basic_ins.extend(chart_ai_saved.get("basic_insights", []))
         merged_paradox_ins.extend(chart_ai_saved.get("paradoxical_insights", []))
@@ -3099,8 +3574,6 @@ with tab3:
         if latest_ai_result.get("answer"):
             prefix_chat = f"[Phân tích bổ sung cho câu hỏi: {latest_ai_question}] " if latest_ai_question else ""
             merged_answer_parts.append(prefix_chat + latest_ai_result["answer"])
-        if latest_ai_result.get("issues"):
-            merged_issues.extend(latest_ai_result.get("issues", []))
         if latest_ai_result.get("has_insights"):
             merged_basic_ins.extend(latest_ai_result.get("basic_insights", []))
             merged_paradox_ins.extend(latest_ai_result.get("paradoxical_insights", []))
@@ -3113,7 +3586,7 @@ with tab3:
                 merged_forecast[h_k].extend(f_t.get(h_k, []))
             merged_limitations.extend(latest_ai_result.get("limitations", []))
 
-    has_any_insights = bool(merged_basic_ins or merged_paradox_ins or merged_issues)
+    has_any_insights = bool(merged_basic_ins or merged_paradox_ins)
     has_any_strategy = any(merged_strategy[k] for k in ["short_term", "medium_term", "long_term"])
 
     full_report_payload = {
@@ -3124,8 +3597,8 @@ with tab3:
         "ai_prelim_summary": st.session_state.get(f"ai_prelim_{dataset_sig}", ""),
         "kpi_cards": st.session_state.get("latest_kpi_cards") or [],
         "chart_specs": selected_charts_now,
+        "per_chart_issues": python_issues_now.get("per_chart") or {},
         "primary_analyses": selected_pivots_now + ai_pivots,
-        "issues": merged_issues,
         "answer": "\n\n".join(p for p in merged_answer_parts if p.strip()) or (
             f"Báo cáo tổng hợp từ nguồn dữ liệu {dataset_label} với {len(selected_charts_now)} biểu đồ và {len(selected_pivots_now)} bảng Pivot được chọn."
         ),
@@ -3150,11 +3623,12 @@ with tab3:
         st.markdown("**2. Các thẻ KPI tổng quát Power BI:**")
         render_powerbi_kpi_cards(full_report_payload["kpi_cards"])
 
-        st.markdown(f"**3. Biểu đồ được chọn đưa vào báo cáo ({len(selected_charts_now)} biểu đồ):**")
+        st.markdown(f"**3. Biểu đồ được chọn & Issues đi kèm ngay bên dưới từng biểu đồ ({len(selected_charts_now)} biểu đồ):**")
         if not selected_charts_now:
             st.warning("Chưa có biểu đồ nào được tick chọn ở Tab 2.")
-        for idx_c, c_spec in enumerate(selected_charts_now, 1):
-            st.markdown(f"- **Biểu đồ {idx_c} [{c_spec.get('section', 'Power BI')}]:** {c_spec['title']}")
+        per_chart_map_prev = python_issues_now.get("per_chart") or {}
+        for idx_c, c_spec in enumerate(selected_charts_now):
+            st.markdown(f"##### Biểu đồ {idx_c + 1} [{c_spec.get('section', 'Power BI')}]: {c_spec['title']}")
             png_preview = build_chart_png(
                 c_spec.get("records", []),
                 c_spec.get("chart_type", "Bar"),
@@ -3166,24 +3640,25 @@ with tab3:
             )
             if png_preview:
                 st.image(png_preview, width=650)
+            render_issue_cards_ui(per_chart_map_prev.get(idx_c) or [])
 
         st.markdown(f"**4. Bảng Pivot Table được chọn ({len(full_report_payload['primary_analyses'])} bảng):**")
         for pv in full_report_payload["primary_analyses"]:
             st.markdown(f"- **{pv['id']}**: {pv['title']} ({len(pv.get('records', []))} dòng)")
 
         if has_any_insights or has_any_strategy:
-            st.markdown("**5. Chẩn đoán Issue → Insights → Hoạch định Chiến lược:**")
+            st.markdown("**5. Customer Insights & Hoạch định Chiến lược:**")
             if chart_ai_saved:
-                render_issue_insight_strategy_block(chart_ai_saved)
+                render_ai_insights_strategy_block(chart_ai_saved)
             else:
-                st.success("Đã đính kèm kết quả phân tích từ Tab 4.")
+                st.success("Đã đính kèm kết quả phân tích từ Tab 5.")
 
 # ==============================================================================
-# TAB 4: TRỢ LÝ AI CHUYÊN SÂU (HỎI TOP N / ĐỌC ẢNH BIỂU ĐỒ / PHÂN TÍCH SÂU)
+# TAB 5: TRỢ LÝ AI CHUYÊN SÂU (HỎI TOP N / ĐỌC ẢNH BIỂU ĐỒ / PHÂN TÍCH SÂU)
 # ==============================================================================
-with tab4:
-    st.subheader("🤖 Trợ lý AI Phân Tích Theo Yêu Cầu")
-    st.caption("Hỏi Top N, lọc số liệu chuyên sâu, đọc ảnh biểu đồ (png/jpg) hoặc yêu cầu phân tích Issue → Insights → Chiến lược riêng.")
+with tab5:
+    st.subheader("🤖 Trợ lý AI Senior Customer Insights & Data Analyst")
+    st.caption("Hỏi Top N, lọc số liệu chuyên sâu, kéo thả ảnh biểu đồ (png/jpg) để AI chẩn đoán theo Quy trình 4 bước.")
 
     for i, m in enumerate(history):
         prev_q = history[i - 1].get("content", "") if i > 0 and history[i - 1].get("role") == "user" else ""
@@ -3192,18 +3667,18 @@ with tab4:
     col_up, col_opt = st.columns([2, 1])
     with col_up:
         uploaded_chart = st.file_uploader(
-            "🖼️ Kéo thả ảnh biểu đồ vào đây để AI đọc:",
+            "🖼️ Kéo thả ảnh biểu đồ vào đây để AI chẩn đoán Issue & Customer Insight:",
             type=["png", "jpg", "jpeg"]
         )
     with col_opt:
         st.markdown("<br>", unsafe_allow_html=True)
         force_deep_mode = st.checkbox(
-            "🧠 Chạy đủ cả Issue → Insights → Chiến lược",
+            "🧠 Chạy đủ cả Issue → Customer Insights → Chiến lược",
             value=False,
-            help="Tắt = Trả lời nhanh số liệu / Top N. Bật = Tìm thêm Issue, Insights & lập Chiến lược."
+            help="Tắt = Trả lời nhanh số liệu / Top N. Bật = Tìm thêm Issue, Customer Insights & lập Chiến lược."
         )
 
-    question = st.chat_input("VD: Top 3 sản phẩm doanh thu cao nhất? | Tìm issue, insights & chiến lược...")
+    question = st.chat_input("VD: Top 3 sản phẩm doanh thu cao nhất? | Tìm issue, customer insights & chiến lược...")
 
     if question:
         if not has_any_api_key():
@@ -3220,11 +3695,11 @@ with tab4:
 
         want_ins, want_str = detect_requested_modes(question, force_deep=force_deep_mode)
         if img_b64:
-            spinner_msg = "👁️ Đang đọc biểu đồ bằng Gemini Vision..."
+            spinner_msg = "👁️ Senior Analyst đang giải mã biểu đồ theo Quy trình 4 bước..."
         elif want_str:
-            spinner_msg = "🧠 Đang chạy: Truy vấn → Issue → Insights → Hoạch định Chiến lược..."
+            spinner_msg = "🧠 Đang chạy: Truy vấn → Issue → Customer Insights → Chiến lược..."
         elif want_ins:
-            spinner_msg = "🔎 Đang chạy: Truy vấn → Tìm Issue & Insights..."
+            spinner_msg = "🔎 Đang chạy: Truy vấn → Tìm Issue & Customer Insights..."
         else:
             spinner_msg = "⚡ Đang xử lý câu hỏi..."
 
