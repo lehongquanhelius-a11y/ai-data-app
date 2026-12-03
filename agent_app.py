@@ -1357,10 +1357,6 @@ def run_customer_insights_pipeline(
     python_issues_result: dict,
     dataset_label: str
 ) -> dict:
-    """
-    Ưu tiên gọi Gemini API với PRINCIPAL_INSIGHTS_INSTRUCTIONS.
-    Nếu không có Key, hết lượt gọi hoặc gặp lỗi 503 -> Tự động chạy Python thuần (KHÔNG báo lỗi đỏ).
-    """
     if not has_any_api_key():
         return generate_customer_insights_python_fallback(
             selected_charts, python_issues_result, dataset_label,
@@ -1371,15 +1367,16 @@ def run_customer_insights_pipeline(
     chart_digest = [
         {
             "title": c.get("title", ""),
+            "section": c.get("section", ""),
             "chart_type": c.get("chart_type", ""),
             "x_col": c.get("x_col", ""),
             "y_col": c.get("y_col", ""),
-            "sample_rows": (c.get("records") or [])[:15]
+            "sample_rows": (c.get("records") or [])[:10]
         }
         for c in selected_charts
     ]
 
-prompt = f"""
+    prompt = f"""
 {PRINCIPAL_INSIGHTS_INSTRUCTIONS}
 
 ---
@@ -1411,7 +1408,7 @@ Hãy phân tích theo đúng Quy trình tư duy 4 tầng và trả về DUY NH�
   ]
 }}
 """
-try:
+    try:
         raw_txt, used_key = ask_llm(prompt, role="insight")
         parsed = _clean_json_payload(raw_txt)
         ins_items = parsed.get("insights") or []
@@ -1429,7 +1426,11 @@ try:
             "blind_spots": parsed.get("blind_spots") or [],
             "generated_at": get_vn_now().strftime("%d/%m/%Y %H:%M:%S (GMT+7)")
         }
-except Exception as e:
+    except Exception as e:
+        return generate_customer_insights_python_fallback(
+            selected_charts, python_issues_result, dataset_label,
+            fallback_reason=f"API tạm gián đoạn ({type(e).__name__})"
+        )
         return generate_customer_insights_python_fallback(
             selected_charts, python_issues_result, dataset_label,
             fallback_reason=f"API tạm gián đoạn ({type(e).__name__})"
