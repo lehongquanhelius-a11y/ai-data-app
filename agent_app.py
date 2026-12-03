@@ -1411,7 +1411,7 @@ Hãy phân tích theo đúng Quy trình tư duy 4 tầng và trả về DUY NH�
   ]
 }}
 """
-    try:
+try:
         raw_txt, used_key = ask_llm(prompt, role="insight")
         parsed = _clean_json_payload(raw_txt)
         ins_items = parsed.get("insights") or []
