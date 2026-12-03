@@ -590,10 +590,10 @@ def execute_query(sql: str, tables: dict, max_rows: int = 120):
 # ---------- QUẢN LÝ API KEY & CHỐNG NGHẼN HIGH DEMAND (503 / 429) -------------
 # ==============================================================================
 FALLBACK_MODELS = [
-    "gemini-2.5-flash",
+    "gemini-3.6-flash",
+    "gemini-3.6-flash-lite",
+    "gemini-3.0-flash",
     "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
 ]
 
 ROLE_LABELS = {
