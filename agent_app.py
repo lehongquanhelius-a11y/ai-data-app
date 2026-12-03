@@ -1429,7 +1429,7 @@ try:
             "blind_spots": parsed.get("blind_spots") or [],
             "generated_at": get_vn_now().strftime("%d/%m/%Y %H:%M:%S (GMT+7)")
         }
-    except Exception as e:
+except Exception as e:
         return generate_customer_insights_python_fallback(
             selected_charts, python_issues_result, dataset_label,
             fallback_reason=f"API tạm gián đoạn ({type(e).__name__})"
