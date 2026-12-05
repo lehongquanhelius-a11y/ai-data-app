@@ -3,7 +3,6 @@ import re
 import json
 import uuid
 import html
-import time
 import base64
 import hashlib
 import sqlite3
@@ -13,7 +12,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 import plotly.express as px
 
 try:
@@ -169,12 +167,6 @@ def inject_global_css():
     st.markdown(
         f"""
         <style>
-        /* Ẩn vòng xoay mặc định của file_uploader để ưu tiên màn hình chờ CH Play */
-        [data-testid="stFileUploader"] [data-testid="stSpinner"],
-        [data-testid="stFileUploaderStatus"] {{
-            display: none !important;
-        }}
-
         /* MỤC 8: Làm đẹp & làm đầy thanh bên trái (Sidebar) */
         section[data-testid="stSidebar"] > div {{
             background: linear-gradient(180deg, #FFFDFD 0%, #F8FAFC 65%, #F1F5F9 100%);
@@ -397,107 +389,6 @@ def inject_global_css():
             font-size: 0.88rem;
             color: #064E3B;
         }}
-
-        /* MỤC 3: Màn hình chờ kiểu CH Play với Logo Tây Ban Nha trong khung tròn */
-        .chplay-overlay {{
-            position: fixed;
-            inset: 0;
-            background: rgba(255, 255, 255, 0.92);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            z-index: 999999;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-        }}
-        .chplay-loader-box {{
-            position: relative;
-            width: 152px;
-            height: 152px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }}
-        .chplay-circle-inner {{
-            width: 108px;
-            height: 108px;
-            border-radius: 50%;
-            background: #FFFFFF;
-            box-shadow: 0 8px 26px rgba(15, 23, 42, 0.16);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 2;
-            overflow: hidden;
-            border: 2px solid #F1F5F9;
-        }}
-        .chplay-circle-inner img {{
-            width: 76px;
-            height: 84px;
-            object-fit: contain;
-        }}
-        .chplay-ring-svg {{
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 152px;
-            height: 152px;
-            animation: chplaySpin 1.45s linear infinite;
-            z-index: 3;
-        }}
-        .chplay-ring-track {{
-            fill: none;
-            stroke: #E2E8F0;
-            stroke-width: 5.5;
-        }}
-        .chplay-ring-arc-green {{
-            fill: none;
-            stroke: #01875F;
-            stroke-width: 6.5;
-            stroke-linecap: round;
-            stroke-dasharray: 290;
-            stroke-dashoffset: 75;
-            transform-origin: 76px 76px;
-            animation: chplayDash 1.35s ease-in-out infinite;
-        }}
-        .chplay-ring-arc-cyan {{
-            fill: none;
-            stroke: #10B981;
-            stroke-width: 6.5;
-            stroke-linecap: round;
-            stroke-dasharray: 120 300;
-            stroke-dashoffset: -140;
-            transform-origin: 76px 76px;
-            animation: chplayDash2 1.35s ease-in-out infinite;
-        }}
-        @keyframes chplaySpin {{
-            0% {{ transform: rotate(0deg); }}
-            100% {{ transform: rotate(360deg); }}
-        }}
-        @keyframes chplayDash {{
-            0% {{ stroke-dasharray: 35, 390; stroke-dashoffset: 0; }}
-            50% {{ stroke-dasharray: 250, 390; stroke-dashoffset: -100; }}
-            100% {{ stroke-dasharray: 35, 390; stroke-dashoffset: -375; }}
-        }}
-        @keyframes chplayDash2 {{
-            0% {{ stroke-dasharray: 20, 390; stroke-dashoffset: -185; }}
-            50% {{ stroke-dasharray: 115, 390; stroke-dashoffset: -260; }}
-            100% {{ stroke-dasharray: 20, 390; stroke-dashoffset: -435; }}
-        }}
-        .chplay-label {{
-            margin-top: 20px;
-            font-size: 1.08rem;
-            font-weight: 800;
-            color: #0F172A;
-            letter-spacing: 0.2px;
-        }}
-        .chplay-sublabel {{
-            margin-top: 5px;
-            font-size: 0.86rem;
-            color: #01875F;
-            font-weight: 700;
-        }}
         </style>
         """,
         unsafe_allow_html=True
@@ -674,197 +565,6 @@ def check_app_authentication() -> bool:
 
 if not check_app_authentication():
     st.stop()
-
-
-# ==============================================================================
-# ---------- MỤC 3: MÀN HÌNH CHỜ KIỂU CH PLAY TỨC THÌ KHI CHỌN / THẢ FILE ------
-# ==============================================================================
-def install_instant_chplay_upload_trigger():
-    js_code = f"""
-    <script>
-    (function() {{
-        const parentDoc = window.parent.document;
-
-        const existingOverlay = parentDoc.getElementById("laroha-instant-chplay-overlay");
-        if (existingOverlay) {{
-            existingOverlay.remove();
-        }}
-
-        if (!parentDoc.getElementById("laroha-instant-chplay-style")) {{
-            const styleEl = parentDoc.createElement("style");
-            styleEl.id = "laroha-instant-chplay-style";
-            styleEl.innerHTML = `
-                #laroha-instant-chplay-overlay {{
-                    position: fixed;
-                    inset: 0;
-                    background: rgba(255, 255, 255, 0.92);
-                    backdrop-filter: blur(8px);
-                    -webkit-backdrop-filter: blur(8px);
-                    z-index: 2147483647;
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    justify-content: center;
-                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                }}
-                .lr-chplay-box {{
-                    position: relative;
-                    width: 152px;
-                    height: 152px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                }}
-                .lr-chplay-circle {{
-                    width: 108px;
-                    height: 108px;
-                    border-radius: 50%;
-                    background: #FFFFFF;
-                    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.16);
-                    border: 2px solid #F1F5F9;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    z-index: 2;
-                    overflow: hidden;
-                }}
-                .lr-chplay-circle img {{
-                    width: 76px;
-                    height: 84px;
-                    object-fit: contain;
-                }}
-                .lr-chplay-svg {{
-                    position: absolute;
-                    top: 0;
-                    left: 0;
-                    width: 152px;
-                    height: 152px;
-                    animation: lrChplaySpin 1.45s linear infinite;
-                    z-index: 3;
-                }}
-                .lr-chplay-track {{
-                    fill: none;
-                    stroke: #E2E8F0;
-                    stroke-width: 5.5;
-                }}
-                .lr-chplay-arc1 {{
-                    fill: none;
-                    stroke: #01875F;
-                    stroke-width: 6.5;
-                    stroke-linecap: round;
-                    transform-origin: 76px 76px;
-                    animation: lrChplayDash1 1.35s ease-in-out infinite;
-                }}
-                .lr-chplay-arc2 {{
-                    fill: none;
-                    stroke: #10B981;
-                    stroke-width: 6.5;
-                    stroke-linecap: round;
-                    transform-origin: 76px 76px;
-                    animation: lrChplayDash2 1.35s ease-in-out infinite;
-                }}
-                @keyframes lrChplaySpin {{
-                    0% {{ transform: rotate(0deg); }}
-                    100% {{ transform: rotate(360deg); }}
-                }}
-                @keyframes lrChplayDash1 {{
-                    0% {{ stroke-dasharray: 35, 390; stroke-dashoffset: 0; }}
-                    50% {{ stroke-dasharray: 250, 390; stroke-dashoffset: -100; }}
-                    100% {{ stroke-dasharray: 35, 390; stroke-dashoffset: -375; }}
-                }}
-                @keyframes lrChplayDash2 {{
-                    0% {{ stroke-dasharray: 20, 390; stroke-dashoffset: -185; }}
-                    50% {{ stroke-dasharray: 115, 390; stroke-dashoffset: -260; }}
-                    100% {{ stroke-dasharray: 20, 390; stroke-dashoffset: -435; }}
-                }}
-                .lr-chplay-title {{
-                    margin-top: 20px;
-                    font-size: 1.08rem;
-                    font-weight: 800;
-                    color: #0F172A;
-                }}
-                .lr-chplay-sub {{
-                    margin-top: 5px;
-                    font-size: 0.86rem;
-                    font-weight: 700;
-                    color: #01875F;
-                }}
-            `;
-            parentDoc.head.appendChild(styleEl);
-        }}
-
-        function showInstantOverlay(fileName) {{
-            if (parentDoc.getElementById("laroha-instant-chplay-overlay")) return;
-            const ov = parentDoc.createElement("div");
-            ov.id = "laroha-instant-chplay-overlay";
-            ov.innerHTML = `
-                <div class="lr-chplay-box">
-                    <svg class="lr-chplay-svg" viewBox="0 0 152 152">
-                        <circle class="lr-chplay-track" cx="76" cy="76" r="66"/>
-                        <circle class="lr-chplay-arc1" cx="76" cy="76" r="66"/>
-                        <circle class="lr-chplay-arc2" cx="76" cy="76" r="66"/>
-                    </svg>
-                    <div class="lr-chplay-circle">
-                        <img src="{SPAIN_LOGO_URI}" alt="La Roha Logo"/>
-                    </div>
-                </div>
-                <div class="lr-chplay-title">Đang tải lên: ${{fileName || "Tệp dữ liệu"}}...</div>
-                <div class="lr-chplay-sub">La Roha Agent • Đang đồng bộ dữ liệu</div>
-            `;
-            parentDoc.body.appendChild(ov);
-        }}
-
-        if (!window.parent.__larohaUploadHookInstalled) {{
-            window.parent.__larohaUploadHookInstalled = true;
-
-            parentDoc.addEventListener("change", function(e) {{
-                const target = e.target;
-                if (target && target.type === "file" && target.files && target.files.length > 0) {{
-                    const fname = target.files[0].name || "";
-                    if (/\\.(xlsx|xls|csv)$/i.test(fname)) {{
-                        showInstantOverlay(fname);
-                    }}
-                }}
-            }}, true);
-
-            parentDoc.addEventListener("drop", function(e) {{
-                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {{
-                    const fname = e.dataTransfer.files[0].name || "";
-                    if (/\\.(xlsx|xls|csv)$/i.test(fname)) {{
-                        showInstantOverlay(fname);
-                    }}
-                }}
-            }}, true);
-        }}
-    }})();
-    </script>
-    """
-    components.html(js_code, height=0, width=0)
-
-
-def render_chplay_loader(placeholder, title_text: str = "Đang đọc & phân tích cấu trúc dữ liệu...", sub_text: str = "La Roha • La Roja Company"):
-    placeholder.markdown(
-        f"""
-        <div class="chplay-overlay">
-            <div class="chplay-loader-box">
-                <svg class="chplay-ring-svg" viewBox="0 0 152 152">
-                    <circle class="chplay-ring-track" cx="76" cy="76" r="66"/>
-                    <circle class="chplay-ring-arc-green" cx="76" cy="76" r="66"/>
-                    <circle class="chplay-ring-arc-cyan" cx="76" cy="76" r="66"/>
-                </svg>
-                <div class="chplay-circle-inner">
-                    <img src="{SPAIN_LOGO_URI}" alt="La Roha Logo"/>
-                </div>
-            </div>
-            <div class="chplay-label">{html.escape(title_text)}</div>
-            <div class="chplay-sublabel">{html.escape(sub_text)}</div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-
-install_instant_chplay_upload_trigger()
 
 
 # ==============================================================================
@@ -1134,14 +834,6 @@ DOMAIN_PROFILES = [
 
 
 def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
-    """
-    Mục 9: Động cơ Suy luận Nghiệp vụ Data Detective (Python thuần - 0 API Call)
-    Thực hiện tuần tự 4 bước:
-    1. Variable Fingerprinting (Core Entities, Domain Jargons, Outcome Signals)
-    2. Business Model & Source Deduction
-    3. Collection Purpose & Use Cases
-    4. Business Narrative Synthesis (4 phần chuẩn)
-    """
     all_cols_with_table = []
     total_rows = 0
     total_cols = 0
@@ -1154,7 +846,6 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
         for c in df.columns:
             all_cols_with_table.append((tname, c, df[c]))
 
-    # Bước 1: Quét dấu vân tay biến số (Variable Fingerprinting)
     core_entities = []
     outcome_signals = []
     time_vars = []
@@ -1166,39 +857,33 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
         low = str(col).lower().strip()
         nunique = int(series.nunique(dropna=True))
 
-        # Core Entities
         if any(k in low for k in ["id", "mã", "ma_", "code", "sku", "policy", "account", "booking", "order", "patient", "emp"]):
             core_entities.append((tname, col, nunique))
 
-        # Outcome / Target Signals
         if any(k in low for k in [
             "cancel", "churn", "fraud", "status", "rating", "profit", "return", "refund",
             "attrition", "default", "target", "label", "delay", "hủy", "trạng thái", "lợi nhuận", "hoàn"
         ]):
             outcome_signals.append((tname, col, series))
 
-        # Time & Lead-time variables
         if any(k in low for k in [
             "date", "time", "month", "year", "week", "day", "quarter", "lead_time", "arrival",
             "tenure", "ngày", "tháng", "năm", "quý", "thời gian"
         ]):
             time_vars.append((tname, col))
 
-        # Price / Revenue / Discount variables
         if any(k in low for k in [
             "price", "adr", "revenue", "sales", "amount", "cost", "fee", "discount", "voucher",
             "charge", "salary", "balance", "loan", "gmv", "giá", "doanh thu", "chi phí", "chiết khấu", "lương"
         ]):
             price_value_vars.append((tname, col))
 
-        # Channel / Segment / Geography variables
         if any(k in low for k in [
             "segment", "channel", "country", "region", "city", "market", "source", "category",
             "type", "tier", "plan", "department", "gender", "kênh", "phân khúc", "khu vực", "thành phố", "loại"
         ]):
             channel_segment_vars.append((tname, col))
 
-        # Branch / Multi-provider indicator
         if any(k in low for k in [
             "hotel", "branch", "store", "warehouse", "hospital", "clinic", "vendor", "seller",
             "merchant", "provider", "chi nhánh", "cửa hàng", "kho", "nhà cung cấp"
@@ -1206,7 +891,6 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
             if 2 <= nunique <= 500:
                 branch_provider_vars.append((tname, col, nunique))
 
-    # So khớp ngành nghề từ Domain Jargons
     best_profile = None
     best_score = 0
     matched_jargons = []
@@ -1252,7 +936,6 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
         )
         event_nature = "Mỗi dòng dữ liệu ghi nhận một giao dịch nghiệp vụ, hồ sơ đối tượng hoặc trạng thái vận hành tại một mốc thời gian."
 
-    # Phần 2: Manh mối từ các cụm biến đặc trưng (3–5 nhóm biến)
     variable_clues = []
     if matched_jargons:
         sample_j = ", ".join(f"`{c}`" for c in matched_jargons[:6])
@@ -1287,7 +970,6 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
             f"**Nhóm biến giá trị tài chính ({p_str}):** Đo lường quy mô dòng tiền, đơn giá, mức chiết khấu hoặc hiệu quả sinh lời trên từng bản ghi."
         )
 
-    # Phần 3: Mục đích thu thập dữ liệu (Why)
     collection_purposes = []
     if outcome_signals:
         out_cols = ", ".join(f"`{c[1]}`" for c in outcome_signals[:3])
@@ -1318,7 +1000,6 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
             "**Lưu trữ & chuẩn hóa báo cáo quản trị định kỳ:** Tổng hợp toàn bộ nhật ký hoạt động thành một nguồn dữ liệu tập trung phục vụ theo dõi KPI."
         )
 
-    # Phần 4: Giả định cần xác nhận (Ambiguities & Verification)
     ambiguities = []
     if price_value_vars:
         ambiguities.append(
@@ -1378,14 +1059,6 @@ def render_data_detective_ui(detective: dict, dataset_label: str):
 # ---------- MỤC 11: VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON 0 API) -----
 # ==============================================================================
 def detect_issues_forensic_python(selected_charts: list) -> dict:
-    """
-    Mục 11: Quy trình Đọc Biểu đồ & Tìm Issue 5 Bước (Python thuần - 0 API Call)
-    Trả về cấu trúc 4 phần cho từng biểu đồ + phân tích phân kỳ chéo:
-    1. chart_audit (Giải phẫu biểu đồ & Bẫy hiển thị)
-    2. issues (6 dạng Issue đặc trưng + Fact + Hypothesis + Cách kiểm chứng)
-    3. false_positives (False-Positive Watchlist)
-    4. top_takeaway (Tóm tắt ưu tiên xử lý)
-    """
     all_issues = []
     per_chart_forensics = {}
     summary_pairs = []
@@ -1450,7 +1123,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
 
         summary_pairs.append((title, x_col, y_col, max_lbl, max_v, min_lbl, min_v, mean_v))
 
-        # Bước 1 & 2: Giải phẫu biểu đồ & Kiểm tra bẫy trực quan
         is_time_axis = (
             c_type in {"Line", "Area"}
             or any(k in x_col.lower() for k in ["date", "ngày", "ngay", "tháng", "month", "năm", "year", "quý", "quarter", "week", "tuần"])
@@ -1458,7 +1130,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
         caveats = []
         false_positives = []
 
-        # Bẫy 1: Trục tung cắt cụt (Truncated / Non-zero baseline)
         if min_v > 0 and max_v > 0 and (min_v / max_v) >= 0.78:
             spread_pct = ((max_v - min_v) / max_v) * 100.0
             caveats.append(
@@ -1470,7 +1141,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                 f"dễ gây ảo giác sụt giảm mạnh nếu biểu đồ tự động cắt gốc trục tung."
             )
 
-        # Bẫy 2: Điểm cuối chu kỳ thời gian có dấu hiệu chưa khép kín
         trailing_incomplete = False
         if is_time_axis and n_pts >= 4 and vals[-2] > 0:
             last_drop_pct = ((vals[-2] - vals[-1]) / abs(vals[-2])) * 100.0
@@ -1485,7 +1155,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                     f"nếu tệp dữ liệu được xuất giữa kỳ chưa khóa sổ."
                 )
 
-        # Bẫy 3: Cỡ mẫu ít nhóm
         if n_pts < 4:
             caveats.append(f"Biểu đồ chỉ có {n_pts} nhóm trên trục `{x_col}`, độ nhạy cao khi so sánh tỷ trọng.")
             false_positives.append(f"Với {n_pts} điểm dữ liệu, tỷ trọng % mỗi nhóm tự nhiên đã cao, cần đối chiếu thêm cỡ mẫu tuyệt đối.")
@@ -1497,10 +1166,8 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
         if not caveats:
             caveats.append("Biểu đồ rõ ràng, thang đo nhất quán, đủ cơ sở đọc số liệu chính xác.")
 
-        # Bước 3: Quét 6 Dạng Issue Đặc trưng
         c_issues = []
 
-        # Dạng 1: Sharp Spike / Sudden Drop (Đột biến tăng/giảm sốc)
         if n_pts >= 3 and median_v != 0:
             if max_v >= median_v * 2.3 and max_v > 0:
                 spike_mult = max_v / abs(median_v)
@@ -1534,7 +1201,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                 }
                 c_issues.append(iss)
 
-        # Dạng 2: Steep Step-Down / Funnel Drop-off (Sụt giảm bậc thang / Đứt gãy hành trình)
         if n_pts >= 3:
             biggest_drop_pct = 0.0
             drop_pair = None
@@ -1542,7 +1208,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                 prev_v, curr_v = vals[i_step - 1], vals[i_step]
                 if prev_v > 0 and curr_v < prev_v:
                     d_pct = ((prev_v - curr_v) / prev_v) * 100.0
-                    # Bỏ qua nếu là điểm cuối nghi chưa chốt kỳ
                     if i_step == n_pts - 1 and trailing_incomplete:
                         continue
                     if d_pct > biggest_drop_pct:
@@ -1564,7 +1229,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                 }
                 c_issues.append(iss)
 
-        # Dạng 4: Persistent Underperformance / Outlier Segment (Nhóm kém hẳn phần còn lại / Tập trung Pareto)
         if total_v > 0 and max_v > 0 and n_pts >= 3:
             top1_share = (max_v / total_v) * 100.0
             if top1_share >= 48.0:
@@ -1578,12 +1242,11 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                         f"chỉ đạt **{min_v:,.2f}** ({(min_v / total_v) * 100.0:.1f}%)."
                     ),
                     "why_issue": "Rủi ro phụ thuộc quá lớn vào một trụ cột duy nhất, đồng thời bỏ lỡ dư địa tăng trưởng ở các nhóm còn lại.",
-                    "hypothesis": "Nguồn lực marketing/vận hành đang dồn lệch về '{max_lbl}' hoặc sản phẩm/dịch vụ ở các nhóm khác chưa khớp nhu cầu.",
+                    "hypothesis": f"Nguồn lực marketing/vận hành đang dồn lệch về '{max_lbl}' hoặc sản phẩm/dịch vụ ở các nhóm khác chưa khớp nhu cầu.",
                     "verification_step": "Kiểm tra biên lợi nhuận và tỷ lệ giữ chân khách hàng của từng nhóm để đánh giá hiệu quả thực chất."
                 }
                 c_issues.append(iss)
 
-        # Dạng 5: Sustained Erosion (Xói mòn xu hướng qua nhiều kỳ liên tiếp)
         if is_time_axis and n_pts >= 4:
             eff_vals = vals[:-1] if trailing_incomplete else vals
             eff_labels = labels[:-1] if trailing_incomplete else labels
@@ -1606,7 +1269,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                     }
                     c_issues.append(iss)
 
-        # Dạng 6: Volatility / Instability Spike (Biến động giật cục bất thường)
         if n_pts >= 4 and mean_v != 0:
             cv = std_v / abs(mean_v)
             if cv >= 0.65 and not c_issues:
@@ -1625,7 +1287,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                 }
                 c_issues.append(iss)
 
-        # Sắp xếp mức độ nghiêm trọng Critical -> High -> Medium
         sev_rank = {"Critical": 0, "High": 1, "Medium": 2}
         c_issues.sort(key=lambda x: sev_rank.get(x["severity"], 3))
         all_issues.extend(c_issues)
@@ -1651,7 +1312,6 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
             "top_takeaway": takeaway_txt
         }
 
-    # Dạng 3: Negative Divergence (Phân kỳ bất lợi chéo giữa 2 biểu đồ)
     divergence_issues = []
     if len(summary_pairs) >= 2:
         for i_p in range(len(summary_pairs)):
@@ -1729,10 +1389,6 @@ Hãy phân tích dữ liệu chính xác, bám sát con số thực tế, trình
 
 
 def build_cross_chat_memory_context(chats: dict, current_cid: str, max_prev_chats: int = 2) -> tuple:
-    """
-    Mục 6: Trích xuất ngữ cảnh từ tối đa 2 đoạn chat gần nhất trước đoạn chat hiện tại.
-    Trả về (context_text, list_of_remembered_titles)
-    """
     other_chats = [
         (cid, cdata) for cid, cdata in chats.items()
         if cid != current_cid and (cdata.get("messages") or [])
@@ -2114,7 +1770,8 @@ with col_icon_data:
                 key="top_icon_dataset_uploader"
             )
 
-# MỤC 7: KHÔI PHỤC FILE BACKUP JSON (UPSON) KHÔNG GHI ĐÈ & NỐI TIẾP NGỮ CẢNH TAB 8
+
+# MỤC 7: KHÔI PHỤC FILE BACKUP JSON KHÔNG GHI ĐÈ & NỐI TIẾP NGỮ CẢNH TAB 8
 def _handle_json_backup_restore(uploaded_json_file):
     if uploaded_json_file is None:
         return
@@ -2173,10 +1830,8 @@ with col_icon_json:
 
 
 # ==============================================================================
-# ---------- NẠP DỮ LIỆU KÈM MÀN HÌNH CHỜ CH PLAY ------------------------------
+# ---------- NẠP DỮ LIỆU VỚI GIAO DIỆN CHỜ MẶC ĐỊNH (PHIÊN BẢN CŨ) ------------
 # ==============================================================================
-loader_slot = st.empty()
-
 if uploaded_dataset is not None:
     raw_file_bytes = uploaded_dataset.getvalue()
     dataset_sig = hashlib.sha256(raw_file_bytes).hexdigest()[:16]
@@ -2184,16 +1839,12 @@ if uploaded_dataset is not None:
 
     is_new_upload = (st.session_state.get("last_loaded_sig") != dataset_sig)
     if is_new_upload:
-        render_chplay_loader(
-            loader_slot,
-            title_text=f"Đang phân tích cấu trúc: {dataset_label}",
-            sub_text="La Roha • Đang khởi tạo bảng dữ liệu..."
-        )
-    active_tables = parse_uploaded_file(raw_file_bytes, dataset_label)
-    if is_new_upload:
-        time.sleep(0.55)
-        st.session_state["last_loaded_sig"] = dataset_sig
-        loader_slot.empty()
+        with st.spinner(f"⏳ Đang đọc & phân tích cấu trúc dữ liệu: {dataset_label}..."):
+            active_tables = parse_uploaded_file(raw_file_bytes, dataset_label)
+            st.session_state["last_loaded_sig"] = dataset_sig
+    else:
+        active_tables = parse_uploaded_file(raw_file_bytes, dataset_label)
+
     st.caption(f"📊 Nguồn dữ liệu đang mở: **{dataset_label}** ({len(active_tables)} bảng) — Bấm biểu tượng **📂** góc trên phải để đổi file.")
 else:
     active_tables = load_default_sqlite_tables()
@@ -2213,7 +1864,6 @@ cross_chat_ctx_str, remembered_chat_titles = build_cross_chat_memory_context(
 )
 
 with st.sidebar:
-    # 1. Thẻ thương hiệu La Roja Company
     st.markdown(
         f"""
         <div class="sb-brand-card">
@@ -2228,7 +1878,6 @@ with st.sidebar:
         unsafe_allow_html=True
     )
 
-    # 2. Cụm 2 nút ngang: Trái = "Chat mới" (Đỏ) | Phải = "Giao diện" (Chọn màu)
     col_btn_new, col_btn_theme = st.columns([1.08, 1.0], gap="small")
     with col_btn_new:
         if st.button("➕ Chat mới", type="primary", use_container_width=True, key="sb_btn_new_chat"):
@@ -2262,7 +1911,6 @@ with st.sidebar:
             st.session_state["theme_primary_hex"] = picked_hex
             st.rerun()
 
-    # 3. Thẻ trạng thái phiên làm việc & Bộ nhớ AI (Workspace Pulse Card)
     tbl_cnt_sb = len(active_tables) if active_tables else 0
     row_cnt_sb = sum(len(df) for df in active_tables.values()) if active_tables else 0
     mem_cnt_sb = len(remembered_chat_titles)
@@ -2291,7 +1939,6 @@ with st.sidebar:
         unsafe_allow_html=True
     )
 
-    # 4. Danh sách Chats kèm Đổi tên (✏️) và Xóa (🗑️)
     st.markdown("💬 **Lịch sử & Phiên trò chuyện**")
     for cid, chat in reversed(list(st.session_state.chats.items())):
         is_current = (cid == st.session_state.current_chat_id)
@@ -2339,7 +1986,6 @@ with st.sidebar:
                     delete_chat(cid)
                     st.rerun()
 
-    # 5. Chân trang Sidebar (Footer Badge)
     st.markdown(
         f"""
         <div class="sb-footer-card">
@@ -2399,7 +2045,6 @@ with tab1:
     render_powerbi_kpi_cards(file_overview_cards)
     st.markdown("")
 
-    # Hiển thị báo cáo 4 phần Data Detective
     render_data_detective_ui(detective_report, dataset_label)
 
     st.markdown("---")
@@ -2581,9 +2226,7 @@ with tab3:
             col_cls = classify_table_columns(df_pv_orig)
             num_pv_cols = col_cls["metrics"]
             cat_pv_cols = col_cls["categories"]
-            date_pv_cols = col_cls["dates"]
 
-            # MỤC 10: BỘ LỌC DỮ LIỆU (FILTERS / SLICERS)
             st.markdown("🔍 **1. Bộ lọc dữ liệu (Filters):**")
             filter_fields = st.multiselect(
                 "Chọn cột muốn lọc trước khi xoay:",
@@ -2787,7 +2430,6 @@ with tab4:
             with st.container(border=True):
                 st.markdown(f"#### 🔬 Hồ sơ Pháp y Biểu đồ #{idx_c + 1} [{c_spec.get('section', 'Power BI')}]: {c_spec.get('title', '')}")
 
-                # 1. Xác thực biểu đồ & Cảnh báo hiển thị (Chart Audit & Visual Caveats)
                 caveats_html = "".join(f"<li>{html.escape(cv)}</li>" for cv in (f_data.get("caveats") or []))
                 st.markdown(
                     f"""
@@ -2800,11 +2442,9 @@ with tab4:
                     unsafe_allow_html=True
                 )
 
-                # 2. Danh sách Issue phát hiện được (Detected Issues)
                 st.markdown("**2️⃣ Danh sách Issue Phát hiện được (Detected Issues):**")
                 render_forensic_issue_cards_ui(f_data.get("issues") or [])
 
-                # 3. False-Positive Watchlist
                 fp_list = f_data.get("false_positives") or []
                 if fp_list:
                     fp_items_html = "".join(f"<li>{html.escape(fp)}</li>" for fp in fp_list)
@@ -2818,7 +2458,6 @@ with tab4:
                         unsafe_allow_html=True
                     )
 
-                # 4. Tóm tắt ưu tiên xử lý (Top Priority Takeaway)
                 st.markdown(
                     f"""
                     <div class="forensic-takeaway-box">
@@ -2828,7 +2467,6 @@ with tab4:
                     unsafe_allow_html=True
                 )
 
-        # Cảnh báo phân kỳ chéo (Negative Divergence)
         div_iss = forensic_result.get("divergence_issues") or []
         if div_iss:
             st.markdown("### 🔀 Cảnh báo Phân kỳ Bất lợi Chéo giữa các Biểu đồ (Cross-Graph Negative Divergence)")
