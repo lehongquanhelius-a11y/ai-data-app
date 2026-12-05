@@ -4,6 +4,7 @@ import re
 import json
 import uuid
 import html
+import math
 import base64
 import hashlib
 import sqlite3
@@ -25,8 +26,6 @@ try:
     import docx
     from docx.shared import Pt, Inches, RGBColor
     from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.oxml import parse_xml
-    from docx.opc.constants import RELATIONSHIP_TYPE as DOCX_REL_TYPE
     HAS_DOCX = True
 except Exception:
     HAS_DOCX = False
@@ -195,13 +194,12 @@ def inject_global_css():
     st.markdown(
         f"""
         <style>
-        /* MỤC 8: Làm đẹp & làm đầy thanh bên trái (Sidebar) */
+        /* Sidebar sang trọng & đầy đặn */
         section[data-testid="stSidebar"] > div {{
             background: linear-gradient(180deg, #FFFDFD 0%, #F8FAFC 65%, #F1F5F9 100%);
             border-right: 1px solid #E2E8F0;
         }}
 
-        /* Thẻ Brand Header ở Sidebar */
         .sb-brand-card {{
             background: linear-gradient(135deg, {p['light']} 0%, #FFFBEB 100%);
             border: 1.5px solid #FDE68A;
@@ -244,7 +242,6 @@ def inject_global_css():
             border-radius: 999px;
         }}
 
-        /* Thẻ Workspace Pulse ở Sidebar */
         .sb-pulse-card {{
             background: #FFFFFF;
             border: 1px solid #E2E8F0;
@@ -270,7 +267,6 @@ def inject_global_css():
             font-size: 0.73rem;
         }}
 
-        /* Footer cố định thẩm mỹ cuối Sidebar */
         .sb-footer-card {{
             margin-top: 18px;
             background: linear-gradient(90deg, {p['dark']} 0%, {p['primary']} 100%);
@@ -284,7 +280,7 @@ def inject_global_css():
             box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
         }}
 
-        /* MỤC 4: Nút Chat mới (trái) ở Sidebar luôn nổi bật màu đỏ */
+        /* Nút Chat mới (trái) ở Sidebar luôn nổi bật màu đỏ */
         section[data-testid="stSidebar"] button[kind="primary"] {{
             background: linear-gradient(135deg, #EF4444 0%, #DC2626 55%, #B91C1C 100%) !important;
             border: 1px solid #991B1B !important;
@@ -367,7 +363,7 @@ def inject_global_css():
             margin-top: 4px;
         }}
 
-        /* MỤC 11: Thẻ Pháp y Dữ liệu & Issues (Visual Data Forensics UI) */
+        /* Thẻ Pháp y Dữ liệu & Issues */
         .forensic-audit-bar {{
             background: #F8FAFC;
             border: 1px solid #CBD5E1;
@@ -417,19 +413,6 @@ def inject_global_css():
             font-size: 0.88rem;
             color: #064E3B;
         }}
-
-        /* MỤC 13: Thanh công cụ định dạng chuẩn Word */
-        .word-ribbon-bar {{
-            background: linear-gradient(180deg, #F8FAFC 0%, #EFF6FF 100%);
-            border: 1px solid #CBD5E1;
-            border-top: 3px solid {p['primary']};
-            border-radius: 10px;
-            padding: 8px 14px;
-            margin-bottom: 8px;
-            font-size: 0.84rem;
-            font-weight: 700;
-            color: #1E293B;
-        }}
         </style>
         """,
         unsafe_allow_html=True
@@ -440,7 +423,7 @@ inject_global_css()
 
 
 # ==============================================================================
-# ---------- MỤC 1 & MỤC 2: ĐĂNG NHẬP 1 MẬT KHẨU ("lamineyamal") + UI CAO CẤP -
+# ---------- ĐĂNG NHẬP 1 MẬT KHẨU ("lamineyamal") + GIAO DIỆN CHÀO CAO CẤP ------
 # ==============================================================================
 STRICT_SINGLE_PASSWORD = "lamineyamal"
 
@@ -757,7 +740,7 @@ def build_chart_spec_from_df(df: pd.DataFrame, title: str, section: str = "Pivot
 
 
 # ==============================================================================
-# ---------- MỤC 9: ĐỘNG CƠ "DATA DETECTIVE" PYTHON THUẦN (0 API CALL) -----------
+# ---------- ĐỘNG CƠ "DATA DETECTIVE" PYTHON THUẦN (0 API CALL) ----------------
 # ==============================================================================
 DOMAIN_PROFILES = [
     {
@@ -1039,7 +1022,7 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
 
 def render_data_detective_ui(detective: dict, dataset_label: str):
     with st.container(border=True):
-        st.markdown(f"### 🕵️ Hồ sơ Giải mã Nghiệp vụ (Data Detective — Python Thuần 0 API)")
+        st.markdown("### 🕵️ Hồ sơ Giải mã Nghiệp vụ (Data Detective — Python Thuần 0 API)")
         st.caption(f"Suy luận tự động từ cấu trúc cột và mẫu giá trị thực tế của tệp **{dataset_label}**")
 
         st.markdown("#### 1. Chân dung Nghiệp vụ & Mô hình Hoạt động (Business Identity Deduction)")
@@ -1062,24 +1045,24 @@ def render_data_detective_ui(detective: dict, dataset_label: str):
 
 def format_detective_markdown(detective: dict) -> str:
     lines = [
-        "### 1. Chân dung Nghiệp vụ & Mô hình Hoạt động",
+        "1. Chân dung Nghiệp vụ & Mô hình Hoạt động:",
         f"- Ngành nghề / Lĩnh vực: {detective['industry']} (Độ tự tin: {detective['confidence']})",
         f"- Đơn vị sở hữu & Mô hình vận hành: {detective['owner_model']}",
         f"- Bản chất dữ liệu: {detective['event_nature']}",
         "",
-        "### 2. Manh mối từ Các Cụm Biến Đặc trưng",
+        "2. Manh mối từ Các Cụm Biến Đặc trưng:",
     ]
     for c in detective["variable_clues"]:
         lines.append(f"- {c.replace('**', '').replace('`', '')}")
     lines.append("")
-    lines.append("### 3. Mục đích Thu thập Dữ liệu")
+    lines.append("3. Mục đích Thu thập Dữ liệu:")
     for idx_p, p in enumerate(detective["collection_purposes"], 1):
         lines.append(f"{idx_p}. {p.replace('**', '').replace('`', '')}")
     return "\n".join(lines)
 
 
 # ==============================================================================
-# ---------- MỤC 11: VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON 0 API) -----
+# ---------- VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON 0 API) ------------
 # ==============================================================================
 def detect_issues_forensic_python(selected_charts: list) -> dict:
     all_issues = []
@@ -1487,10 +1470,6 @@ Trình bày bằng tiếng Việt có dấu chuẩn xác theo đúng cấu trúc
 
 
 def build_python_customer_insights_fallback(selected_charts: list, forensic_res: dict) -> str:
-    """
-    Chế độ Python thuần (0 API Call) trình bày đúng chuẩn 3 phần của
-    CUSTOMER_INSIGHTS_INSTRUCTIONS khi chưa nhập Google AI Studio API Key.
-    """
     issues = forensic_res.get("all_issues") or []
     lines = [
         "### 1. Tổng quan Quét Đồ thị & Cảnh báo Hiển thị",
@@ -1526,7 +1505,85 @@ def build_python_customer_insights_fallback(selected_charts: list, forensic_res:
 
 
 # ==============================================================================
-# ---------- MỤC 6 & MỤC 7: TRÍ NHỚ 2 ĐOẠN CHAT GẦN NHẤT + CHAT AGENT TAB 8 ---
+# ---------- CHIẾN LƯỢC BÁM SÁT CUSTOMER INSIGHTS & THẨM ĐỊNH COO (TAB 6) ------
+# ==============================================================================
+STRATEGY_AND_COO_INSTRUCTIONS = """
+Bạn là Giám đốc Chiến lược (CSO) & Giám đốc Vận hành (COO) của La Roja Company.
+Nhiệm vụ bắt buộc: Đề xuất Chiến lược Hành động phải **bám chặt 100% vào từng Customer Insight đã tìm được ở Tab 5** (không được viết lời khuyên chung chung tách rời Insight), sau đó thẩm định tính khả thi thực thi dưới góc nhìn COO.
+
+Trình bày bằng tiếng Việt có dấu chuẩn xác theo đúng cấu trúc 3 phần sau:
+
+### 1. Ma trận Chiến lược Bám sát Customer Insights (Insight → Action → Impact)
+Với từng Vùng Insight từ Tab 5, trình bày rõ:
+- **Trụ cột Chiến lược #1 (Gắn với Insight #1):**
+  - *Insight khách hàng cốt lõi:* Tóm tắt ngắn hành vi/rào cản khách hàng từ Tab 5.
+  - *Giải pháp chiến lược cụ thể:* Hành động can thiệp trực tiếp vào đúng điểm chạm/phân khúc/thời điểm mà Insight đã chỉ ra.
+  - *Lộ trình triển khai:* Quick-win (0–30 ngày) và Trung/Dài hạn (1–6 tháng).
+  - *Chỉ số đo lường thành công (KPI mục tiêu):* Con số mục tiêu cụ thể.
+- **Trụ cột Chiến lược #2 (Gắn với Insight #2):** ...
+
+### 2. Thẩm định Tính khả thi & Kiểm soát Rủi ro Vận hành (Góc nhìn COO)
+- **Phân bổ nguồn lực & Ngân sách:** Ưu tiên dồn nguồn lực vào trụ cột nào trước theo nguyên tắc tác động cao – chi phí tối ưu.
+- **Điểm nghẽn vận hành cần tháo gỡ trước khi chạy chiến lược:** Tồn kho, quy trình CSKH, năng lực xử lý đơn, hệ thống kỹ thuật...
+- **Rủi ro triển khai & Phương án dự phòng (Mitigation Plan):** Các rủi ro có thể phát sinh khi thay đổi chính sách giá/khuyến mãi/quy trình và cách kiểm soát.
+
+### 3. Lộ trình Hành động Ưu tiên (Executive Action Checklist)
+- 3–5 đầu việc cụ thể kèm bộ phận phụ trách và mốc nghiệm thu rõ ràng.
+"""
+
+
+def build_insight_anchored_strategy_python(insights_md: str, forensic_res: dict, detective: dict) -> str:
+    """
+    Tổng hợp Chiến lược bám chặt vào các Customer Insights từ Tab 5 + Thẩm định COO (0 API Call).
+    """
+    found_zones = re.findall(r"####\s*🔴\s*(Vùng Phát hiện #\d+:[^\n]+)", insights_md or "")
+    issues = forensic_res.get("all_issues") or []
+
+    lines = [
+        "### 1. Ma trận Chiến lược Bám sát Customer Insights (Insight → Action → Impact)",
+        f"*Bối cảnh áp dụng: {detective.get('industry', 'Vận hành Kinh doanh')}*",
+        ""
+    ]
+
+    if found_zones:
+        for idx_z, z_title in enumerate(found_zones[:4], 1):
+            iss_ref = issues[idx_z - 1] if (idx_z - 1) < len(issues) else None
+            evidence_txt = iss_ref["exact_evidence"] if iss_ref else "Dựa trên vùng biến động hành vi đã định vị tại Tab 5."
+            verify_txt = iss_ref["verification_step"] if iss_ref else "Đo lường tỷ lệ chuyển đổi và giữ chân trước/sau can thiệp."
+            lines.extend([
+                f"#### 🎯 Trụ cột Chiến lược #{idx_z} — Bám sát `{z_title.strip()}`",
+                f"- **Insight & Bằng chứng gốc từ Tab 5:** {evidence_txt}",
+                "- **Giải pháp Chiến lược trực tiếp vào điểm chạm khách hàng:**",
+                "  - *Hành động ngắn hạn (Quick-win 0–30 ngày):* Tháo gỡ ngay ma sát trải nghiệm tại đúng nhóm/mốc thời gian phát sinh bất thường; thiết kế lại thông điệp ưu đãi và quy trình hỗ trợ chủ động trước thời điểm khách hàng rời bỏ.",
+                "  - *Hành động trung/dài hạn (1–6 tháng):* Chuẩn hóa chính sách phân tầng khách hàng theo mức độ nhạy cảm giá và tần suất sử dụng; tự động hóa cảnh báo sớm khi chỉ số hành vi chạm ngưỡng rủi ro.",
+                f"- **KPI nghiệm thu:** Giảm tối thiểu 15–25% tỷ lệ đứt gãy/hủy tại vùng mục tiêu; kiểm chứng qua: *{verify_txt}*",
+                ""
+            ])
+    else:
+        lines.extend([
+            "#### 🎯 Trụ cột Chiến lược #1 — Tối ưu Trải nghiệm & Giữ chân theo Dữ liệu Hành vi",
+            "- **Insight gốc từ Tab 5:** Khách hàng có xu hướng phản ứng tích cực với các nhóm dịch vụ/sản phẩm lõi nhưng dễ rời bỏ khi gặp điểm nghẽn về giá hoặc thời gian chờ.",
+            "- **Giải pháp Chiến lược:** Tái cấu trúc gói sản phẩm theo phân khúc giá trị, tối ưu tốc độ phản hồi tại các điểm chạm chính và triển khai chương trình giữ chân khách hàng quay lại.",
+            "- **KPI nghiệm thu:** Tăng 10–15% tỷ lệ khách hàng lặp lại giao dịch trong chu kỳ kế tiếp.",
+            ""
+        ])
+
+    lines.extend([
+        "### 2. Thẩm định Tính khả thi & Kiểm soát Rủi ro Vận hành (Góc nhìn COO)",
+        "- **Phân bổ nguồn lực trọng tâm:** Tập trung 80% ngân sách và nhân sự vận hành vào **Trụ cột Chiến lược #1** (vùng có tác động lớn nhất đến dòng tiền và tỷ lệ giữ chân), tránh dàn trải đồng loạt.",
+        "- **Điều kiện hạ tầng & Quy trình:** Đảm bảo đội ngũ CSKH, kho vận và hệ thống ghi nhận dữ liệu được đồng bộ kịch bản xử lý trước khi tung chương trình kích cầu để tránh quá tải cục bộ như các đỉnh đột biến đã ghi nhận.",
+        "- **Kiểm soát rủi ro biên lợi nhuận:** Mọi chính sách chiết khấu/khuyến mãi nhằm kéo lại nhóm suy giảm phải gắn kèm ngưỡng biên lợi nhuận tối thiểu (Floor Margin) để không phát sinh giao dịch âm.",
+        "",
+        "### 3. Lộ trình Hành động Ưu tiên (Executive Action Checklist)",
+        "1. **[Tuần 1–2 — Data & Product/Ops]:** Hoàn tất kiểm chứng nguyên nhân gốc tại Vùng Phát hiện #1 và khóa các điểm rò rỉ vận hành.",
+        "2. **[Tuần 3–4 — Marketing & Sales]:** Triển khai thử nghiệm A/B gói giải pháp tháo gỡ ma sát khách hàng trên nhóm mục tiêu.",
+        "3. **[Tháng 2–3 — COO & Toàn hệ thống]:** Đánh giá hiệu quả thực tế qua KPI, chuẩn hóa thành quy trình vận hành chuẩn (SOP) và nhân rộng."
+    ])
+    return "\n".join(lines)
+
+
+# ==============================================================================
+# ---------- TRÍ NHỚ 2 ĐOẠN CHAT GẦN NHẤT & ENGINE AI TAB 8 --------------------
 # ==============================================================================
 SENIOR_ANALYST_INSTRUCTIONS = """
 Bạn là Senior Data Analyst & BI Consultant của La Roja Company.
@@ -1781,28 +1838,22 @@ Hãy trả lời trực tiếp, mạch lạc, kế thừa tự nhiên ngữ cả
 
 
 # ==============================================================================
-# ---------- MỤC 13: HỆ THỐNG LOGO, IN CHÌM (WATERMARK), XUẤT WORD & PDF -------
+# ---------- XUẤT BÁO CÁO WORD / PDF (BẢN GỐC GỌN GÀNG, CHUẨN DOANH NGHIỆP) ----
 # ==============================================================================
-def build_spain_crest_png_bytes(size: int = 340, opacity: float = 1.0) -> bytes:
-    """
-    Vẽ huy hiệu Tây Ban Nha (2 ngôi sao trên đầu) bằng Pillow thuần (không phụ thuộc libcairo)
-    và điều chỉnh độ mờ (opacity) phục vụ cả Logo đầu trang lẫn In chìm (Watermark).
-    """
+def build_spain_crest_png_bytes(size: int = 260) -> bytes:
     if not HAS_PIL:
         return b""
     w, h = size, int(size * 1.1)
     img = Image.new("RGBA", (w, h), (255, 255, 255, 0))
     draw = ImageDraw.Draw(img)
 
-    alpha = max(8, min(255, int(255 * opacity)))
-    c_red = (200, 16, 46, alpha)
-    c_gold = (250, 204, 21, alpha)
-    c_dark_gold = (180, 83, 9, alpha)
-    c_blue = (30, 58, 138, alpha)
-    c_ivory = (255, 251, 235, alpha)
+    c_red = (200, 16, 46, 255)
+    c_gold = (250, 204, 21, 255)
+    c_dark_gold = (180, 83, 9, 255)
+    c_blue = (30, 58, 138, 255)
+    c_ivory = (255, 251, 235, 255)
 
     def draw_star(cx, cy, r_out, r_in):
-        import math
         pts = []
         for i in range(10):
             ang = math.radians(-90 + i * 36)
@@ -1810,11 +1861,9 @@ def build_spain_crest_png_bytes(size: int = 340, opacity: float = 1.0) -> bytes:
             pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
         draw.polygon(pts, fill=c_gold, outline=c_dark_gold)
 
-    # 2 ngôi sao trên đầu
     draw_star(w * 0.37, h * 0.08, w * 0.065, w * 0.028)
     draw_star(w * 0.63, h * 0.08, w * 0.065, w * 0.028)
 
-    # Vương miện
     crown_pts = [
         (w * 0.33, h * 0.27),
         (w * 0.30, h * 0.18),
@@ -1827,24 +1876,19 @@ def build_spain_crest_png_bytes(size: int = 340, opacity: float = 1.0) -> bytes:
     draw.polygon(crown_pts, fill=c_gold, outline=c_dark_gold)
     draw.rectangle([w * 0.33, h * 0.27, w * 0.67, h * 0.31], fill=c_red, outline=c_dark_gold)
 
-    # Hai trụ cột hai bên
     draw.rectangle([w * 0.14, h * 0.38, w * 0.20, h * 0.76], fill=c_ivory, outline=c_dark_gold, width=2)
     draw.rectangle([w * 0.80, h * 0.38, w * 0.86, h * 0.76], fill=c_ivory, outline=c_dark_gold, width=2)
 
-    # Khiên chính
     shield_box = [w * 0.24, h * 0.32, w * 0.76, h * 0.88]
     draw.rounded_rectangle(shield_box, radius=int(w * 0.16), fill=c_gold, outline=c_dark_gold, width=4)
 
-    # Nửa trên trái (Đỏ) & phải (Trắng ngà)
     draw.rectangle([w * 0.27, h * 0.35, w * 0.50, h * 0.59], fill=c_red)
     draw.rectangle([w * 0.50, h * 0.35, w * 0.73, h * 0.59], fill=c_ivory)
     draw.ellipse([w * 0.56, h * 0.42, w * 0.67, h * 0.53], fill=c_red)
 
-    # Sọc đỏ vàng nửa dưới
     for sx in [0.32, 0.41, 0.54, 0.63]:
         draw.rectangle([w * sx, h * 0.59, w * (sx + 0.045), h * 0.82], fill=c_red)
 
-    # Đường chữ thập & tâm xanh
     draw.line([(w * 0.50, h * 0.35), (w * 0.50, h * 0.85)], fill=c_dark_gold, width=3)
     draw.line([(w * 0.27, h * 0.59), (w * 0.73, h * 0.59)], fill=c_dark_gold, width=3)
     draw.ellipse([w * 0.43, h * 0.51, w * 0.57, h * 0.67], fill=c_blue, outline=c_red, width=3)
@@ -1852,49 +1896,6 @@ def build_spain_crest_png_bytes(size: int = 340, opacity: float = 1.0) -> bytes:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
-
-
-def prepare_logo_and_watermark_assets(custom_logo_bytes: bytes = None, watermark_opacity: float = 0.12) -> tuple:
-    """
-    Trả về (header_logo_png_bytes, watermark_logo_png_bytes, header_b64_uri, watermark_b64_uri)
-    """
-    if custom_logo_bytes and HAS_PIL:
-        try:
-            src_img = Image.open(io.BytesIO(custom_logo_bytes)).convert("RGBA")
-            src_img.thumbnail((360, 360))
-            buf_hdr = io.BytesIO()
-            src_img.save(buf_hdr, format="PNG")
-            hdr_bytes = buf_hdr.getvalue()
-
-            wm_img = src_img.copy()
-            r, g, b, a = wm_img.split()
-            a = a.point(lambda px: int(px * max(0.04, min(0.45, watermark_opacity))))
-            wm_img.putalpha(a)
-            buf_wm = io.BytesIO()
-            wm_img.save(buf_wm, format="PNG")
-            wm_bytes = buf_wm.getvalue()
-
-            hdr_uri = "data:image/png;base64," + base64.b64encode(hdr_bytes).decode("utf-8")
-            wm_uri = "data:image/png;base64," + base64.b64encode(wm_bytes).decode("utf-8")
-            return hdr_bytes, wm_bytes, hdr_uri, wm_uri
-        except Exception:
-            pass
-
-    hdr_bytes = build_spain_crest_png_bytes(size=320, opacity=1.0)
-    wm_bytes = build_spain_crest_png_bytes(size=420, opacity=watermark_opacity)
-    hdr_uri = ("data:image/png;base64," + base64.b64encode(hdr_bytes).decode("utf-8")) if hdr_bytes else SPAIN_LOGO_URI
-    wm_uri = ("data:image/png;base64," + base64.b64encode(wm_bytes).decode("utf-8")) if wm_bytes else SPAIN_LOGO_URI
-    return hdr_bytes, wm_bytes, hdr_uri, wm_uri
-
-
-def _hex_to_rgb_tuple(hex_str: str) -> tuple:
-    h = str(hex_str or "#1E293B").strip().lstrip("#")
-    if len(h) != 6:
-        return (30, 41, 59)
-    try:
-        return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
-    except Exception:
-        return (30, 41, 59)
 
 
 def _strip_md_inline(text: str) -> str:
@@ -1905,87 +1906,33 @@ def _strip_md_inline(text: str) -> str:
     return t.strip()
 
 
-def export_report_to_docx(
-    report_title: str,
-    sections: list,
-    style_cfg: dict,
-    header_logo_bytes: bytes = b"",
-    watermark_logo_bytes: bytes = b""
-) -> bytes:
-    """
-    Xuất file Word (.docx) chuẩn định dạng người dùng chọn trên thanh công cụ Word,
-    kèm Logo đầu trang và In chìm (Background Watermark) chính giữa mọi trang.
-    """
+def export_report_to_docx(report_title: str, sections: list) -> bytes:
     if not HAS_DOCX:
         return b""
 
     doc = docx.Document()
-    section = doc.sections[0]
-    section.top_margin = Inches(0.75)
-    section.bottom_margin = Inches(0.75)
-    section.left_margin = Inches(0.85)
-    section.right_margin = Inches(0.85)
-
-    font_name = style_cfg.get("font_family", "Times New Roman")
-    font_size = int(style_cfg.get("font_size", 11))
-    is_bold = bool(style_cfg.get("bold", False))
-    is_italic = bool(style_cfg.get("italic", False))
-    is_underline = bool(style_cfg.get("underline", False))
-    line_spacing = float(style_cfg.get("line_spacing", 1.15))
-    align_choice = style_cfg.get("alignment", "Căn đều (Justify)")
-    r_c, g_c, b_c = _hex_to_rgb_tuple(style_cfg.get("text_color", "#1E293B"))
-
-    align_map = {
-        "Căn đều (Justify)": WD_ALIGN_PARAGRAPH.JUSTIFY,
-        "Căn trái (Left)": WD_ALIGN_PARAGRAPH.LEFT,
-        "Căn giữa (Center)": WD_ALIGN_PARAGRAPH.CENTER
-    }
-    wd_align = align_map.get(align_choice, WD_ALIGN_PARAGRAPH.JUSTIFY)
+    sec_page = doc.sections[0]
+    sec_page.top_margin = Inches(0.75)
+    sec_page.bottom_margin = Inches(0.75)
+    sec_page.left_margin = Inches(0.85)
+    sec_page.right_margin = Inches(0.85)
 
     normal_style = doc.styles["Normal"]
-    normal_style.font.name = font_name
-    normal_style.font.size = Pt(font_size)
+    normal_style.font.name = "Times New Roman"
+    normal_style.font.size = Pt(11)
 
-    # Chèn Watermark in chìm vào Header (hiển thị chính giữa behind-text trên tất cả các trang)
-    if watermark_logo_bytes and style_cfg.get("enable_watermark", True):
-        try:
-            header = section.header
-            hp = header.paragraphs[0]
-            hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            _, r_id = header.part.get_or_add_image(io.BytesIO(watermark_logo_bytes))
-            vml_xml = f"""
-            <w:pict xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-                    xmlns:v="urn:schemas-microsoft-com:vml"
-                    xmlns:o="urn:schemas-microsoft-com:office:office"
-                    xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-              <v:shape id="LaRohaWatermarkShape" type="#_x0000_t75"
-                       style="position:absolute;margin-left:0;margin-top:0;width:300pt;height:330pt;z-index:-251658240;
-                              mso-position-horizontal:center;mso-position-horizontal-relative:margin;
-                              mso-position-vertical:center;mso-position-vertical-relative:margin"
-                       o:allowincell="f">
-                <v:imagedata r:id="{r_id}" o:title="LaRohaWatermark"/>
-              </v:shape>
-            </w:pict>
-            """
-            run_wm = hp.add_run()
-            run_wm._r.append(parse_xml(vml_xml))
-        except Exception:
-            pass
-
-    # Chèn Logo đầu trang
-    if header_logo_bytes and style_cfg.get("enable_header_logo", True):
+    logo_png = build_spain_crest_png_bytes(size=240)
+    if logo_png:
         p_logo = doc.add_paragraph()
         p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        run_logo = p_logo.add_run()
-        run_logo.add_picture(io.BytesIO(header_logo_bytes), width=Inches(0.95))
+        p_logo.add_run().add_picture(io.BytesIO(logo_png), width=Inches(0.85))
 
-    # Tiêu đề báo cáo
     p_title = doc.add_paragraph()
     p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_title.paragraph_format.space_after = Pt(4)
     r_title = p_title.add_run(report_title.upper())
-    r_title.font.name = font_name
-    r_title.font.size = Pt(font_size + 5)
+    r_title.font.name = "Times New Roman"
+    r_title.font.size = Pt(16)
     r_title.bold = True
     r_title.font.color.rgb = RGBColor(*PALETTE["dark_rgb"])
 
@@ -1993,8 +1940,8 @@ def export_report_to_docx(
     p_meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_meta.paragraph_format.space_after = Pt(14)
     r_meta = p_meta.add_run(f"La Roja Company • La Roha Agent • Xuất lúc {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}")
-    r_meta.font.name = font_name
-    r_meta.font.size = Pt(max(9, font_size - 1))
+    r_meta.font.name = "Times New Roman"
+    r_meta.font.size = Pt(10)
     r_meta.italic = True
     r_meta.font.color.rgb = RGBColor(100, 116, 139)
 
@@ -2008,8 +1955,8 @@ def export_report_to_docx(
             ph.paragraph_format.space_before = Pt(10)
             ph.paragraph_format.space_after = Pt(4)
             rh = ph.add_run(sec_heading)
-            rh.font.name = font_name
-            rh.font.size = Pt(font_size + 2)
+            rh.font.name = "Times New Roman"
+            rh.font.size = Pt(13)
             rh.bold = True
             rh.font.color.rgb = RGBColor(*PALETTE["primary_rgb"])
 
@@ -2018,18 +1965,16 @@ def export_report_to_docx(
             if not clean_line:
                 continue
             p = doc.add_paragraph()
-            p.alignment = wd_align
-            p.paragraph_format.line_spacing = line_spacing
+            p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            p.paragraph_format.line_spacing = 1.15
             p.paragraph_format.space_after = Pt(4)
 
             is_subhead = raw_line.strip().startswith("#")
             run = p.add_run(clean_line.lstrip("#").strip())
-            run.font.name = font_name
-            run.font.size = Pt(font_size + (1 if is_subhead else 0))
-            run.bold = True if is_subhead else is_bold
-            run.italic = is_italic
-            run.underline = is_underline
-            run.font.color.rgb = RGBColor(r_c, g_c, b_c)
+            run.font.name = "Times New Roman"
+            run.font.size = Pt(12 if is_subhead else 11)
+            run.bold = is_subhead
+            run.font.color.rgb = RGBColor(30, 41, 59)
 
         if isinstance(sec_table, pd.DataFrame) and not sec_table.empty:
             df_sub = sec_table.head(30)
@@ -2038,73 +1983,38 @@ def export_report_to_docx(
             for j_c, col_name in enumerate(df_sub.columns):
                 cell = tbl.rows[0].cells[j_c]
                 cell.text = ""
-                cp = cell.paragraphs[0]
-                cr = cp.add_run(str(col_name))
-                cr.font.name = font_name
-                cr.font.size = Pt(max(8, font_size - 1))
+                cr = cell.paragraphs[0].add_run(str(col_name))
+                cr.font.name = "Times New Roman"
+                cr.font.size = Pt(10)
                 cr.bold = True
             for i_r, (_, row_s) in enumerate(df_sub.iterrows(), 1):
                 for j_c, val_cell in enumerate(row_s):
                     cell = tbl.rows[i_r].cells[j_c]
                     cell.text = ""
-                    cp = cell.paragraphs[0]
-                    cr = cp.add_run(str(val_cell))
-                    cr.font.name = font_name
-                    cr.font.size = Pt(max(8, font_size - 1))
-                    cr.font.color.rgb = RGBColor(r_c, g_c, b_c)
+                    cr = cell.paragraphs[0].add_run(str(val_cell))
+                    cr.font.name = "Times New Roman"
+                    cr.font.size = Pt(10)
 
     out_buf = io.BytesIO()
     doc.save(out_buf)
     return out_buf.getvalue()
 
 
-def _find_unicode_ttf_for_font(font_family: str) -> str:
-    """Tìm file TTF hỗ trợ tiếng Việt có dấu trên hệ thống Linux/Windows."""
-    candidates_map = {
-        "Times New Roman": [
-            "C:/Windows/Fonts/times.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-        ],
-        "Arial": [
-            "C:/Windows/Fonts/arial.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        ],
-        "Calibri": [
-            "C:/Windows/Fonts/calibri.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        ],
-        "Tahoma": [
-            "C:/Windows/Fonts/tahoma.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        ],
-        "Verdana": [
-            "C:/Windows/Fonts/verdana.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        ],
-    }
-    search_list = candidates_map.get(font_family, []) + [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+def _find_unicode_ttf() -> str:
+    for p_str in [
+        "C:/Windows/Fonts/times.ttf",
         "C:/Windows/Fonts/arial.ttf",
-    ]
-    for p_str in search_list:
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    ]:
         if os.path.exists(p_str):
             return p_str
     return ""
 
 
-def export_report_to_pdf(
-    report_title: str,
-    sections: list,
-    style_cfg: dict,
-    header_logo_bytes: bytes = b"",
-    watermark_logo_bytes: bytes = b""
-) -> bytes:
-    """
-    Xuất file PDF tiếng Việt có dấu chuẩn xác kèm Logo đầu trang và In chìm (Watermark) mỗi trang.
-    """
+def export_report_to_pdf(report_title: str, sections: list) -> bytes:
     if not HAS_REPORTLAB:
         return b""
 
@@ -2112,61 +2022,34 @@ def export_report_to_pdf(
     c = rl_canvas.Canvas(buf, pagesize=A4)
     page_w, page_h = A4
 
-    font_family = style_cfg.get("font_family", "Times New Roman")
-    font_size = int(style_cfg.get("font_size", 11))
-    line_spacing = float(style_cfg.get("line_spacing", 1.15))
-    r_c, g_c, b_c = _hex_to_rgb_tuple(style_cfg.get("text_color", "#1E293B"))
-
-    ttf_path = _find_unicode_ttf_for_font(font_family)
-    pdf_font_name = "Helvetica"
+    ttf_path = _find_unicode_ttf()
+    pdf_font = "Helvetica"
     if ttf_path:
         try:
-            pdfmetrics.registerFont(TTFont("LaRohaCustomFont", ttf_path))
-            pdf_font_name = "LaRohaCustomFont"
+            pdfmetrics.registerFont(TTFont("LaRohaUnicode", ttf_path))
+            pdf_font = "LaRohaUnicode"
         except Exception:
-            pdf_font_name = "Helvetica"
+            pdf_font = "Helvetica"
 
-    wm_reader = None
-    if watermark_logo_bytes and style_cfg.get("enable_watermark", True):
-        try:
-            wm_reader = ImageReader(io.BytesIO(watermark_logo_bytes))
-        except Exception:
-            wm_reader = None
-
-    def draw_page_watermark():
-        if wm_reader is not None:
-            wm_w, wm_h = 260, 286
-            c.drawImage(
-                wm_reader,
-                (page_w - wm_w) / 2.0,
-                (page_h - wm_h) / 2.0,
-                width=wm_w,
-                height=wm_h,
-                mask="auto"
-            )
-
-    draw_page_watermark()
     margin_x = 50
     max_text_w = page_w - 2 * margin_x
     curr_y = page_h - 48
 
-    # Logo đầu trang
-    if header_logo_bytes and style_cfg.get("enable_header_logo", True):
+    logo_png = build_spain_crest_png_bytes(size=220)
+    if logo_png:
         try:
-            hdr_reader = ImageReader(io.BytesIO(header_logo_bytes))
-            c.drawImage(hdr_reader, (page_w - 56) / 2.0, curr_y - 62, width=56, height=62, mask="auto")
-            curr_y -= 74
+            c.drawImage(ImageReader(io.BytesIO(logo_png)), (page_w - 50) / 2.0, curr_y - 55, width=50, height=55, mask="auto")
+            curr_y -= 68
         except Exception:
             pass
 
-    # Tiêu đề chính
-    c.setFont(pdf_font_name, font_size + 5)
+    c.setFont(pdf_font, 15)
     dr, dg, db = PALETTE["dark_rgb"]
     c.setFillColorRGB(dr / 255.0, dg / 255.0, db / 255.0)
     c.drawCentredString(page_w / 2.0, curr_y, report_title.upper())
     curr_y -= 18
 
-    c.setFont(pdf_font_name, max(8, font_size - 2))
+    c.setFont(pdf_font, 9)
     c.setFillColorRGB(0.39, 0.45, 0.55)
     c.drawCentredString(page_w / 2.0, curr_y, f"La Roja Company • La Roha Agent • {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}")
     curr_y -= 24
@@ -2175,26 +2058,23 @@ def export_report_to_pdf(
         nonlocal curr_y
         if curr_y - needed_h < 50:
             c.showPage()
-            draw_page_watermark()
             curr_y = page_h - 50
 
-    def wrap_line_by_width(text_str: str, f_name: str, f_size: int) -> list:
+    def wrap_line(text_str: str, f_name: str, f_size: int) -> list:
         words = text_str.split(" ")
         wrapped = []
-        line_acc = ""
+        acc = ""
         for w in words:
-            trial = f"{line_acc} {w}".strip()
+            trial = f"{acc} {w}".strip()
             if c.stringWidth(trial, f_name, f_size) <= max_text_w:
-                line_acc = trial
+                acc = trial
             else:
-                if line_acc:
-                    wrapped.append(line_acc)
-                line_acc = w
-        if line_acc:
-            wrapped.append(line_acc)
+                if acc:
+                    wrapped.append(acc)
+                acc = w
+        if acc:
+            wrapped.append(acc)
         return wrapped or [""]
-
-    line_h = font_size * line_spacing * 1.25
 
     for sec in sections:
         heading = str(sec.get("heading", ""))
@@ -2203,29 +2083,29 @@ def export_report_to_pdf(
         if heading:
             ensure_space(28)
             curr_y -= 6
-            c.setFont(pdf_font_name, font_size + 2)
+            c.setFont(pdf_font, 12)
             pr, pg, pb = PALETTE["primary_rgb"]
             c.setFillColorRGB(pr / 255.0, pg / 255.0, pb / 255.0)
             c.drawString(margin_x, curr_y, heading)
-            curr_y -= (line_h + 4)
+            curr_y -= 18
 
-        c.setFont(pdf_font_name, font_size)
-        c.setFillColorRGB(r_c / 255.0, g_c / 255.0, b_c / 255.0)
+        c.setFont(pdf_font, 10.5)
+        c.setFillColorRGB(0.12, 0.16, 0.23)
         for raw_l in body.splitlines():
             clean_l = _strip_md_inline(raw_l).lstrip("#").strip()
             if not clean_l:
                 continue
-            for sub_l in wrap_line_by_width(clean_l, pdf_font_name, font_size):
-                ensure_space(line_h + 2)
+            for sub_l in wrap_line(clean_l, pdf_font, 10.5):
+                ensure_space(16)
                 c.drawString(margin_x, curr_y, sub_l)
-                curr_y -= line_h
+                curr_y -= 15
 
     c.save()
     return buf.getvalue()
 
 
 # ==============================================================================
-# ---------- QUẢN LÝ PHIÊN CHAT & ĐỔI TÊN ĐOẠN CHAT (MỤC 5, 6, 7) --------------
+# ---------- QUẢN LÝ PHIÊN CHAT & ĐỔI TÊN ĐOẠN CHAT ----------------------------
 # ==============================================================================
 def create_chat():
     cid = str(uuid.uuid4())
@@ -2419,7 +2299,7 @@ with col_icon_json:
 
 
 # ==============================================================================
-# ---------- NẠP DỮ LIỆU VỚI GIAO DIỆN CHỜ MẶC ĐỊNH (PHIÊN BẢN CŨ) ------------
+# ---------- NẠP DỮ LIỆU VỚI GIAO DIỆN CHỜ MẶC ĐỊNH ----------------------------
 # ==============================================================================
 if uploaded_dataset is not None:
     raw_file_bytes = uploaded_dataset.getvalue()
@@ -2444,7 +2324,7 @@ else:
 
 
 # ==============================================================================
-# ---------- MỤC 8: SIDEBAR THIẾT KẾ ĐẦY ĐẶN, SANG TRỌNG & HẾT TRỐNG TRẢI ------
+# ---------- SIDEBAR THIẾT KẾ ĐẦY ĐẶN, SANG TRỌNG -----------------------------
 # ==============================================================================
 cross_chat_ctx_str, remembered_chat_titles = build_cross_chat_memory_context(
     st.session_state.chats,
@@ -2619,7 +2499,7 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
 ])
 
 # ==============================================================================
-# TAB 1: ĐỌC DỮ LIỆU & SUY LUẬN DATA DETECTIVE (MỤC 9 — PYTHON THUẦN 0 API)
+# TAB 1: ĐỌC DỮ LIỆU & SUY LUẬN DATA DETECTIVE (PYTHON THUẦN 0 API)
 # ==============================================================================
 with tab1:
     st.markdown('<div class="section-banner">📋 ĐỌC DỮ LIỆU & SUY LUẬN NGHIỆP VỤ (DATA DETECTIVE — 0 API)</div>', unsafe_allow_html=True)
@@ -2798,7 +2678,7 @@ with tab2:
                     st.session_state[charts_store_key].pop(chart_uid, None)
 
 # ==============================================================================
-# TAB 3: INTERACTIVE PIVOT TABLE + BỘ LỌC DỮ LIỆU CHUẨN EXCEL (MỤC 10)
+# TAB 3: INTERACTIVE PIVOT TABLE + BỘ LỌC DỮ LIỆU CHUẨN EXCEL
 # ==============================================================================
 with tab3:
     st.markdown('<div class="section-banner">🧮 INTERACTIVE PIVOT TABLE & BỘ LỌC SLICERS CHUẨN EXCEL</div>', unsafe_allow_html=True)
@@ -2981,7 +2861,7 @@ with tab3:
                     st.warning(f"Không thể xoay Pivot với tổ hợp cột hiện tại: {e}")
 
 # ==============================================================================
-# TAB 4: VISUAL DATA FORENSICS & ISSUE DETECTION (MỤC 11 — PYTHON THUẦN 0 API)
+# TAB 4: VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON THUẦN 0 API)
 # ==============================================================================
 selected_charts_final = list(st.session_state[charts_store_key].values())
 forensic_result = detect_issues_forensic_python(selected_charts_final)
@@ -3116,40 +2996,54 @@ Ngành: {detective_report['industry']} | Mô hình: {detective_report['owner_mod
             st.markdown(st.session_state[insights_store_key])
 
 # ==============================================================================
-# TAB 6: HOẠCH ĐỊNH CHIẾN LƯỢC & THẨM ĐỊNH COO
+# TAB 6: CHIẾN LƯỢC BÁM SÁT CUSTOMER INSIGHTS & THẨM ĐỊNH COO (GIỮ NHƯ CŨ)
 # ==============================================================================
 strategy_store_key = f"strategy_coo_md_{dataset_sig}"
 if strategy_store_key not in st.session_state:
-    st.session_state[strategy_store_key] = (
-        "### 1. Đề xuất Chiến lược Hành động (Gắn trực tiếp với Issues & Customer Insights)\n"
-        "- **Hành động Ngắn hạn (Quick-win 0–30 ngày):** Rà soát và xử lý ngay các điểm nghẽn có mức độ Critical/High ở Tab 4; điều chỉnh chính sách giá/khuyến mãi tại các nhóm đang bị xói mòn hoặc âm lợi nhuận.\n"
-        "- **Hành động Dài hạn (Long-term 1–6 tháng):** Tái phân bổ ngân sách marketing và tồn kho theo nhóm khách hàng/sản phẩm có biên hiệu quả cao nhất; thiết lập cơ chế cảnh báo sớm trên dashboard vận hành.\n\n"
-        "### 2. Góc nhìn Thẩm định COO (Tính khả thi & Kiểm soát rủi ro)\n"
-        "- **Ưu tiên nguồn lực:** Không dàn trải toàn bộ danh mục; tập trung 80% nguồn lực vận hành vào nhóm vấn đề có tác động trực tiếp đến dòng tiền và tỷ lệ giữ chân khách hàng.\n"
-        "- **Chỉ số nghiệm thu (KPIs):** Theo dõi tỷ lệ giảm hủy/lỗi tối thiểu 15–20% và cải thiện biên hiệu quả ròng trong kỳ báo cáo kế tiếp."
+    st.session_state[strategy_store_key] = build_insight_anchored_strategy_python(
+        st.session_state[insights_store_key],
+        forensic_result,
+        detective_report
     )
 
 with tab6:
-    st.markdown('<div class="section-banner">🎯 HOẠCH ĐỊNH CHIẾN LƯỢC & THẨM ĐỊNH VẬN HÀNH COO</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-banner">🎯 HOẠCH ĐỊNH CHIẾN LƯỢC (BÁM SÁT INSIGHTS) & THẨM ĐỊNH COO</div>', unsafe_allow_html=True)
+    st.caption("Mỗi trụ cột chiến lược được xây dựng trực tiếp từ từng Customer Insight đã tìm được ở Tab 5, sau đó thẩm định tính khả thi vận hành dưới góc nhìn COO.")
 
-    if st.button("🚀 Xây dựng Kế hoạch Chiến lược & Thẩm định COO bằng Gemini AI", type="primary", key=f"btn_coo_{dataset_sig}"):
+    c_st_b1, c_st_b2 = st.columns([1.6, 2.4])
+    with c_st_b1:
+        run_ai_strategy = st.button("🚀 Tìm Chiến lược từ Insights & Thẩm định COO (AI)", type="primary", use_container_width=True, key=f"btn_coo_{dataset_sig}")
+    with c_st_b2:
+        if st.button("🔄 Đồng bộ lại Chiến lược từ Insights hiện tại (Python 0 API)", use_container_width=True, key=f"btn_sync_st_{dataset_sig}"):
+            st.session_state[strategy_store_key] = build_insight_anchored_strategy_python(
+                st.session_state[insights_store_key],
+                forensic_result,
+                detective_report
+            )
+            st.rerun()
+
+    if run_ai_strategy:
         if not has_any_api_key():
-            st.warning("🔑 Vui lòng nhập Google AI Studio API Key ở Tab 8 để chạy AI Chiến lược & COO.")
+            st.warning("🔑 Vui lòng nhập Google AI Studio API Key ở Tab 8 để chạy AI Chiến lược & COO. Hệ thống đang hiển thị bản tổng hợp từ Insights bên dưới.")
         else:
             prompt_coo = f"""
-Bạn là Giám đốc Chiến lược & Giám đốc Vận hành (COO) của La Roja Company.
-Dựa trên:
-1. Bối cảnh nghiệp vụ: {detective_report['industry']} — {detective_report['owner_model']}
-2. Các Issues đã phát hiện: {json.dumps(forensic_result.get('all_issues') or [], ensure_ascii=False)}
-3. Customer Insights: {st.session_state[insights_store_key]}
+{STRATEGY_AND_COO_INSTRUCTIONS}
 
-Hãy lập Kế hoạch Chiến lược Hành động (Quick-win & Long-term) và Thẩm định tính khả thi dưới góc nhìn COO bằng tiếng Việt có dấu chuẩn xác, ngắn gọn, thực chiến.
+1. BỐI CẢNH NGHIỆP VỤ:
+- Ngành: {detective_report['industry']}
+- Mô hình hoạt động: {detective_report['owner_model']}
+
+2. CUSTOMER INSIGHTS TỪ TAB 5 (BẮT BUỘC PHẢI BÁM SÁT TỪNG INSIGHT NÀY ĐỂ ĐỀ XUẤT CHIẾN LƯỢC):
+{st.session_state[insights_store_key]}
+
+3. BẰNG CHỨNG ISSUES TỪ TAB 4:
+{json.dumps(forensic_result.get('all_issues') or [], ensure_ascii=False)}
 """
-            with st.spinner("🎯 Đang tổng hợp chiến lược & thẩm định COO..."):
+            with st.spinner("🎯 Đang xây dựng Chiến lược bám sát Customer Insights & Thẩm định COO..."):
                 try:
                     coo_resp, used_k = ask_llm(prompt_coo)
                     st.session_state[strategy_store_key] = coo_resp
-                    st.success(f"✅ Đã cập nhật Chiến lược & Thẩm định COO ({used_k}).")
+                    st.success(f"✅ Đã cập nhật Chiến lược bám sát Insights & Thẩm định COO ({used_k}).")
                 except Exception as e:
                     st.error(friendly_error(e, "Chiến lược & COO"))
 
@@ -3157,91 +3051,29 @@ Hãy lập Kế hoạch Chiến lược Hành động (Quick-win & Long-term) v�
         st.markdown(st.session_state[strategy_store_key])
 
 # ==============================================================================
-# TAB 7: XUẤT WORD / PDF + THANH CÔNG CỤ WORD + LOGO + IN CHÌM (MỤC 13)
+# TAB 7: XUẤT BÁO CÁO WORD / PDF (GIỮ NGUYÊN BẢN GỐC GỌN GÀNG)
 # ==============================================================================
 with tab7:
-    st.markdown('<div class="section-banner">📄 XUẤT BÁO CÁO WORD / PDF — ĐỊNH DẠNG CHUẨN WORD, LOGO & IN CHÌM</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-banner">📄 XUẤT BÁO CÁO QUẢN TRỊ (WORD .DOCX & PDF .PDF)</div>', unsafe_allow_html=True)
 
-    # Thanh công cụ định dạng văn bản chuẩn Word
-    st.markdown('<div class="word-ribbon-bar">🛠️ Thanh công cụ Định dạng Văn bản (Word Formatting Toolbar)</div>', unsafe_allow_html=True)
-    with st.container(border=True):
-        r1_c1, r1_c2, r1_c3, r1_c4 = st.columns([1.5, 0.9, 1.2, 1.3])
-        with r1_c1:
-            doc_font_family = st.selectbox(
-                "Phông chữ (Font):",
-                ["Times New Roman", "Arial", "Calibri", "Tahoma", "Verdana", "DejaVu Sans", "Georgia"],
-                index=0,
-                key=f"doc_font_{dataset_sig}"
-            )
-        with r1_c2:
-            doc_font_size = st.number_input(
-                "Cỡ chữ (pt):",
-                min_value=9,
-                max_value=18,
-                value=11,
-                step=1,
-                key=f"doc_size_{dataset_sig}"
-            )
-        with r1_c3:
-            doc_line_spacing = st.selectbox(
-                "Giãn dòng:",
-                [1.0, 1.15, 1.35, 1.5, 2.0],
-                index=1,
-                key=f"doc_spacing_{dataset_sig}"
-            )
-        with r1_c4:
-            doc_alignment = st.selectbox(
-                "Căn lề đoạn văn:",
-                ["Căn đều (Justify)", "Căn trái (Left)", "Căn giữa (Center)"],
-                index=0,
-                key=f"doc_align_{dataset_sig}"
-            )
-
-        r2_c1, r2_c2, r2_c3, r2_c4, r2_c5 = st.columns([0.85, 0.85, 0.95, 1.15, 1.5])
-        with r2_c1:
-            doc_bold = st.checkbox("𝐁 In đậm", value=False, key=f"doc_b_{dataset_sig}")
-        with r2_c2:
-            doc_italic = st.checkbox("𝑰 In nghiêng", value=False, key=f"doc_i_{dataset_sig}")
-        with r2_c3:
-            doc_underline = st.checkbox("U̲ Gạch chân", value=False, key=f"doc_u_{dataset_sig}")
-        with r2_c4:
-            doc_text_color = st.color_picker("Màu chữ:", value="#1E293B", key=f"doc_color_{dataset_sig}")
-        with r2_c5:
-            report_custom_title = st.text_input(
-                "Tiêu đề báo cáo:",
-                value=f"BÁO CÁO PHÂN TÍCH DỮ LIỆU — {dataset_label.upper()}",
-                key=f"doc_title_{dataset_sig}"
-            )
-
-        st.markdown("---")
-        w_c1, w_c2, w_c3, w_c4 = st.columns([1.2, 1.2, 1.2, 1.6])
-        with w_c1:
-            enable_header_logo = st.checkbox("🇪🇸 Chèn Logo đầu trang", value=True, key=f"doc_hdr_logo_{dataset_sig}")
-        with w_c2:
-            enable_watermark = st.checkbox("💧 In chìm Logo (Watermark)", value=True, key=f"doc_wm_{dataset_sig}")
-        with w_c3:
-            watermark_opacity_pct = st.slider(
-                "Độ đậm in chìm (%):",
-                min_value=5,
-                max_value=30,
-                value=12,
-                step=1,
-                key=f"doc_wm_opacity_{dataset_sig}"
-            )
-        with w_c4:
-            custom_logo_upload = st.file_uploader(
-                "Đổi Logo riêng (tùy chọn):",
-                type=["png", "jpg", "jpeg"],
-                key=f"doc_custom_logo_{dataset_sig}"
-            )
-
-    custom_logo_bytes = custom_logo_upload.getvalue() if custom_logo_upload is not None else None
-    hdr_logo_png, wm_logo_png, hdr_logo_uri, wm_logo_uri = prepare_logo_and_watermark_assets(
-        custom_logo_bytes=custom_logo_bytes,
-        watermark_opacity=watermark_opacity_pct / 100.0
+    report_title_val = st.text_input(
+        "Tiêu đề báo cáo:",
+        value=f"BÁO CÁO PHÂN TÍCH DỮ LIỆU — {dataset_label.upper()}",
+        key=f"rep_title_{dataset_sig}"
     )
 
-    # Tổng hợp các phần nội dung đưa vào báo cáo
+    c_opt1, c_opt2, c_opt3, c_opt4, c_opt5 = st.columns(5)
+    with c_opt1:
+        inc_sec1 = st.checkbox("1. Data Detective", value=True, key=f"rep_s1_{dataset_sig}")
+    with c_opt2:
+        inc_sec2 = st.checkbox("2. Bảng Pivot", value=True, key=f"rep_s2_{dataset_sig}")
+    with c_opt3:
+        inc_sec3 = st.checkbox("3. Issues & Pháp y", value=True, key=f"rep_s3_{dataset_sig}")
+    with c_opt4:
+        inc_sec4 = st.checkbox("4. Customer Insights", value=True, key=f"rep_s4_{dataset_sig}")
+    with c_opt5:
+        inc_sec5 = st.checkbox("5. Chiến lược & COO", value=True, key=f"rep_s5_{dataset_sig}")
+
     selected_pivots_list = list(st.session_state[pivots_store_key].values())
     issues_md_lines = []
     for idx_i, iss in enumerate(forensic_result.get("all_issues") or [], 1):
@@ -3252,13 +3084,15 @@ with tab7:
     if not issues_md_lines:
         issues_md_lines.append("Không phát hiện Issue bất thường vượt ngưỡng trên các biểu đồ đã chọn.")
 
-    report_sections = [
-        {
+    report_sections = []
+    if inc_sec1:
+        report_sections.append({
             "heading": "I. TÓM TẮT NGHIỆP VỤ & SUY LUẬN MÔ HÌNH KINH DOANH (DATA DETECTIVE)",
             "body": format_detective_markdown(detective_report),
             "table_df": None
-        },
-        {
+        })
+    if inc_sec2:
+        report_sections.append({
             "heading": "II. TỔNG HỢP BẢNG PIVOT & SỐ LIỆU TRỌNG TÂM",
             "body": (
                 f"Đã tổng hợp {len(selected_pivots_list)} bảng Pivot và {len(selected_charts_final)} biểu đồ trực quan từ nguồn {dataset_label}."
@@ -3266,48 +3100,30 @@ with tab7:
                 else "Chưa có bảng Pivot nào được tick chọn ở Tab 3."
             ),
             "table_df": pd.DataFrame(selected_pivots_list[0]["records"]) if selected_pivots_list else None
-        },
-        {
+        })
+    if inc_sec3:
+        report_sections.append({
             "heading": "III. PHÁT HIỆN VẤN ĐỀ & RỦI RO VẬN HÀNH (VISUAL DATA FORENSICS)",
             "body": "\n".join(issues_md_lines),
             "table_df": None
-        },
-        {
+        })
+    if inc_sec4:
+        report_sections.append({
             "heading": "IV. PHÂN TÍCH CUSTOMER INSIGHTS CHUYÊN SÂU",
             "body": st.session_state[insights_store_key],
             "table_df": None
-        },
-        {
-            "heading": "V. ĐỀ XUẤT CHIẾN LƯỢC & THẨM ĐỊNH COO",
+        })
+    if inc_sec5:
+        report_sections.append({
+            "heading": "V. HOẠCH ĐỊNH CHIẾN LƯỢC BÁM SÁT INSIGHTS & THẨM ĐỊNH COO",
             "body": st.session_state[strategy_store_key],
             "table_df": None
-        }
-    ]
+        })
 
-    style_config = {
-        "font_family": doc_font_family,
-        "font_size": doc_font_size,
-        "bold": doc_bold,
-        "italic": doc_italic,
-        "underline": doc_underline,
-        "text_color": doc_text_color,
-        "line_spacing": doc_line_spacing,
-        "alignment": doc_alignment,
-        "enable_header_logo": enable_header_logo,
-        "enable_watermark": enable_watermark
-    }
-
-    # Nút tải xuống Word (.docx) và PDF (.pdf)
     col_dl1, col_dl2 = st.columns(2)
     with col_dl1:
         if HAS_DOCX:
-            docx_bytes = export_report_to_docx(
-                report_title=report_custom_title,
-                sections=report_sections,
-                style_cfg=style_config,
-                header_logo_bytes=hdr_logo_png,
-                watermark_logo_bytes=wm_logo_png
-            )
+            docx_bytes = export_report_to_docx(report_title=report_title_val, sections=report_sections)
             st.download_button(
                 label="📘 Tải xuống Báo cáo Word (.docx)",
                 data=docx_bytes,
@@ -3321,13 +3137,7 @@ with tab7:
 
     with col_dl2:
         if HAS_REPORTLAB:
-            pdf_bytes = export_report_to_pdf(
-                report_title=report_custom_title,
-                sections=report_sections,
-                style_cfg=style_config,
-                header_logo_bytes=hdr_logo_png,
-                watermark_logo_bytes=wm_logo_png
-            )
+            pdf_bytes = export_report_to_pdf(report_title=report_title_val, sections=report_sections)
             st.download_button(
                 label="📕 Tải xuống Báo cáo PDF (.pdf)",
                 data=pdf_bytes,
@@ -3338,75 +3148,15 @@ with tab7:
         else:
             st.warning("Chưa cài đặt `reportlab` trong môi trường.")
 
-    # Khung Xem trước nội dung báo cáo đồng bộ tức thì với thanh công cụ Word
-    st.markdown("### 👁️ Xem trước nội dung báo cáo (Đồng bộ định dạng & In chìm trực tiếp)")
-    css_align = "justify" if "Justify" in doc_alignment else ("center" if "Center" in doc_alignment else "left")
-    css_weight = "700" if doc_bold else "400"
-    css_style = "italic" if doc_italic else "normal"
-    css_deco = "underline" if doc_underline else "none"
-
-    wm_bg_css = (
-        f"background-image: url('{wm_logo_uri}'); background-repeat: no-repeat; "
-        f"background-position: center center; background-size: 320px auto;"
-        if enable_watermark else ""
-    )
-    hdr_logo_html = (
-        f"<div style='text-align:center; margin-bottom:10px;'><img src='{hdr_logo_uri}' style='width:78px; height:86px; object-fit:contain;'/></div>"
-        if enable_header_logo else ""
-    )
-
-    sections_preview_html = []
-    for sec in report_sections:
-        h_safe = html.escape(sec["heading"])
-        body_paras = []
-        for ln in sec["body"].splitlines():
-            clean_ln = _strip_md_inline(ln).lstrip("#").strip()
-            if clean_ln:
-                body_paras.append(f"<p style='margin: 0 0 6px 0;'>{html.escape(clean_ln)}</p>")
-        tbl_html = ""
-        if isinstance(sec.get("table_df"), pd.DataFrame) and not sec["table_df"].empty:
-            tbl_html = sec["table_df"].head(12).to_html(index=False, border=1)
-
-        sections_preview_html.append(
-            f"""
-            <div style="margin-top: 14px;">
-                <div style="font-weight:800; font-size:{doc_font_size + 2}pt; color:{PALETTE['primary']}; margin-bottom:6px;">
-                    {h_safe}
-                </div>
-                {''.join(body_paras)}
-                {tbl_html}
-            </div>
-            """
-        )
-
-    preview_paper_html = f"""
-    <div style="
-        background-color: #FFFFFF;
-        {wm_bg_css}
-        border: 1px solid #CBD5E1;
-        border-radius: 8px;
-        box-shadow: 0 8px 28px rgba(15, 23, 42, 0.10);
-        padding: 36px 44px;
-        font-family: '{doc_font_family}', serif, sans-serif;
-        font-size: {doc_font_size}pt;
-        font-weight: {css_weight};
-        font-style: {css_style};
-        text-decoration: {css_deco};
-        color: {doc_text_color};
-        line-height: {doc_line_spacing};
-        text-align: {css_align};
-    ">
-        {hdr_logo_html}
-        <div style="text-align:center; font-size:{doc_font_size + 5}pt; font-weight:800; color:{PALETTE['dark']}; margin-bottom:4px;">
-            {html.escape(report_custom_title.upper())}
-        </div>
-        <div style="text-align:center; font-size:{max(9, doc_font_size - 1)}pt; font-style:italic; color:#64748B; margin-bottom:18px;">
-            La Roja Company • La Roha Agent • {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}
-        </div>
-        {''.join(sections_preview_html)}
-    </div>
-    """
-    st.markdown(preview_paper_html, unsafe_allow_html=True)
+    st.markdown("---")
+    with st.expander("👁️ Xem trước nội dung báo cáo sẽ xuất", expanded=True):
+        st.markdown(f"## {report_title_val}")
+        st.caption(f"La Roja Company • La Roha Agent • {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}")
+        for sec in report_sections:
+            st.markdown(f"### {sec['heading']}")
+            st.markdown(sec["body"])
+            if isinstance(sec.get("table_df"), pd.DataFrame) and not sec["table_df"].empty:
+                st.dataframe(sec["table_df"], use_container_width=True, hide_index=True)
 
 # ==============================================================================
 # TAB 8: TRỢ LÝ AI CHAT (GHI NHỚ 2 ĐOẠN CHAT GẦN NHẤT + TIẾP TỤC BACKUP JSON)
@@ -3441,7 +3191,7 @@ with tab8:
             if has_any_api_key():
                 st.success("🟢 Đã kích hoạt Google AI Studio API Key.")
             else:
-                st.info("🟡 Chưa nhập Key: Tab 1, 2, 3, 4, 5, 7 vẫn chạy 100% bằng Python thuần!")
+                st.info("🟡 Chưa nhập Key: Tab 1, 2, 3, 4, 5, 6, 7 vẫn chạy 100% bằng Python thuần!")
 
     st.markdown("---")
 
