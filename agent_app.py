@@ -17,7 +17,7 @@ import streamlit as st
 import plotly.express as px
 
 try:
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, ImageFont
     HAS_PIL = True
 except Exception:
     HAS_PIL = False
@@ -26,6 +26,9 @@ try:
     import docx
     from docx.shared import Pt, Inches, RGBColor
     from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.table import WD_TABLE_ALIGNMENT
+    from docx.oxml import OxmlElement, parse_xml
+    from docx.oxml.ns import qn, nsdecls
     HAS_DOCX = True
 except Exception:
     HAS_DOCX = False
@@ -412,6 +415,28 @@ def inject_global_css():
             margin-top: 8px;
             font-size: 0.88rem;
             color: #064E3B;
+        }}
+
+        /* Khung xem trước báo cáo chuẩn doanh nghiệp */
+        .report-preview-sheet {{
+            position: relative;
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-top: 6px solid {p['primary']};
+            border-radius: 12px;
+            padding: 26px 28px;
+            box-shadow: 0 6px 22px rgba(15, 23, 42, 0.06);
+            overflow: hidden;
+        }}
+        .report-preview-watermark {{
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 310px;
+            opacity: 0.075;
+            pointer-events: none;
+            z-index: 0;
         }}
         </style>
         """,
@@ -1533,9 +1558,6 @@ Với từng Vùng Insight từ Tab 5, trình bày rõ:
 
 
 def build_insight_anchored_strategy_python(insights_md: str, forensic_res: dict, detective: dict) -> str:
-    """
-    Tổng hợp Chiến lược bám chặt vào các Customer Insights từ Tab 5 + Thẩm định COO (0 API Call).
-    """
     found_zones = re.findall(r"####\s*🔴\s*(Vùng Phát hiện #\d+:[^\n]+)", insights_md or "")
     issues = forensic_res.get("all_issues") or []
 
@@ -1838,12 +1860,53 @@ Hãy trả lời trực tiếp, mạch lạc, kế thừa tự nhiên ngữ cả
 
 
 # ==============================================================================
-# ---------- XUẤT BÁO CÁO WORD / PDF (BẢN GỐC GỌN GÀNG, CHUẨN DOANH NGHIỆP) ----
+# ---------- LOGO, ẢNH CHÌM (WATERMARK), VẼ BIỂU ĐỒ PNG & XUẤT WORD / PDF ------
 # ==============================================================================
-def build_spain_crest_png_bytes(size: int = 260) -> bytes:
+def _find_unicode_ttf(bold: bool = False) -> str:
+    candidates = (
+        [
+            "C:/Windows/Fonts/timesbd.ttf",
+            "C:/Windows/Fonts/arialbd.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        ]
+        if bold
+        else [
+            "C:/Windows/Fonts/times.ttf",
+            "C:/Windows/Fonts/arial.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        ]
+    )
+    for p_str in candidates:
+        if os.path.exists(p_str):
+            return p_str
+    return ""
+
+
+def _load_pil_font(size: int, bold: bool = False):
+    if not HAS_PIL:
+        return None
+    ttf = _find_unicode_ttf(bold=bold) or _find_unicode_ttf(bold=False)
+    if ttf:
+        try:
+            return ImageFont.truetype(ttf, size=size)
+        except Exception:
+            pass
+    return ImageFont.load_default()
+
+
+def build_spain_crest_png_bytes(size: int = 260, watermark_opacity: float = 1.0) -> bytes:
+    """
+    Tạo ảnh PNG Logo công ty La Roja (2 ngôi sao) hoặc Ảnh chìm mờ (watermark_opacity < 1.0).
+    """
     if not HAS_PIL:
         return b""
-    w, h = size, int(size * 1.1)
+    w, h = size, int(size * 1.12)
     img = Image.new("RGBA", (w, h), (255, 255, 255, 0))
     draw = ImageDraw.Draw(img)
 
@@ -1893,6 +1956,161 @@ def build_spain_crest_png_bytes(size: int = 260) -> bytes:
     draw.line([(w * 0.27, h * 0.59), (w * 0.73, h * 0.59)], fill=c_dark_gold, width=3)
     draw.ellipse([w * 0.43, h * 0.51, w * 0.57, h * 0.67], fill=c_blue, outline=c_red, width=3)
 
+    if watermark_opacity < 0.99:
+        # Làm mờ tinh tế + thêm dòng chữ "LA ROJA COMPANY" chìm bên dưới khiên
+        f_wm = _load_pil_font(max(14, int(w * 0.068)), bold=True)
+        wm_txt = "LA ROJA COMPANY"
+        bbox_t = draw.textbbox((0, 0), wm_txt, font=f_wm)
+        tw = bbox_t[2] - bbox_t[0]
+        draw.text(((w - tw) / 2.0, h * 0.90), wm_txt, fill=(180, 20, 40, 255), font=f_wm)
+
+        r_ch, g_ch, b_ch, a_ch = img.split()
+        a_ch = a_ch.point(lambda px: int(px * max(0.03, min(1.0, watermark_opacity))))
+        img = Image.merge("RGBA", (r_ch, g_ch, b_ch, a_ch))
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def render_chart_spec_to_png_bytes(c_spec: dict) -> bytes:
+    """
+    Chuyển cấu hình biểu đồ (từ Tab 2 hoặc Tab 3) thành ảnh PNG độ nét cao để nhúng vào Word & PDF.
+    Hỗ trợ Bar, Line, Area, Pie / Donut, Scatter bằng Pillow thuần (không lệ thuộc kaleido/matplotlib).
+    """
+    if not HAS_PIL or not c_spec:
+        return b""
+
+    records = c_spec.get("records") or []
+    x_col = str(c_spec.get("x_col", ""))
+    y_col = str(c_spec.get("y_col", ""))
+    c_type = str(c_spec.get("chart_type", "Bar"))
+    title = str(c_spec.get("title", "Biểu đồ Phân tích"))
+
+    if not records or not x_col or not y_col:
+        return b""
+
+    df = pd.DataFrame(records).copy()
+    if x_col not in df.columns or y_col not in df.columns:
+        return b""
+
+    df = df[df[x_col].astype(str).str.strip().str.lower() != "tổng cộng"].copy()
+    df[y_col] = pd.to_numeric(df[y_col], errors="coerce")
+    df = df.dropna(subset=[y_col]).head(16).reset_index(drop=True)
+    if df.empty:
+        return b""
+
+    labels = [str(v)[:18] for v in df[x_col].tolist()]
+    vals = [float(v) for v in df[y_col].tolist()]
+    n = len(vals)
+
+    W, H = 980, 490
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+
+    # Khung viền card
+    draw.rectangle([1, 1, W - 2, H - 2], outline=(203, 213, 225), width=2)
+    draw.rectangle([1, 1, W - 2, 7], fill=PALETTE["primary_rgb"])
+
+    f_title = _load_pil_font(20, bold=True)
+    f_axis = _load_pil_font(14, bold=True)
+    f_tick = _load_pil_font(12, bold=False)
+    f_val = _load_pil_font(12, bold=True)
+
+    # Tiêu đề biểu đồ
+    draw.text((28, 18), title[:88], fill=PALETTE["dark_rgb"], font=f_title)
+    draw.text((28, 45), f"Trục X: {x_col}  |  Trục Y: {y_col}  |  Loại: {c_type}", fill=(100, 116, 139), font=f_tick)
+
+    palette_cols = [
+        PALETTE["primary_rgb"],
+        (14, 165, 233),
+        (16, 185, 129),
+        (245, 158, 11),
+        (139, 92, 246),
+        (239, 68, 68),
+        (20, 184, 166),
+        (99, 102, 241),
+    ]
+
+    if "Pie" in c_type or "Donut" in c_type:
+        pos_pairs = [(lbl, max(0.0, v)) for lbl, v in zip(labels, vals) if v > 0]
+        total_pie = sum(v for _, v in pos_pairs)
+        if total_pie <= 0:
+            return b""
+        cx, cy, r_out, r_in = 270, 275, 165, 68
+        start_ang = -90.0
+        for idx_p, (lbl, v) in enumerate(pos_pairs[:10]):
+            sweep = (v / total_pie) * 360.0
+            col_c = palette_cols[idx_p % len(palette_cols)]
+            draw.pieslice([cx - r_out, cy - r_out, cx + r_out, cy + r_out], start=start_ang, end=start_ang + sweep, fill=col_c, outline=(255, 255, 255), width=2)
+            start_ang += sweep
+        draw.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], fill=(255, 255, 255))
+
+        # Legend bên phải
+        leg_x, leg_y = 500, 105
+        for idx_p, (lbl, v) in enumerate(pos_pairs[:10]):
+            col_c = palette_cols[idx_p % len(palette_cols)]
+            pct = (v / total_pie) * 100.0
+            draw.rectangle([leg_x, leg_y + 2, leg_x + 16, leg_y + 18], fill=col_c)
+            draw.text((leg_x + 24, leg_y), f"{lbl}: {v:,.2f} ({pct:.1f}%)", fill=(30, 41, 59), font=f_tick)
+            leg_y += 32
+    else:
+        left, top, right, bottom = 105, 85, W - 40, H - 85
+        plot_w = right - left
+        plot_h = bottom - top
+
+        max_v = max(vals) if max(vals) > 0 else 1.0
+        min_v = min(0.0, min(vals))
+        span_v = max_v - min_v if max_v != min_v else 1.0
+
+        # Lưới ngang & nhãn trục Y
+        for g_i in range(5):
+            frac = g_i / 4.0
+            gy = int(bottom - frac * plot_h)
+            g_val = min_v + frac * span_v
+            draw.line([(left, gy), (right, gy)], fill=(226, 232, 240), width=1)
+            lbl_y = f"{g_val:,.1f}" if abs(g_val) < 1000 else f"{g_val:,.0f}"
+            draw.text((16, gy - 8), lbl_y, fill=(71, 85, 105), font=f_tick)
+
+        zero_y = int(bottom - ((0.0 - min_v) / span_v) * plot_h)
+        draw.line([(left, zero_y), (right, zero_y)], fill=(100, 116, 139), width=2)
+        draw.line([(left, top), (left, bottom)], fill=(100, 116, 139), width=2)
+
+        step_x = plot_w / max(1, n)
+        pts = []
+        for i_pt, (lbl, v) in enumerate(zip(labels, vals)):
+            cx = int(left + (i_pt + 0.5) * step_x)
+            cy = int(bottom - ((v - min_v) / span_v) * plot_h)
+            pts.append((cx, cy))
+
+            if c_type == "Bar":
+                bw = max(14, int(step_x * 0.58))
+                x0, x1 = cx - bw // 2, cx + bw // 2
+                y0, y1 = min(cy, zero_y), max(cy, zero_y)
+                bar_col = PALETTE["primary_rgb"] if v >= 0 else (220, 38, 38)
+                draw.rectangle([x0, y0, x1, y1], fill=bar_col)
+
+            # Nhãn giá trị
+            v_txt = f"{v:,.1f}" if abs(v) < 100 else f"{v:,.0f}"
+            draw.text((cx - 18, max(top - 16, cy - 18)), v_txt, fill=(15, 23, 42), font=f_val)
+
+            # Nhãn trục X
+            if n <= 10 or i_pt % 2 == 0:
+                draw.text((cx - 24, bottom + 10), lbl[:12], fill=(51, 65, 85), font=f_tick)
+
+        if c_type in {"Line", "Area"} and len(pts) >= 2:
+            if c_type == "Area":
+                poly_pts = [(pts[0][0], zero_y)] + pts + [(pts[-1][0], zero_y)]
+                draw.polygon(poly_pts, fill=PALETTE["light_rgb"])
+            draw.line(pts, fill=PALETTE["primary_rgb"], width=4)
+            for cx, cy in pts:
+                draw.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=PALETTE["dark_rgb"], outline=(255, 255, 255), width=2)
+        elif c_type == "Scatter":
+            for cx, cy in pts:
+                draw.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=PALETTE["primary_rgb"], outline=(255, 255, 255), width=2)
+
+        draw.text((W // 2 - 40, H - 32), x_col[:35], fill=(71, 85, 105), font=f_axis)
+
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
@@ -1906,7 +2124,98 @@ def _strip_md_inline(text: str) -> str:
     return t.strip()
 
 
-def export_report_to_docx(report_title: str, sections: list) -> bytes:
+def _attach_docx_page_watermark(sec_page, watermark_png_bytes: bytes):
+    """
+    Chèn ảnh chìm (Watermark) vào Header của Word (.docx) với behindDoc="1" căn giữa trang
+    để tự động lặp lại trên MỌI TRANG của văn bản Word.
+    """
+    if not HAS_DOCX or not watermark_png_bytes:
+        return
+    try:
+        header = sec_page.header
+        p_wm = header.paragraphs[0]
+        p_wm.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r_wm = p_wm.add_run()
+        r_wm.add_picture(io.BytesIO(watermark_png_bytes), width=Inches(3.6))
+
+        inline_el = r_wm._r.find(qn("w:drawing")).find(qn("wp:inline"))
+        if inline_el is None:
+            return
+        extent_el = inline_el.find(qn("wp:extent"))
+        graphic_el = inline_el.find(qn("a:graphic"))
+        cx = extent_el.get("cx", "3291840")
+        cy = extent_el.get("cy", "3686860")
+
+        anchor_el = OxmlElement("wp:anchor")
+        anchor_el.set("distT", "0")
+        anchor_el.set("distB", "0")
+        anchor_el.set("distL", "0")
+        anchor_el.set("distR", "0")
+        anchor_el.set("simplePos", "0")
+        anchor_el.set("relativeHeight", "0")
+        anchor_el.set("behindDoc", "1")
+        anchor_el.set("locked", "0")
+        anchor_el.set("layoutInCell", "1")
+        anchor_el.set("allowOverlap", "1")
+
+        simple_pos = OxmlElement("wp:simplePos")
+        simple_pos.set("x", "0")
+        simple_pos.set("y", "0")
+        anchor_el.append(simple_pos)
+
+        pos_h = OxmlElement("wp:positionH")
+        pos_h.set("relativeFrom", "page")
+        align_h = OxmlElement("wp:align")
+        align_h.text = "center"
+        pos_h.append(align_h)
+        anchor_el.append(pos_h)
+
+        pos_v = OxmlElement("wp:positionV")
+        pos_v.set("relativeFrom", "page")
+        align_v = OxmlElement("wp:align")
+        align_v.text = "center"
+        pos_v.append(align_v)
+        anchor_el.append(pos_v)
+
+        new_extent = OxmlElement("wp:extent")
+        new_extent.set("cx", cx)
+        new_extent.set("cy", cy)
+        anchor_el.append(new_extent)
+
+        eff_extent = OxmlElement("wp:effectExtent")
+        eff_extent.set("l", "0")
+        eff_extent.set("t", "0")
+        eff_extent.set("r", "0")
+        eff_extent.set("b", "0")
+        anchor_el.append(eff_extent)
+
+        anchor_el.append(OxmlElement("wp:wrapNone"))
+
+        doc_pr = OxmlElement("wp:docPr")
+        doc_pr.set("id", "9001")
+        doc_pr.set("name", "LaRojaCompanyWatermark")
+        anchor_el.append(doc_pr)
+
+        cnv_pr = OxmlElement("wp:cNvGraphicFramePr")
+        anchor_el.append(cnv_pr)
+
+        anchor_el.append(graphic_el)
+
+        drawing_el = r_wm._r.find(qn("w:drawing"))
+        drawing_el.remove(inline_el)
+        drawing_el.append(anchor_el)
+    except Exception:
+        pass
+
+
+def export_report_to_docx(
+    report_title: str,
+    reporter_name: str,
+    dataset_label: str,
+    sections: list,
+    include_logo: bool = True,
+    include_watermark: bool = True
+) -> bytes:
     if not HAS_DOCX:
         return b""
 
@@ -1919,40 +2228,77 @@ def export_report_to_docx(report_title: str, sections: list) -> bytes:
 
     normal_style = doc.styles["Normal"]
     normal_style.font.name = "Times New Roman"
-    normal_style.font.size = Pt(11)
+    normal_style.font.size = Pt(11.5)
 
-    logo_png = build_spain_crest_png_bytes(size=240)
-    if logo_png:
-        p_logo = doc.add_paragraph()
-        p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_logo.add_run().add_picture(io.BytesIO(logo_png), width=Inches(0.85))
+    # 1. Ảnh chìm (Watermark) mặc định trên mọi trang
+    if include_watermark:
+        wm_bytes = build_spain_crest_png_bytes(size=340, watermark_opacity=0.09)
+        _attach_docx_page_watermark(sec_page, wm_bytes)
 
+    # 2. Quốc huy / Logo công ty mặc định đầu báo cáo
+    if include_logo:
+        logo_png = build_spain_crest_png_bytes(size=240, watermark_opacity=1.0)
+        if logo_png:
+            p_logo = doc.add_paragraph()
+            p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_logo.paragraph_format.space_after = Pt(2)
+            p_logo.add_run().add_picture(io.BytesIO(logo_png), width=Inches(0.88))
+
+    p_comp = doc.add_paragraph()
+    p_comp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_comp.paragraph_format.space_after = Pt(2)
+    r_comp = p_comp.add_run("LA ROJA COMPANY — HỆ THỐNG PHÂN TÍCH DỮ LIỆU LA ROHA AGENT")
+    r_comp.font.name = "Times New Roman"
+    r_comp.font.size = Pt(10)
+    r_comp.bold = True
+    r_comp.font.color.rgb = RGBColor(146, 64, 14)
+
+    # 3. Tiêu đề báo cáo
     p_title = doc.add_paragraph()
     p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_title.paragraph_format.space_after = Pt(4)
+    p_title.paragraph_format.space_before = Pt(4)
+    p_title.paragraph_format.space_after = Pt(6)
     r_title = p_title.add_run(report_title.upper())
     r_title.font.name = "Times New Roman"
     r_title.font.size = Pt(16)
     r_title.bold = True
     r_title.font.color.rgb = RGBColor(*PALETTE["dark_rgb"])
 
-    p_meta = doc.add_paragraph()
-    p_meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_meta.paragraph_format.space_after = Pt(14)
-    r_meta = p_meta.add_run(f"La Roja Company • La Roha Agent • Xuất lúc {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}")
-    r_meta.font.name = "Times New Roman"
-    r_meta.font.size = Pt(10)
-    r_meta.italic = True
-    r_meta.font.color.rgb = RGBColor(100, 116, 139)
+    # 4. Khối thông tin hành chính (Người lập báo cáo, Nguồn dữ liệu, Thời gian xuất)
+    rep_clean = str(reporter_name or "").strip() or "Chuyên viên Phân tích Dữ liệu"
+    meta_tbl = doc.add_table(rows=2, cols=2)
+    meta_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    meta_tbl.style = "Table Grid"
+    meta_entries = [
+        (f"Người lập báo cáo: {rep_clean}", f"Ngày xuất báo cáo: {get_vn_now().strftime('%H:%M — %d/%m/%Y (GMT+7)')}"),
+        (f"Nguồn dữ liệu: {dataset_label}", "Đơn vị phát hành: La Roja Company (Nội bộ)")
+    ]
+    for r_i, (left_txt, right_txt) in enumerate(meta_entries):
+        for c_i, cell_txt in enumerate([left_txt, right_txt]):
+            cell = meta_tbl.rows[r_i].cells[c_i]
+            cell.text = ""
+            p_c = cell.paragraphs[0]
+            p_c.paragraph_format.space_before = Pt(2)
+            p_c.paragraph_format.space_after = Pt(2)
+            rc = p_c.add_run(cell_txt)
+            rc.font.name = "Times New Roman"
+            rc.font.size = Pt(10)
+            rc.bold = True if (r_i == 0 and c_i == 0) else False
+            rc.font.color.rgb = RGBColor(30, 41, 59)
 
+    p_spacer = doc.add_paragraph()
+    p_spacer.paragraph_format.space_after = Pt(6)
+
+    # 5. Nội dung từng chương mục, bảng biểu và hình ảnh biểu đồ
     for sec in sections:
         sec_heading = str(sec.get("heading", ""))
         sec_body = str(sec.get("body", ""))
-        sec_table = sec.get("table_df")
+        sec_tables = sec.get("tables") or ([] if sec.get("table_df") is None else [sec.get("table_df")])
+        sec_charts = sec.get("charts") or []
 
         if sec_heading:
             ph = doc.add_paragraph()
-            ph.paragraph_format.space_before = Pt(10)
+            ph.paragraph_format.space_before = Pt(12)
             ph.paragraph_format.space_after = Pt(4)
             rh = ph.add_run(sec_heading)
             rh.font.name = "Times New Roman"
@@ -1966,63 +2312,315 @@ def export_report_to_docx(report_title: str, sections: list) -> bytes:
                 continue
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.line_spacing = 1.15
+            p.paragraph_format.line_spacing = 1.18
             p.paragraph_format.space_after = Pt(4)
 
             is_subhead = raw_line.strip().startswith("#")
             run = p.add_run(clean_line.lstrip("#").strip())
             run.font.name = "Times New Roman"
-            run.font.size = Pt(12 if is_subhead else 11)
+            run.font.size = Pt(12 if is_subhead else 11.5)
             run.bold = is_subhead
             run.font.color.rgb = RGBColor(30, 41, 59)
 
-        if isinstance(sec_table, pd.DataFrame) and not sec_table.empty:
-            df_sub = sec_table.head(30)
-            tbl = doc.add_table(rows=1 + len(df_sub), cols=len(df_sub.columns))
-            tbl.style = "Table Grid"
-            for j_c, col_name in enumerate(df_sub.columns):
-                cell = tbl.rows[0].cells[j_c]
-                cell.text = ""
-                cr = cell.paragraphs[0].add_run(str(col_name))
-                cr.font.name = "Times New Roman"
-                cr.font.size = Pt(10)
-                cr.bold = True
-            for i_r, (_, row_s) in enumerate(df_sub.iterrows(), 1):
-                for j_c, val_cell in enumerate(row_s):
-                    cell = tbl.rows[i_r].cells[j_c]
+        for tbl_item in sec_tables:
+            df_sub = tbl_item.get("df") if isinstance(tbl_item, dict) else tbl_item
+            tbl_cap = tbl_item.get("title", "") if isinstance(tbl_item, dict) else ""
+            if isinstance(df_sub, pd.DataFrame) and not df_sub.empty:
+                if tbl_cap:
+                    pc = doc.add_paragraph()
+                    pc.paragraph_format.space_before = Pt(4)
+                    pc.paragraph_format.space_after = Pt(2)
+                    rcap = pc.add_run(f"Bảng số liệu: {tbl_cap}")
+                    rcap.font.name = "Times New Roman"
+                    rcap.font.size = Pt(10.5)
+                    rcap.bold = True
+                df_cut = df_sub.head(30)
+                tbl = doc.add_table(rows=1 + len(df_cut), cols=len(df_cut.columns))
+                tbl.style = "Table Grid"
+                for j_c, col_name in enumerate(df_cut.columns):
+                    cell = tbl.rows[0].cells[j_c]
                     cell.text = ""
-                    cr = cell.paragraphs[0].add_run(str(val_cell))
+                    cr = cell.paragraphs[0].add_run(str(col_name))
                     cr.font.name = "Times New Roman"
                     cr.font.size = Pt(10)
+                    cr.bold = True
+                for i_r, (_, row_s) in enumerate(df_cut.iterrows(), 1):
+                    for j_c, val_cell in enumerate(row_s):
+                        cell = tbl.rows[i_r].cells[j_c]
+                        cell.text = ""
+                        cr = cell.paragraphs[0].add_run(str(val_cell))
+                        cr.font.name = "Times New Roman"
+                        cr.font.size = Pt(10)
+
+        for ch_idx, ch_spec in enumerate(sec_charts, 1):
+            ch_png = render_chart_spec_to_png_bytes(ch_spec)
+            if ch_png:
+                p_img = doc.add_paragraph()
+                p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p_img.paragraph_format.space_before = Pt(6)
+                p_img.paragraph_format.space_after = Pt(2)
+                p_img.add_run().add_picture(io.BytesIO(ch_png), width=Inches(6.2))
+
+                p_cap = doc.add_paragraph()
+                p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p_cap.paragraph_format.space_after = Pt(8)
+                r_cap = p_cap.add_run(f"Hình {ch_idx}: {ch_spec.get('title', '')}")
+                r_cap.font.name = "Times New Roman"
+                r_cap.font.size = Pt(10)
+                r_cap.italic = True
+                r_cap.font.color.rgb = RGBColor(71, 85, 105)
+
+    # 6. Khối chữ ký xác nhận Người lập báo cáo ở cuối văn bản
+    p_sig_top = doc.add_paragraph()
+    p_sig_top.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_sig_top.paragraph_format.space_before = Pt(16)
+    p_sig_top.paragraph_format.space_after = Pt(2)
+    r_st1 = p_sig_top.add_run(f"TP. Hồ Chí Minh, ngày {get_vn_now().strftime('%d')} tháng {get_vn_now().strftime('%m')} năm {get_vn_now().strftime('%Y')}\n")
+    r_st1.font.name = "Times New Roman"
+    r_st1.font.size = Pt(10.5)
+    r_st1.italic = True
+    r_st2 = p_sig_top.add_run("NGƯỜI LẬP BÁO CÁO\n\n\n")
+    r_st2.font.name = "Times New Roman"
+    r_st2.font.size = Pt(11)
+    r_st2.bold = True
+    r_st3 = p_sig_top.add_run(rep_clean)
+    r_st3.font.name = "Times New Roman"
+    r_st3.font.size = Pt(11.5)
+    r_st3.bold = True
+    r_st3.font.color.rgb = RGBColor(*PALETTE["dark_rgb"])
 
     out_buf = io.BytesIO()
     doc.save(out_buf)
     return out_buf.getvalue()
 
 
-def _find_unicode_ttf() -> str:
-    for p_str in [
-        "C:/Windows/Fonts/times.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-    ]:
-        if os.path.exists(p_str):
-            return p_str
-    return ""
-
-
-def export_report_to_pdf(report_title: str, sections: list) -> bytes:
-    if not HAS_REPORTLAB:
+def _export_report_to_pdf_via_pil(
+    report_title: str,
+    reporter_name: str,
+    dataset_label: str,
+    sections: list,
+    include_logo: bool = True,
+    include_watermark: bool = True
+) -> bytes:
+    """
+    Bộ kết xuất PDF đa trang chuẩn A4 (150 DPI) dùng Pillow thuần (0 phụ thuộc reportlab),
+    hỗ trợ đầy đủ tiếng Việt Unicode, Logo công ty, Ảnh chìm Watermark trên mọi trang, bảng biểu và biểu đồ.
+    """
+    if not HAS_PIL:
         return b""
+
+    W, H = 1240, 1754  # Khổ giấy A4 ở 150 DPI
+    margin_x = 95
+    margin_top = 85
+    margin_bottom = 95
+    max_w = W - 2 * margin_x
+
+    f_comp = _load_pil_font(18, bold=True)
+    f_title = _load_pil_font(28, bold=True)
+    f_meta = _load_pil_font(18, bold=False)
+    f_meta_b = _load_pil_font(18, bold=True)
+    f_h1 = _load_pil_font(23, bold=True)
+    f_h2 = _load_pil_font(20, bold=True)
+    f_body = _load_pil_font(19, bold=False)
+    f_tbl_h = _load_pil_font(16, bold=True)
+    f_tbl_c = _load_pil_font(16, bold=False)
+    f_cap = _load_pil_font(16, bold=False)
+
+    wm_img = None
+    if include_watermark:
+        wm_bytes = build_spain_crest_png_bytes(size=540, watermark_opacity=0.085)
+        if wm_bytes:
+            wm_img = Image.open(io.BytesIO(wm_bytes)).convert("RGBA")
+
+    logo_img = None
+    if include_logo:
+        logo_bytes = build_spain_crest_png_bytes(size=150, watermark_opacity=1.0)
+        if logo_bytes:
+            logo_img = Image.open(io.BytesIO(logo_bytes)).convert("RGBA")
+
+    pages = []
+
+    def new_page():
+        pg = Image.new("RGB", (W, H), (255, 255, 255))
+        # Dải màu thương hiệu trên cùng mỗi trang
+        dr_pg = ImageDraw.Draw(pg)
+        dr_pg.rectangle([0, 0, W, 12], fill=PALETTE["primary_rgb"])
+        # Dán Ảnh chìm (Watermark) căn giữa mỗi trang
+        if wm_img is not None:
+            wx = (W - wm_img.width) // 2
+            wy = (H - wm_img.height) // 2
+            pg.paste(wm_img, (wx, wy), wm_img)
+        pages.append(pg)
+        return pg, ImageDraw.Draw(pg), margin_top
+
+    curr_pg, draw, curr_y = new_page()
+
+    def ensure_space(needed_h: int):
+        nonlocal curr_pg, draw, curr_y
+        if curr_y + needed_h > H - margin_bottom:
+            curr_pg, draw, curr_y = new_page()
+
+    def wrap_pil_text(text_str: str, font_obj, width_limit: int) -> list:
+        words = str(text_str or "").split(" ")
+        lines_out = []
+        acc = ""
+        for w in words:
+            trial = f"{acc} {w}".strip()
+            bbox = draw.textbbox((0, 0), trial, font=font_obj)
+            if (bbox[2] - bbox[0]) <= width_limit:
+                acc = trial
+            else:
+                if acc:
+                    lines_out.append(acc)
+                acc = w
+        if acc:
+            lines_out.append(acc)
+        return lines_out or [""]
+
+    # Header trang 1: Logo công ty + Tiêu đề + Thông tin người lập báo cáo
+    if logo_img is not None:
+        lx = (W - logo_img.width) // 2
+        curr_pg.paste(logo_img, (lx, curr_y), logo_img)
+        curr_y += logo_img.height + 10
+
+    comp_txt = "LA ROJA COMPANY • LA ROHA AGENT"
+    cbbox = draw.textbbox((0, 0), comp_txt, font=f_comp)
+    draw.text(((W - (cbbox[2] - cbbox[0])) // 2, curr_y), comp_txt, fill=(146, 64, 14), font=f_comp)
+    curr_y += 30
+
+    for t_line in wrap_pil_text(report_title.upper(), f_title, max_w):
+        tbbox = draw.textbbox((0, 0), t_line, font=f_title)
+        draw.text(((W - (tbbox[2] - tbbox[0])) // 2, curr_y), t_line, fill=PALETTE["dark_rgb"], font=f_title)
+        curr_y += 36
+
+    curr_y += 8
+    rep_clean = str(reporter_name or "").strip() or "Chuyên viên Phân tích Dữ liệu"
+    # Khung metadata
+    box_h = 84
+    draw.rectangle([margin_x, curr_y, W - margin_x, curr_y + box_h], outline=(203, 213, 225), width=2)
+    draw.line([(margin_x, curr_y + 42), (W - margin_x, curr_y + 42)], fill=(203, 213, 225), width=1)
+    draw.text((margin_x + 14, curr_y + 10), f"Người lập báo cáo: {rep_clean}", fill=(15, 23, 42), font=f_meta_b)
+    draw.text((W // 2 + 10, curr_y + 10), f"Xuất lúc: {get_vn_now().strftime('%H:%M %d/%m/%Y')}", fill=(51, 65, 85), font=f_meta)
+    draw.text((margin_x + 14, curr_y + 52), f"Nguồn dữ liệu: {dataset_label[:42]}", fill=(51, 65, 85), font=f_meta)
+    draw.text((W // 2 + 10, curr_y + 52), "Đơn vị: La Roja Company", fill=(51, 65, 85), font=f_meta)
+    curr_y += box_h + 24
+
+    for sec in sections:
+        heading = str(sec.get("heading", ""))
+        body = str(sec.get("body", ""))
+        sec_tables = sec.get("tables") or ([] if sec.get("table_df") is None else [sec.get("table_df")])
+        sec_charts = sec.get("charts") or []
+
+        if heading:
+            ensure_space(52)
+            curr_y += 10
+            for h_line in wrap_pil_text(heading, f_h1, max_w):
+                draw.text((margin_x, curr_y), h_line, fill=PALETTE["primary_rgb"], font=f_h1)
+                curr_y += 30
+            draw.line([(margin_x, curr_y), (W - margin_x, curr_y)], fill=PALETTE["primary_rgb"], width=2)
+            curr_y += 12
+
+        for raw_l in body.splitlines():
+            is_sub = raw_l.strip().startswith("#")
+            clean_l = _strip_md_inline(raw_l).lstrip("#").strip()
+            if not clean_l:
+                continue
+            use_f = f_h2 if is_sub else f_body
+            line_step = 28 if is_sub else 26
+            for sub_l in wrap_pil_text(clean_l, use_f, max_w):
+                ensure_space(line_step + 4)
+                draw.text((margin_x, curr_y), sub_l, fill=(30, 41, 59), font=use_f)
+                curr_y += line_step
+            curr_y += 4
+
+        for tbl_item in sec_tables:
+            df_sub = tbl_item.get("df") if isinstance(tbl_item, dict) else tbl_item
+            if isinstance(df_sub, pd.DataFrame) and not df_sub.empty:
+                df_cut = df_sub.head(20)
+                n_cols = min(6, len(df_cut.columns))
+                cols_show = list(df_cut.columns[:n_cols])
+                col_w = max_w // max(1, n_cols)
+                row_h = 30
+                ensure_space(row_h * 2 + 12)
+                # Header bảng
+                draw.rectangle([margin_x, curr_y, W - margin_x, curr_y + row_h], fill=PALETTE["light_rgb"], outline=(148, 163, 184), width=1)
+                for j_c, cname in enumerate(cols_show):
+                    draw.text((margin_x + j_c * col_w + 6, curr_y + 6), str(cname)[:18], fill=PALETTE["dark_rgb"], font=f_tbl_h)
+                curr_y += row_h
+                for _, r_data in df_cut.iterrows():
+                    ensure_space(row_h + 4)
+                    draw.rectangle([margin_x, curr_y, W - margin_x, curr_y + row_h], outline=(203, 213, 225), width=1)
+                    for j_c, cname in enumerate(cols_show):
+                        draw.text((margin_x + j_c * col_w + 6, curr_y + 6), str(r_data[cname])[:18], fill=(30, 41, 59), font=f_tbl_c)
+                    curr_y += row_h
+                curr_y += 12
+
+        for ch_idx, ch_spec in enumerate(sec_charts, 1):
+            ch_png = render_chart_spec_to_png_bytes(ch_spec)
+            if ch_png:
+                ch_im = Image.open(io.BytesIO(ch_png)).convert("RGB")
+                target_w = max_w
+                target_h = int(ch_im.height * (target_w / ch_im.width))
+                ensure_space(target_h + 44)
+                ch_resized = ch_im.resize((target_w, target_h), Image.Resampling.LANCZOS)
+                curr_pg.paste(ch_resized, (margin_x, curr_y))
+                curr_y += target_h + 6
+                cap_txt = f"Hình {ch_idx}: {ch_spec.get('title', '')[:75]}"
+                cb = draw.textbbox((0, 0), cap_txt, font=f_cap)
+                draw.text(((W - (cb[2] - cb[0])) // 2, curr_y), cap_txt, fill=(71, 85, 105), font=f_cap)
+                curr_y += 30
+
+    # Chữ ký người lập báo cáo cuối trang
+    ensure_space(130)
+    curr_y += 22
+    sig_x = W - margin_x - 360
+    draw.text((sig_x, curr_y), f"Ngày {get_vn_now().strftime('%d/%m/%Y')}", fill=(71, 85, 105), font=f_cap)
+    curr_y += 24
+    draw.text((sig_x, curr_y), "NGƯỜI LẬP BÁO CÁO", fill=(15, 23, 42), font=f_meta_b)
+    curr_y += 58
+    draw.text((sig_x, curr_y), rep_clean, fill=PALETTE["dark_rgb"], font=f_meta_b)
+
+    # Đánh số trang chân trang
+    total_pgs = len(pages)
+    for p_i, pg_obj in enumerate(pages, 1):
+        d_f = ImageDraw.Draw(pg_obj)
+        d_f.line([(margin_x, H - 58), (W - margin_x, H - 58)], fill=(203, 213, 225), width=1)
+        foot_txt = f"La Roja Company • La Roha Agent — Trang {p_i} / {total_pgs}"
+        fb = d_f.textbbox((0, 0), foot_txt, font=f_cap)
+        d_f.text(((W - (fb[2] - fb[0])) // 2, H - 46), foot_txt, fill=(100, 116, 139), font=f_cap)
+
+    out_pdf = io.BytesIO()
+    pages[0].save(out_pdf, format="PDF", save_all=True, append_images=pages[1:], resolution=150.0)
+    return out_pdf.getvalue()
+
+
+def export_report_to_pdf(
+    report_title: str,
+    reporter_name: str,
+    dataset_label: str,
+    sections: list,
+    include_logo: bool = True,
+    include_watermark: bool = True
+) -> bytes:
+    """
+    Xuất PDF chuẩn doanh nghiệp: ưu tiên ReportLab nếu môi trường có sẵn,
+    tự động dùng Pillow Multi-Page PDF Engine (0 phụ thuộc) nếu môi trường chưa cài ReportLab.
+    """
+    if not HAS_REPORTLAB:
+        return _export_report_to_pdf_via_pil(
+            report_title=report_title,
+            reporter_name=reporter_name,
+            dataset_label=dataset_label,
+            sections=sections,
+            include_logo=include_logo,
+            include_watermark=include_watermark
+        )
 
     buf = io.BytesIO()
     c = rl_canvas.Canvas(buf, pagesize=A4)
     page_w, page_h = A4
 
-    ttf_path = _find_unicode_ttf()
+    ttf_path = _find_unicode_ttf(bold=False)
     pdf_font = "Helvetica"
     if ttf_path:
         try:
@@ -2031,17 +2629,38 @@ def export_report_to_pdf(report_title: str, sections: list) -> bytes:
         except Exception:
             pdf_font = "Helvetica"
 
+    wm_reader = None
+    if include_watermark:
+        wm_png = build_spain_crest_png_bytes(size=320, watermark_opacity=0.09)
+        if wm_png:
+            wm_reader = ImageReader(io.BytesIO(wm_png))
+
+    def draw_page_watermark():
+        if wm_reader is not None:
+            try:
+                c.drawImage(wm_reader, (page_w - 240) / 2.0, (page_h - 268) / 2.0, width=240, height=268, mask="auto")
+            except Exception:
+                pass
+
+    draw_page_watermark()
+
     margin_x = 50
     max_text_w = page_w - 2 * margin_x
-    curr_y = page_h - 48
+    curr_y = page_h - 46
 
-    logo_png = build_spain_crest_png_bytes(size=220)
-    if logo_png:
-        try:
-            c.drawImage(ImageReader(io.BytesIO(logo_png)), (page_w - 50) / 2.0, curr_y - 55, width=50, height=55, mask="auto")
-            curr_y -= 68
-        except Exception:
-            pass
+    if include_logo:
+        logo_png = build_spain_crest_png_bytes(size=220, watermark_opacity=1.0)
+        if logo_png:
+            try:
+                c.drawImage(ImageReader(io.BytesIO(logo_png)), (page_w - 50) / 2.0, curr_y - 55, width=50, height=55, mask="auto")
+                curr_y -= 66
+            except Exception:
+                pass
+
+    c.setFont(pdf_font, 9.5)
+    c.setFillColorRGB(0.57, 0.25, 0.05)
+    c.drawCentredString(page_w / 2.0, curr_y, "LA ROJA COMPANY — HỆ THỐNG PHÂN TÍCH DỮ LIỆU LA ROHA AGENT")
+    curr_y -= 18
 
     c.setFont(pdf_font, 15)
     dr, dg, db = PALETTE["dark_rgb"]
@@ -2049,15 +2668,21 @@ def export_report_to_pdf(report_title: str, sections: list) -> bytes:
     c.drawCentredString(page_w / 2.0, curr_y, report_title.upper())
     curr_y -= 18
 
-    c.setFont(pdf_font, 9)
-    c.setFillColorRGB(0.39, 0.45, 0.55)
-    c.drawCentredString(page_w / 2.0, curr_y, f"La Roja Company • La Roha Agent • {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}")
+    rep_clean = str(reporter_name or "").strip() or "Chuyên viên Phân tích Dữ liệu"
+    c.setFont(pdf_font, 9.5)
+    c.setFillColorRGB(0.12, 0.16, 0.23)
+    c.drawCentredString(
+        page_w / 2.0,
+        curr_y,
+        f"Người lập báo cáo: {rep_clean}  |  Nguồn: {dataset_label}  |  {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}"
+    )
     curr_y -= 24
 
     def ensure_space(needed_h: float):
         nonlocal curr_y
-        if curr_y - needed_h < 50:
+        if curr_y - needed_h < 52:
             c.showPage()
+            draw_page_watermark()
             curr_y = page_h - 50
 
     def wrap_line(text_str: str, f_name: str, f_size: int) -> list:
@@ -2079,6 +2704,7 @@ def export_report_to_pdf(report_title: str, sections: list) -> bytes:
     for sec in sections:
         heading = str(sec.get("heading", ""))
         body = str(sec.get("body", ""))
+        sec_charts = sec.get("charts") or []
 
         if heading:
             ensure_space(28)
@@ -2099,6 +2725,26 @@ def export_report_to_pdf(report_title: str, sections: list) -> bytes:
                 ensure_space(16)
                 c.drawString(margin_x, curr_y, sub_l)
                 curr_y -= 15
+
+        for ch_idx, ch_spec in enumerate(sec_charts, 1):
+            ch_png = render_chart_spec_to_png_bytes(ch_spec)
+            if ch_png:
+                img_w = max_text_w
+                img_h = img_w * 0.50
+                ensure_space(img_h + 24)
+                c.drawImage(ImageReader(io.BytesIO(ch_png)), margin_x, curr_y - img_h, width=img_w, height=img_h)
+                curr_y -= (img_h + 14)
+                c.setFont(pdf_font, 9)
+                c.setFillColorRGB(0.28, 0.33, 0.41)
+                c.drawCentredString(page_w / 2.0, curr_y, f"Hình {ch_idx}: {ch_spec.get('title', '')[:80]}")
+                curr_y -= 16
+                c.setFont(pdf_font, 10.5)
+                c.setFillColorRGB(0.12, 0.16, 0.23)
+
+    ensure_space(75)
+    curr_y -= 16
+    c.setFont(pdf_font, 10)
+    c.drawRightString(page_w - margin_x, curr_y, f"Ngày {get_vn_now().strftime('%d/%m/%Y')} — NGƯỜI LẬP BÁO CÁO: {rep_clean}")
 
     c.save()
     return buf.getvalue()
@@ -3051,30 +3697,50 @@ with tab6:
         st.markdown(st.session_state[strategy_store_key])
 
 # ==============================================================================
-# TAB 7: XUẤT BÁO CÁO WORD / PDF (GIỮ NGUYÊN BẢN GỐC GỌN GÀNG)
+# TAB 7: XUẤT BÁO CÁO WORD / PDF (ĐẦY ĐỦ NGƯỜI LẬP, BIỂU ĐỒ, LOGO & ẢNH CHÌM)
 # ==============================================================================
 with tab7:
-    st.markdown('<div class="section-banner">📄 XUẤT BÁO CÁO QUẢN TRỊ (WORD .DOCX & PDF .PDF)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-banner">📄 XUẤT BÁO CÁO QUẢN TRỊ (WORD .DOCX & PDF .PDF — MẶC ĐỊNH LOGO & ẢNH CHÌM)</div>', unsafe_allow_html=True)
 
-    report_title_val = st.text_input(
-        "Tiêu đề báo cáo:",
-        value=f"BÁO CÁO PHÂN TÍCH DỮ LIỆU — {dataset_label.upper()}",
-        key=f"rep_title_{dataset_sig}"
-    )
+    c_meta1, c_meta2 = st.columns([2.2, 1.3])
+    with c_meta1:
+        report_title_val = st.text_input(
+            "Tiêu đề báo cáo:",
+            value=f"BÁO CÁO PHÂN TÍCH DỮ LIỆU — {dataset_label.upper()}",
+            key=f"rep_title_{dataset_sig}"
+        )
+    with c_meta2:
+        reporter_name_val = st.text_input(
+            "Người lập báo cáo:",
+            value="Chuyên viên Phân tích Dữ liệu — La Roja Company",
+            placeholder="Nhập họ tên & chức danh người lập báo cáo...",
+            key=f"rep_author_{dataset_sig}"
+        )
 
-    c_opt1, c_opt2, c_opt3, c_opt4, c_opt5 = st.columns(5)
+    selected_pivots_list = list(st.session_state[pivots_store_key].values())
+
+    c_opt1, c_opt2, c_opt3, c_opt4, c_opt5, c_opt6 = st.columns(6)
     with c_opt1:
         inc_sec1 = st.checkbox("1. Data Detective", value=True, key=f"rep_s1_{dataset_sig}")
     with c_opt2:
-        inc_sec2 = st.checkbox("2. Bảng Pivot", value=True, key=f"rep_s2_{dataset_sig}")
+        inc_sec2 = st.checkbox(f"2. Bảng Pivot ({len(selected_pivots_list)})", value=True, key=f"rep_s2_{dataset_sig}")
     with c_opt3:
-        inc_sec3 = st.checkbox("3. Issues & Pháp y", value=True, key=f"rep_s3_{dataset_sig}")
+        inc_sec3 = st.checkbox(f"3. Biểu đồ ({len(selected_charts_final)})", value=True, key=f"rep_s3_charts_{dataset_sig}")
     with c_opt4:
-        inc_sec4 = st.checkbox("4. Customer Insights", value=True, key=f"rep_s4_{dataset_sig}")
+        inc_sec4 = st.checkbox("4. Issues & Pháp y", value=True, key=f"rep_s4_iss_{dataset_sig}")
     with c_opt5:
-        inc_sec5 = st.checkbox("5. Chiến lược & COO", value=True, key=f"rep_s5_{dataset_sig}")
+        inc_sec5 = st.checkbox("5. Customer Insights", value=True, key=f"rep_s5_ci_{dataset_sig}")
+    with c_opt6:
+        inc_sec6 = st.checkbox("6. Chiến lược & COO", value=True, key=f"rep_s6_coo_{dataset_sig}")
 
-    selected_pivots_list = list(st.session_state[pivots_store_key].values())
+    # Hiển thị trạng thái biểu đồ đã chọn & cho phép bỏ chọn nhanh ngay tại Tab 7
+    if selected_charts_final:
+        with st.expander(f"📊 Danh sách {len(selected_charts_final)} Biểu đồ sẽ chèn vào báo cáo (Tick tại Tab 2 & Tab 3)", expanded=False):
+            for idx_ch, ch_item in enumerate(selected_charts_final, 1):
+                st.markdown(f"- **Hình {idx_ch}:** `{ch_item.get('title', '')}` *(Nguồn: {ch_item.get('section', 'Power BI')})*")
+    else:
+        st.info("💡 Mẹo: Bạn có thể tick chọn các biểu đồ ở **Tab 2 (Power BI)** hoặc **Tab 3 (Pivot Table)** để tự động nhúng hình ảnh biểu đồ vào báo cáo Word & PDF.")
+
     issues_md_lines = []
     for idx_i, iss in enumerate(forensic_result.get("all_issues") or [], 1):
         issues_md_lines.append(
@@ -3085,45 +3751,82 @@ with tab7:
         issues_md_lines.append("Không phát hiện Issue bất thường vượt ngưỡng trên các biểu đồ đã chọn.")
 
     report_sections = []
+    sec_num_roman = ["I", "II", "III", "IV", "V", "VI"]
+    sec_idx_counter = 0
+
+    def next_roman() -> str:
+        nonlocal sec_idx_counter
+        lbl = sec_num_roman[sec_idx_counter] if sec_idx_counter < len(sec_num_roman) else str(sec_idx_counter + 1)
+        sec_idx_counter += 1
+        return lbl
+
     if inc_sec1:
         report_sections.append({
-            "heading": "I. TÓM TẮT NGHIỆP VỤ & SUY LUẬN MÔ HÌNH KINH DOANH (DATA DETECTIVE)",
+            "heading": f"{next_roman()}. TÓM TẮT NGHIỆP VỤ & SUY LUẬN MÔ HÌNH KINH DOANH (DATA DETECTIVE)",
             "body": format_detective_markdown(detective_report),
-            "table_df": None
+            "tables": [],
+            "charts": []
         })
     if inc_sec2:
+        pv_tables_payload = [
+            {"title": pv_it.get("title", ""), "df": pd.DataFrame(pv_it.get("records") or [])}
+            for pv_it in selected_pivots_list
+            if pv_it.get("records")
+        ]
         report_sections.append({
-            "heading": "II. TỔNG HỢP BẢNG PIVOT & SỐ LIỆU TRỌNG TÂM",
+            "heading": f"{next_roman()}. TỔNG HỢP BẢNG PIVOT & SỐ LIỆU TRỌNG TÂM",
             "body": (
-                f"Đã tổng hợp {len(selected_pivots_list)} bảng Pivot và {len(selected_charts_final)} biểu đồ trực quan từ nguồn {dataset_label}."
-                if (selected_pivots_list or selected_charts_final)
+                f"Đã tổng hợp {len(pv_tables_payload)} bảng Pivot từ nguồn dữ liệu {dataset_label}."
+                if pv_tables_payload
                 else "Chưa có bảng Pivot nào được tick chọn ở Tab 3."
             ),
-            "table_df": pd.DataFrame(selected_pivots_list[0]["records"]) if selected_pivots_list else None
+            "tables": pv_tables_payload,
+            "charts": []
         })
     if inc_sec3:
         report_sections.append({
-            "heading": "III. PHÁT HIỆN VẤN ĐỀ & RỦI RO VẬN HÀNH (VISUAL DATA FORENSICS)",
-            "body": "\n".join(issues_md_lines),
-            "table_df": None
+            "heading": f"{next_roman()}. BIỂU ĐỒ TRỰC QUAN & PHÂN TÍCH ĐA CHIỀU",
+            "body": (
+                f"Trình bày trực quan {len(selected_charts_final)} biểu đồ trọng điểm đã chọn từ hệ thống Power BI và Pivot Table:"
+                if selected_charts_final
+                else "Chưa có biểu đồ nào được tick chọn ở Tab 2 hoặc Tab 3."
+            ),
+            "tables": [],
+            "charts": selected_charts_final
         })
     if inc_sec4:
         report_sections.append({
-            "heading": "IV. PHÂN TÍCH CUSTOMER INSIGHTS CHUYÊN SÂU",
-            "body": st.session_state[insights_store_key],
-            "table_df": None
+            "heading": f"{next_roman()}. PHÁT HIỆN VẤN ĐỀ & RỦI RO VẬN HÀNH (VISUAL DATA FORENSICS)",
+            "body": "\n".join(issues_md_lines),
+            "tables": [],
+            "charts": []
         })
     if inc_sec5:
         report_sections.append({
-            "heading": "V. HOẠCH ĐỊNH CHIẾN LƯỢC BÁM SÁT INSIGHTS & THẨM ĐỊNH COO",
+            "heading": f"{next_roman()}. PHÂN TÍCH CUSTOMER INSIGHTS CHUYÊN SÂU",
+            "body": st.session_state[insights_store_key],
+            "tables": [],
+            "charts": []
+        })
+    if inc_sec6:
+        report_sections.append({
+            "heading": f"{next_roman()}. HOẠCH ĐỊNH CHIẾN LƯỢC BÁM SÁT INSIGHTS & THẨM ĐỊNH COO",
             "body": st.session_state[strategy_store_key],
-            "table_df": None
+            "tables": [],
+            "charts": []
         })
 
     col_dl1, col_dl2 = st.columns(2)
     with col_dl1:
         if HAS_DOCX:
-            docx_bytes = export_report_to_docx(report_title=report_title_val, sections=report_sections)
+            docx_bytes = export_report_to_docx(
+                report_title=report_title_val,
+                reporter_name=reporter_name_val,
+                dataset_label=dataset_label,
+                sections=report_sections,
+                include_logo=True,
+                include_watermark=True
+            )
             st.download_button(
                 label="📘 Tải xuống Báo cáo Word (.docx)",
                 data=docx_bytes,
@@ -3136,8 +3839,15 @@ with tab7:
             st.warning("Chưa cài đặt `python-docx` trong môi trường.")
 
     with col_dl2:
-        if HAS_REPORTLAB:
-            pdf_bytes = export_report_to_pdf(report_title=report_title_val, sections=report_sections)
+        pdf_bytes = export_report_to_pdf(
+            report_title=report_title_val,
+            reporter_name=reporter_name_val,
+            dataset_label=dataset_label,
+            sections=report_sections,
+            include_logo=True,
+            include_watermark=True
+        )
+        if pdf_bytes:
             st.download_button(
                 label="📕 Tải xuống Báo cáo PDF (.pdf)",
                 data=pdf_bytes,
@@ -3146,17 +3856,62 @@ with tab7:
                 use_container_width=True
             )
         else:
-            st.warning("Chưa cài đặt `reportlab` trong môi trường.")
+            st.warning("Không thể khởi tạo bộ kết xuất PDF trong môi trường hiện tại.")
 
     st.markdown("---")
-    with st.expander("👁️ Xem trước nội dung báo cáo sẽ xuất", expanded=True):
-        st.markdown(f"## {report_title_val}")
-        st.caption(f"La Roja Company • La Roha Agent • {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}")
+    with st.expander("👁️ Xem trước nội dung báo cáo sẽ xuất (Kèm Logo công ty & Ảnh chìm)", expanded=True):
+        rep_preview_clean = html.escape(str(reporter_name_val or "").strip() or "Chuyên viên Phân tích Dữ liệu")
+        title_preview_clean = html.escape(str(report_title_val or "").upper())
+        ds_preview_clean = html.escape(str(dataset_label))
+
+        st.markdown(
+            f"""
+            <div class="report-preview-sheet">
+                <img class="report-preview-watermark" src="{SPAIN_LOGO_URI}" alt="Watermark La Roja"/>
+                <div style="position:relative; z-index:1; text-align:center;">
+                    <img src="{SPAIN_LOGO_URI}" style="width:68px; height:76px; object-fit:contain; margin-bottom:4px;" alt="Logo La Roja"/>
+                    <div style="font-size:0.82rem; font-weight:800; color:#92400E; letter-spacing:0.8px;">
+                        LA ROJA COMPANY — HỆ THỐNG PHÂN TÍCH DỮ LIỆU LA ROHA AGENT
+                    </div>
+                    <h2 style="margin:6px 0 10px 0; color:{PALETTE['dark']}; font-size:1.45rem;">
+                        {title_preview_clean}
+                    </h2>
+                    <div style="display:inline-block; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:8px; padding:7px 16px; font-size:0.86rem; color:#1E293B;">
+                        <strong>Người lập báo cáo:</strong> {rep_preview_clean} &nbsp;|&nbsp;
+                        <strong>Nguồn dữ liệu:</strong> {ds_preview_clean} &nbsp;|&nbsp;
+                        <strong>Ngày xuất:</strong> {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        st.markdown("")
+
         for sec in report_sections:
             st.markdown(f"### {sec['heading']}")
             st.markdown(sec["body"])
-            if isinstance(sec.get("table_df"), pd.DataFrame) and not sec["table_df"].empty:
-                st.dataframe(sec["table_df"], use_container_width=True, hide_index=True)
+            for tbl_it in sec.get("tables") or []:
+                df_t_prev = tbl_it.get("df") if isinstance(tbl_it, dict) else tbl_it
+                if isinstance(df_t_prev, pd.DataFrame) and not df_t_prev.empty:
+                    if isinstance(tbl_it, dict) and tbl_it.get("title"):
+                        st.caption(f"Bảng số liệu: {tbl_it['title']}")
+                    st.dataframe(df_t_prev, use_container_width=True, hide_index=True)
+            for ch_idx_p, ch_it in enumerate(sec.get("charts") or [], 1):
+                ch_png_prev = render_chart_spec_to_png_bytes(ch_it)
+                if ch_png_prev:
+                    st.image(ch_png_prev, caption=f"Hình {ch_idx_p}: {ch_it.get('title', '')}", use_container_width=True)
+
+        st.markdown(
+            f"""
+            <div style="text-align:right; margin-top:16px; padding-right:12px; color:#1E293B;">
+                <em>Ngày {get_vn_now().strftime('%d/%m/%Y')}</em><br>
+                <strong>NGƯỜI LẬP BÁO CÁO</strong><br><br>
+                <strong style="color:{PALETTE['dark']};">{rep_preview_clean}</strong>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
 # ==============================================================================
 # TAB 8: TRỢ LÝ AI CHAT (GHI NHỚ 2 ĐOẠN CHAT GẦN NHẤT + TIẾP TỤC BACKUP JSON)
