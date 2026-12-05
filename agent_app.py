@@ -3755,10 +3755,10 @@ with tab7:
     sec_idx_counter = 0
 
     def next_roman() -> str:
-        nonlocal sec_idx_counter
-        lbl = sec_num_roman[sec_idx_counter] if sec_idx_counter < len(sec_num_roman) else str(sec_idx_counter + 1)
-        sec_idx_counter += 1
-        return lbl
+        idx = len(report_sections)
+        return sec_num_roman[idx] if idx < len(sec_num_roman) else str(idx + 1)
+        
+        
 
     if inc_sec1:
         report_sections.append({
