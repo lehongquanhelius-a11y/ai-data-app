@@ -518,7 +518,7 @@ def inject_global_css():
             box-shadow: 0 6px 22px {p['shadow_tint']};
             overflow: hidden;
         }}
-        .report-preview-watermark {
+        .report-preview-watermark {{
             position: absolute;
             top: 50%;
             left: 50%;
@@ -527,76 +527,7 @@ def inject_global_css():
             opacity: 0.075;
             pointer-events: none;
             z-index: 0;
-        }
-
-        /* Màn hình chờ xử lý file: khung tròn logo + dòng xanh quét kiểu CH Play */
-        .laroha-file-loader-wrap {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 26px 18px;
-            margin: 10px 0 14px 0;
-            border-radius: 16px;
-            background: rgba(255, 255, 255, 0.92);
-            border: 1px solid rgba(14, 165, 233, 0.35);
-            box-shadow: 0 10px 28px rgba(2, 132, 199, 0.14);
-        }
-        .laroha-circle-stage {
-            position: relative;
-            width: 112px;
-            height: 112px;
-            border-radius: 50%;
-            overflow: hidden;
-            background: radial-gradient(circle, #FFFFFF 55%, #E0F2FE 100%);
-            border: 3px solid #0284C7;
-            box-shadow: 0 0 0 5px rgba(14, 165, 233, 0.18), 0 8px 20px rgba(2, 132, 199, 0.25);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .laroha-circle-stage img {
-            width: 72px;
-            height: 80px;
-            object-fit: contain;
-            z-index: 1;
-        }
-        .laroha-circle-stage::after {
-            content: "";
-            position: absolute;
-            top: -30%;
-            left: -130%;
-            width: 65%;
-            height: 160%;
-            background: linear-gradient(
-                90deg,
-                rgba(56, 189, 248, 0) 0%,
-                rgba(14, 165, 233, 0.45) 45%,
-                rgba(125, 211, 252, 0.92) 50%,
-                rgba(14, 165, 233, 0.45) 55%,
-                rgba(56, 189, 248, 0) 100%
-            );
-            transform: rotate(22deg);
-            animation: larohaBlueSweep 1.25s ease-in-out infinite;
-            z-index: 2;
-            pointer-events: none;
-        }
-        @keyframes larohaBlueSweep {
-            0%   { left: -130%; }
-            100% { left: 165%; }
-        }
-        .laroha-loader-title {
-            margin-top: 12px;
-            font-size: 0.96rem;
-            font-weight: 800;
-            color: #0369A1;
-        }
-        .laroha-loader-sub {
-            font-size: 0.80rem;
-            color: #475569;
-            margin-top: 2px;
         }}
-        
         </style>
         """,
         unsafe_allow_html=True
