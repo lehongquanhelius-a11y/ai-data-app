@@ -173,10 +173,28 @@ def compute_theme_palette(hex_color: str) -> dict:
     except Exception:
         r, g, b = 200, 16, 46
 
-    dr, dg, db = max(0, int(r * 0.72)), max(0, int(g * 0.72)), max(0, int(b * 0.72))
+    # Độ sáng tương đối (WCAG Luminance) để tự động chọn màu chữ tương phản rõ nét
+    luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+    is_dark_theme = luminance < 0.45
+
+    dr, dg, db = max(0, int(r * 0.68)), max(0, int(g * 0.68)), max(0, int(b * 0.68))
     lr = min(255, int(r + (255 - r) * 0.88))
     lg = min(255, int(g + (255 - g) * 0.88))
     lb = min(255, int(b + (255 - b) * 0.88))
+
+    # Các lớp nền động chuyển từ trắng => sắc thái của màu đã chọn
+    bg_main = f"rgb({min(255, int(r + (255 - r) * 0.94))}, {min(255, int(g + (255 - g) * 0.94))}, {min(255, int(b + (255 - b) * 0.94))})"
+    bg_sidebar_top = f"rgb({min(255, int(r + (255 - r) * 0.91))}, {min(255, int(g + (255 - g) * 0.91))}, {min(255, int(b + (255 - b) * 0.91))})"
+    bg_sidebar_bot = f"rgb({min(255, int(r + (255 - r) * 0.84))}, {min(255, int(g + (255 - g) * 0.84))}, {min(255, int(b + (255 - b) * 0.84))})"
+    bg_card = f"rgb({min(255, int(r + (255 - r) * 0.965))}, {min(255, int(g + (255 - g) * 0.965))}, {min(255, int(b + (255 - b) * 0.965))})"
+    bg_input = f"rgb({min(255, int(r + (255 - r) * 0.92))}, {min(255, int(g + (255 - g) * 0.92))}, {min(255, int(b + (255 - b) * 0.92))})"
+    border_tint = f"rgba({r}, {g}, {b}, 0.28)"
+    shadow_tint = f"rgba({r}, {g}, {b}, 0.14)"
+
+    # Màu chữ trên nền màu chủ đạo (banner, nút primary, footer)
+    text_on_primary = "#FFFFFF" if is_dark_theme else "#0F172A"
+    # Màu chữ tiêu đề nổi bật trên nền nhạt
+    accent_text = f"#{dr:02X}{dg:02X}{db:02X}" if luminance < 0.78 else "#78350F"
 
     return {
         "primary": f"#{r:02X}{g:02X}{b:02X}",
@@ -185,6 +203,16 @@ def compute_theme_palette(hex_color: str) -> dict:
         "primary_rgb": (r, g, b),
         "dark_rgb": (dr, dg, db),
         "light_rgb": (lr, lg, lb),
+        "bg_main": bg_main,
+        "bg_sidebar_top": bg_sidebar_top,
+        "bg_sidebar_bot": bg_sidebar_bot,
+        "bg_card": bg_card,
+        "bg_input": bg_input,
+        "border_tint": border_tint,
+        "shadow_tint": shadow_tint,
+        "text_on_primary": text_on_primary,
+        "accent_text": accent_text,
+        "is_dark_theme": is_dark_theme,
     }
 
 
@@ -196,25 +224,98 @@ PALETTE = compute_theme_palette(st.session_state["theme_primary_hex"])
 
 def inject_global_css():
     p = PALETTE
+    r, g, b = p["primary_rgb"]
     st.markdown(
         f"""
         <style>
-        /* Sidebar sang trọng & đầy đặn */
+        /* Nền toàn trang & Header động theo màu đã chọn (chuyển từ trắng sang sắc thái màu chọn) */
+        [data-testid="stAppViewContainer"] {{
+            background: linear-gradient(160deg, {p['bg_main']} 0%, {p['light']} 100%) !important;
+            transition: background 0.35s ease !important;
+        }}
+        [data-testid="stHeader"] {{
+            background: rgba({r}, {g}, {b}, 0.06) !important;
+            backdrop-filter: blur(8px);
+        }}
+        [data-testid="stBottom"], [data-testid="stBottom"] > div {{
+            background: transparent !important;
+        }}
+
+        /* Sidebar sang trọng & chuyển sắc theo màu chủ đạo */
         section[data-testid="stSidebar"] > div {{
-            background: linear-gradient(180deg, #FFFDFD 0%, #F8FAFC 65%, #F1F5F9 100%);
-            border-right: 1px solid #E2E8F0;
+            background: linear-gradient(180deg, {p['bg_sidebar_top']} 0%, {p['bg_sidebar_bot']} 100%) !important;
+            border-right: 1.5px solid {p['border_tint']} !important;
+            transition: background 0.35s ease !important;
+        }}
+
+        /* Khung container / expander / bảng / input đồng bộ màu */
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background: {p['bg_card']} !important;
+            border: 1px solid {p['border_tint']} !important;
+            border-radius: 14px !important;
+            box-shadow: 0 3px 12px {p['shadow_tint']} !important;
+        }}
+        div[data-testid="stExpander"] {{
+            background: {p['bg_card']} !important;
+            border: 1px solid {p['border_tint']} !important;
+            border-radius: 12px !important;
+        }}
+        div[data-baseweb="select"] > div,
+        div[data-baseweb="input"] > div,
+        div[data-testid="stTextInput"] input,
+        div[data-testid="stNumberInput"] input,
+        div[data-testid="stChatInput"] > div {{
+            background-color: {p['bg_input']} !important;
+            border-color: {p['border_tint']} !important;
+        }}
+
+        /* Thanh Tabs đồng bộ màu chủ đạo */
+        button[data-baseweb="tab"] {{
+            border-radius: 8px 8px 0 0 !important;
+            font-weight: 700 !important;
+        }}
+        button[data-baseweb="tab"][aria-selected="true"] {{
+            color: {p['accent_text']} !important;
+            background: rgba({r}, {g}, {b}, 0.12) !important;
+        }}
+        div[data-baseweb="tab-highlight"] {{
+            background-color: {p['primary']} !important;
+            height: 3px !important;
+        }}
+
+        /* Nút Primary toàn ứng dụng chuyển theo màu đã chọn */
+        button[kind="primary"] {{
+            background: linear-gradient(135deg, {p['primary']} 0%, {p['dark']} 100%) !important;
+            border: 1px solid {p['dark']} !important;
+            color: {p['text_on_primary']} !important;
+            font-weight: 700 !important;
+            box-shadow: 0 3px 10px {p['shadow_tint']} !important;
+            transition: all 0.2s ease !important;
+        }}
+        button[kind="primary"]:hover {{
+            filter: brightness(1.06);
+            transform: translateY(-1px);
+        }}
+        button[kind="secondary"] {{
+            background: {p['bg_card']} !important;
+            border: 1px solid {p['border_tint']} !important;
+            color: {p['accent_text']} !important;
+        }}
+        button[kind="secondary"]:hover {{
+            background: {p['light']} !important;
+            border-color: {p['primary']} !important;
         }}
 
         .sb-brand-card {{
-            background: linear-gradient(135deg, {p['light']} 0%, #FFFBEB 100%);
-            border: 1.5px solid #FDE68A;
+            background: linear-gradient(135deg, {p['light']} 0%, {p['bg_card']} 100%);
+            border: 1.5px solid {p['border_tint']};
             border-left: 5px solid {p['primary']};
             border-radius: 14px;
             padding: 12px 12px;
             display: flex;
             align-items: center;
             gap: 11px;
-            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+            box-shadow: 0 4px 12px {p['shadow_tint']};
             margin-bottom: 10px;
         }}
         .sb-brand-card img {{
@@ -226,13 +327,14 @@ def inject_global_css():
         .sb-brand-name {{
             font-size: 1.12rem;
             font-weight: 900;
-            color: {p['dark']};
+            color: {p['accent_text']};
             line-height: 1.15;
         }}
         .sb-brand-sub {{
             font-size: 0.76rem;
             font-weight: 700;
-            color: #92400E;
+            color: {p['accent_text']};
+            opacity: 0.85;
             margin-top: 2px;
         }}
         .sb-status-pill {{
@@ -240,33 +342,34 @@ def inject_global_css():
             margin-top: 4px;
             font-size: 0.68rem;
             font-weight: 700;
-            color: #065F46;
-            background: #D1FAE5;
-            border: 1px solid #6EE7B7;
+            color: {p['text_on_primary']};
+            background: {p['primary']};
+            border: 1px solid {p['dark']};
             padding: 1px 8px;
             border-radius: 999px;
         }}
 
         .sb-pulse-card {{
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
+            background: {p['bg_card']};
+            border: 1px solid {p['border_tint']};
             border-radius: 12px;
             padding: 10px 12px;
             margin: 8px 0 10px 0;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+            box-shadow: 0 2px 6px {p['shadow_tint']};
         }}
         .sb-pulse-row {{
             display: flex;
             justify-content: space-between;
             align-items: center;
             font-size: 0.78rem;
-            color: #334155;
+            color: #1E293B;
             padding: 3px 0;
         }}
         .sb-pulse-badge {{
             font-weight: 700;
-            color: {p['dark']};
+            color: {p['accent_text']};
             background: {p['light']};
+            border: 1px solid {p['border_tint']};
             padding: 1px 7px;
             border-radius: 6px;
             font-size: 0.73rem;
@@ -275,29 +378,14 @@ def inject_global_css():
         .sb-footer-card {{
             margin-top: 18px;
             background: linear-gradient(90deg, {p['dark']} 0%, {p['primary']} 100%);
-            color: #FFFFFF;
+            color: {p['text_on_primary']};
             border-radius: 10px;
             padding: 9px 12px;
             text-align: center;
             font-size: 0.75rem;
             font-weight: 700;
             letter-spacing: 0.3px;
-            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
-        }}
-
-        /* Nút Chat mới (trái) ở Sidebar luôn nổi bật màu đỏ */
-        section[data-testid="stSidebar"] button[kind="primary"] {{
-            background: linear-gradient(135deg, #EF4444 0%, #DC2626 55%, #B91C1C 100%) !important;
-            border: 1px solid #991B1B !important;
-            color: #FFFFFF !important;
-            font-weight: 700 !important;
-            box-shadow: 0 3px 10px rgba(220, 38, 38, 0.25) !important;
-            transition: all 0.2s ease !important;
-        }}
-        section[data-testid="stSidebar"] button[kind="primary"]:hover {{
-            background: linear-gradient(135deg, #DC2626 0%, #B91C1C 100%) !important;
-            transform: translateY(-1px);
-            box-shadow: 0 5px 14px rgba(185, 28, 28, 0.35) !important;
+            box-shadow: 0 3px 10px {p['shadow_tint']};
         }}
 
         /* Header thương hiệu La Roha Agent */
@@ -316,63 +404,63 @@ def inject_global_css():
         .laroha-header-title {{
             font-size: 2.05rem;
             font-weight: 800;
-            color: {p['dark']};
+            color: {p['accent_text']};
             line-height: 1.15;
             margin: 0;
         }}
         .laroha-header-sub {{
             font-size: 0.92rem;
             font-weight: 600;
-            color: #475569;
+            color: #334155;
             margin-top: 2px;
         }}
 
         /* Banner phân khu */
         .section-banner {{
             background: linear-gradient(90deg, {p['primary']} 0%, {p['dark']} 100%);
-            color: #FFFFFF;
+            color: {p['text_on_primary']};
             padding: 10px 16px;
             border-radius: 10px;
             font-weight: 700;
             font-size: 1.02rem;
             margin-bottom: 12px;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+            box-shadow: 0 2px 8px {p['shadow_tint']};
         }}
 
         /* KPI Cards */
         .pbi-kpi-card {{
-            background: {p['light']};
+            background: linear-gradient(135deg, {p['light']} 0%, {p['bg_card']} 100%);
             border-left: 5px solid {p['primary']};
-            border-top: 1px solid #E2E8F0;
-            border-right: 1px solid #E2E8F0;
-            border-bottom: 1px solid #E2E8F0;
+            border-top: 1px solid {p['border_tint']};
+            border-right: 1px solid {p['border_tint']};
+            border-bottom: 1px solid {p['border_tint']};
             border-radius: 10px;
             padding: 12px 14px;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+            box-shadow: 0 2px 8px {p['shadow_tint']};
         }}
         .pbi-kpi-title {{
             font-size: 0.80rem;
             font-weight: 700;
-            color: #475569;
+            color: #334155;
             margin-bottom: 4px;
         }}
         .pbi-kpi-value {{
             font-size: 1.38rem;
             font-weight: 800;
-            color: {p['dark']};
+            color: {p['accent_text']};
             line-height: 1.2;
         }}
         .pbi-kpi-sub {{
             font-size: 0.76rem;
-            color: #64748B;
+            color: #475569;
             margin-top: 4px;
         }}
 
         /* Thẻ Pháp y Dữ liệu & Issues */
         .forensic-audit-bar {{
-            background: #F8FAFC;
-            border: 1px solid #CBD5E1;
-            border-left: 5px solid #0284C7;
+            background: {p['bg_card']};
+            border: 1px solid {p['border_tint']};
+            border-left: 5px solid {p['primary']};
             border-radius: 9px;
             padding: 9px 13px;
             margin-bottom: 10px;
@@ -422,12 +510,12 @@ def inject_global_css():
         /* Khung xem trước báo cáo chuẩn doanh nghiệp */
         .report-preview-sheet {{
             position: relative;
-            background: #FFFFFF;
-            border: 1px solid #CBD5E1;
+            background: {p['bg_card']};
+            border: 1px solid {p['border_tint']};
             border-top: 6px solid {p['primary']};
             border-radius: 12px;
             padding: 26px 28px;
-            box-shadow: 0 6px 22px rgba(15, 23, 42, 0.06);
+            box-shadow: 0 6px 22px {p['shadow_tint']};
             overflow: hidden;
         }}
         .report-preview-watermark {{
@@ -3385,7 +3473,12 @@ with tab2:
                     else:
                         fig = px.pie(plot_df, names=x_col, values=y_col, hole=0.35, title=chart_title, color_discrete_sequence=color_seq)
 
-                    fig.update_layout(hovermode="closest", margin=dict(l=20, r=20, t=50, b=20))
+                    fig.update_layout(
+                        hovermode="closest",
+                        margin=dict(l=20, r=20, t=50, b=20),
+                        paper_bgcolor="rgba(0,0,0,0)",
+                        plot_bgcolor="rgba(255,255,255,0.55)"
+                    )
                     st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False, "scrollZoom": True})
 
             if not plot_df.empty:
@@ -3587,7 +3680,11 @@ with tab3:
                                 title=pv_chart_spec["title"],
                                 color_discrete_sequence=[primary_color]
                             )
-                            fig_pv.update_layout(margin=dict(l=20, r=20, t=45, b=20))
+                            fig_pv.update_layout(
+                                margin=dict(l=20, r=20, t=45, b=20),
+                                paper_bgcolor="rgba(0,0,0,0)",
+                                plot_bgcolor="rgba(255,255,255,0.55)"
+                            )
                             st.plotly_chart(fig_pv, use_container_width=True, config={"displaylogo": False})
                 except Exception as e:
                     st.warning(f"Không thể xoay Pivot với tổ hợp cột hiện tại: {e}")
@@ -4045,12 +4142,12 @@ with tab7:
                     <div style="font-size:0.82rem; font-weight:800; color:#92400E; letter-spacing:0.8px;">
                         LA ROJA COMPANY — HỆ THỐNG PHÂN TÍCH DỮ LIỆU LA ROHA AGENT
                     </div>
-                    <h2 style="margin:6px 0 10px 0; color:{PALETTE['dark']}; font-size:1.45rem;">
+                    <h2 style="margin:6px 0 10px 0; color:{PALETTE['accent_text']}; font-size:1.45rem;">
                         {title_preview_clean}
                     </h2>
-                    <div style="display:inline-block; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:8px; padding:7px 16px; font-size:0.86rem; color:#1E293B;">
-                        <strong>Người lập báo cáo:</strong> {rep_preview_clean} &nbsp;|&nbsp;
-                        <strong>Nguồn dữ liệu:</strong> {ds_preview_clean} &nbsp;|&nbsp;
+                    <div style="display:inline-block; background:{PALETTE['light']}; border:1px solid {PALETTE['border_tint']}; border-radius:8px; padding:7px 16px; font-size:0.86rem; color:#1E293B;">
+                        <strong>Người lập báo cáo:</strong> {rep_preview_clean}  | 
+                        <strong>Nguồn dữ liệu:</strong> {ds_preview_clean}  | 
                         <strong>Ngày xuất:</strong> {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}
                     </div>
                 </div>
@@ -4081,7 +4178,7 @@ with tab7:
             <div style="text-align:right; margin-top:16px; padding-right:12px; color:#1E293B;">
                 <em>Ngày {get_vn_now().strftime('%d/%m/%Y')}</em><br>
                 <strong>NGƯỜI LẬP BÁO CÁO</strong><br><br>
-                <strong style="color:{PALETTE['dark']};">{rep_preview_clean}</strong>
+                <strong style="color:{PALETTE['accent_text']};">{rep_preview_clean}</strong>
             </div>
             """,
             unsafe_allow_html=True
