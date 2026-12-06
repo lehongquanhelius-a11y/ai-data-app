@@ -1,22 +1,27 @@
-import io
-import os
-import re
-import sys
-import json
-import uuid
-import html
-import math
 import base64
 import hashlib
+import html
+import io
+import json
+import math
+import os
+import re
 import sqlite3
+import sys
 import urllib.request
-from datetime import datetime, timezone, timedelta
-from pathlib import Path
+import uuid
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
-import streamlit as st
 import plotly.express as px
+import streamlit as st
+
+try:
+    import google.generativeai as genai
+    HAS_GENAI = True
+except Exception:
+    HAS_GENAI = False
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -26,35 +31,25 @@ except Exception:
 
 try:
     import docx
-    from docx.shared import Pt, Inches, RGBColor
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.enum.table import WD_TABLE_ALIGNMENT
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
+    from docx.shared import Inches, Pt, RGBColor
     HAS_DOCX = True
 except Exception:
     HAS_DOCX = False
 
 try:
     from reportlab.lib.pagesizes import A4
-    from reportlab.pdfgen import canvas as rl_canvas
+    from reportlab.lib.utils import ImageReader
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas as rl_canvas
     HAS_REPORTLAB = True
 except Exception:
     HAS_REPORTLAB = False
 
-try:
-    import google.generativeai as genai
-    HAS_GENAI = True
-except Exception:
-    HAS_GENAI = False
-
-
-# ==============================================================================
-# ---------- CẤU HÌNH TRANG & LOGO ĐỘI TUYỂN TÂY BAN NHA (2 NGÔI SAO) ----------
-# ==============================================================================
 st.set_page_config(
     page_title="La Roha Agent — La Roja Company",
     page_icon="🇪🇸",
@@ -62,460 +57,468 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-SPAIN_LOGO_SVG = """
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 240" width="220" height="240">
-  <defs>
-    <linearGradient id="spRed" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#E11D48"/>
-      <stop offset="55%" stop-color="#C8102E"/>
-      <stop offset="100%" stop-color="#881337"/>
-    </linearGradient>
-    <linearGradient id="spGold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FDE047"/>
-      <stop offset="50%" stop-color="#FACC15"/>
-      <stop offset="100%" stop-color="#CA8A04"/>
-    </linearGradient>
-    <linearGradient id="spBlue" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2563EB"/>
-      <stop offset="100%" stop-color="#1E3A8A"/>
-    </linearGradient>
-  </defs>
 
-  <!-- 2 NGÔI SAO VÀNG TRÊN ĐẦU -->
-  <polygon points="82,6 86.2,15.5 96.5,16.5 88.7,23.4 91,33.5 82,28.1 73,33.5 75.3,23.4 67.5,16.5 77.8,15.5"
-           fill="url(#spGold)" stroke="#92400E" stroke-width="1.3"/>
-  <polygon points="138,6 142.2,15.5 152.5,16.5 144.7,23.4 147,33.5 138,28.1 129,33.5 131.3,23.4 123.5,16.5 133.8,15.5"
-           fill="url(#spGold)" stroke="#92400E" stroke-width="1.3"/>
-
-  <!-- VƯƠNG MIỆN HOÀNG GIA TÂY BAN NHA -->
-  <path d="M74,66 L68,47 L88,56 L110,41 L132,56 L152,47 L146,66 Z"
-        fill="url(#spGold)" stroke="#92400E" stroke-width="2" stroke-linejoin="round"/>
-  <circle cx="68" cy="45" r="3.5" fill="#FDE047" stroke="#92400E" stroke-width="1.2"/>
-  <circle cx="110" cy="39" r="4" fill="#FDE047" stroke="#92400E" stroke-width="1.2"/>
-  <circle cx="152" cy="45" r="3.5" fill="#FDE047" stroke="#92400E" stroke-width="1.2"/>
-  <rect x="73" y="65" width="74" height="8" rx="3" fill="url(#spRed)" stroke="#92400E" stroke-width="1.5"/>
-  <circle cx="92" cy="69" r="2" fill="#FDE047"/>
-  <circle cx="110" cy="69" r="2.3" fill="#FDE047"/>
-  <circle cx="128" cy="69" r="2" fill="#FDE047"/>
-
-  <!-- HAI CỘT TRỤ HERCULES HAI BÊN -->
-  <rect x="33" y="92" width="12" height="92" rx="3" fill="#F8FAFC" stroke="#92400E" stroke-width="1.8"/>
-  <rect x="29" y="87" width="20" height="6" rx="2" fill="url(#spGold)" stroke="#92400E" stroke-width="1.4"/>
-  <rect x="29" y="182" width="20" height="7" rx="2" fill="url(#spGold)" stroke="#92400E" stroke-width="1.4"/>
-  <path d="M25,118 Q39,112 52,124 L52,134 Q39,122 25,128 Z" fill="url(#spRed)" stroke="#92400E" stroke-width="1.1"/>
-  <path d="M25,148 Q39,142 52,154 L52,164 Q39,152 25,158 Z" fill="url(#spRed)" stroke="#92400E" stroke-width="1.1"/>
-
-  <rect x="175" y="92" width="12" height="92" rx="3" fill="#F8FAFC" stroke="#92400E" stroke-width="1.8"/>
-  <rect x="171" y="87" width="20" height="6" rx="2" fill="url(#spGold)" stroke="#92400E" stroke-width="1.4"/>
-  <rect x="171" y="182" width="20" height="7" rx="2" fill="url(#spGold)" stroke="#92400E" stroke-width="1.4"/>
-  <path d="M195,118 Q181,112 168,124 L168,134 Q181,122 195,128 Z" fill="url(#spRed)" stroke="#92400E" stroke-width="1.1"/>
-  <path d="M195,148 Q181,142 168,154 L168,164 Q181,152 195,158 Z" fill="url(#spRed)" stroke="#92400E" stroke-width="1.1"/>
-
-  <!-- KHIÊN CHÍNH LA ROJA -->
-  <path d="M56,77 L164,77 L164,148 C164,186 138,211 110,223 C82,211 56,186 56,148 Z"
-        fill="url(#spGold)" stroke="#78350F" stroke-width="3.5"/>
-
-  <!-- NỬA TRÊN TRÁI (ĐỎ) -->
-  <path d="M61,82 L110,82 L110,142 L61,142 Z" fill="url(#spRed)"/>
-  <rect x="76" y="102" width="20" height="26" fill="url(#spGold)" stroke="#78350F" stroke-width="1.2"/>
-  <rect x="74" y="96" width="5" height="7" fill="url(#spGold)"/>
-  <rect x="83.5" y="96" width="5" height="7" fill="url(#spGold)"/>
-  <rect x="93" y="96" width="5" height="7" fill="url(#spGold)"/>
-  <rect x="83" y="116" width="6" height="12" rx="3" fill="#1E3A8A"/>
-
-  <!-- NỬA TRÊN PHẢI (TRẮNG BẠC + SƯ TỬ ĐỎ) -->
-  <path d="M110,82 L159,82 L159,142 L110,142 Z" fill="#FFFBEB"/>
-  <circle cx="135" cy="112" r="14" fill="url(#spRed)" opacity="0.9"/>
-  <circle cx="135" cy="112" r="7" fill="url(#spGold)"/>
-
-  <!-- NỬA DƯỚI (SỌC ĐỎ VÀNG ARAGON & NAVARRA) -->
-  <path d="M61,142 L159,142 L159,148 C159,182 135,205 110,217 C85,205 61,182 61,148 Z" fill="url(#spGold)"/>
-  <rect x="73" y="142" width="9" height="53" fill="url(#spRed)"/>
-  <rect x="92" y="142" width="9" height="66" fill="url(#spRed)"/>
-  <rect x="119" y="142" width="9" height="66" fill="url(#spRed)"/>
-  <rect x="138" y="142" width="9" height="53" fill="url(#spRed)"/>
-
-  <!-- KHUNG CHIA CHỮ THẬP KHIÊN -->
-  <line x1="110" y1="82" x2="110" y2="217" stroke="#78350F" stroke-width="2.2"/>
-  <line x1="61" y1="142" x2="159" y2="142" stroke="#78350F" stroke-width="2.2"/>
-
-  <!-- HUY HIỆU TRUNG TÂM BOURBON -->
-  <ellipse cx="110" cy="142" rx="16" ry="20" fill="url(#spBlue)" stroke="url(#spRed)" stroke-width="3"/>
-  <circle cx="105" cy="136" r="3" fill="#FDE047"/>
-  <circle cx="115" cy="136" r="3" fill="#FDE047"/>
-  <circle cx="110" cy="149" r="3.2" fill="#FDE047"/>
-
-  <!-- DẢI RUY BĂNG DƯỚI -->
-  <path d="M68,214 Q110,232 152,214 L147,225 Q110,240 73,225 Z"
-        fill="url(#spRed)" stroke="#FACC15" stroke-width="1.5"/>
-</svg>
-""".strip()
-
-SPAIN_LOGO_B64 = base64.b64encode(SPAIN_LOGO_SVG.encode("utf-8")).decode("utf-8")
-SPAIN_LOGO_URI = f"data:image/svg+xml;base64,{SPAIN_LOGO_B64}"
-
-
-# ==============================================================================
-# ---------- BẢNG MÀU ĐỘNG & CSS TOÀN CỤC --------------------------------------
-# ==============================================================================
 def get_vn_now() -> datetime:
     return datetime.now(timezone(timedelta(hours=7)))
 
 
-def compute_theme_palette(hex_color: str) -> dict:
-    clean = str(hex_color or "#C8102E").strip().lstrip("#")
-    if len(clean) != 6:
-        clean = "C8102E"
+def _hex_to_rgb(hex_str: str) -> tuple:
+    h = str(hex_str or "#0284C7").strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    if len(h) != 6:
+        return (2, 132, 199)
     try:
-        r = int(clean[0:2], 16)
-        g = int(clean[2:4], 16)
-        b = int(clean[4:6], 16)
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
     except Exception:
-        r, g, b = 200, 16, 46
+        return (2, 132, 199)
 
-    # Độ sáng tương đối (WCAG Luminance) để tự động chọn màu chữ tương phản rõ nét
-    luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-    is_dark_theme = luminance < 0.45
 
-    dr, dg, db = max(0, int(r * 0.68)), max(0, int(g * 0.68)), max(0, int(b * 0.68))
-    lr = min(255, int(r + (255 - r) * 0.88))
-    lg = min(255, int(g + (255 - g) * 0.88))
-    lb = min(255, int(b + (255 - b) * 0.88))
+def _rgb_to_hex(rgb: tuple) -> str:
+    r, g, b = [max(0, min(255, int(x))) for x in rgb]
+    return f"#{r:02X}{g:02X}{b:02X}"
 
-    # Các lớp nền động chuyển từ trắng => sắc thái của màu đã chọn
-    bg_main = f"rgb({min(255, int(r + (255 - r) * 0.94))}, {min(255, int(g + (255 - g) * 0.94))}, {min(255, int(b + (255 - b) * 0.94))})"
-    bg_sidebar_top = f"rgb({min(255, int(r + (255 - r) * 0.91))}, {min(255, int(g + (255 - g) * 0.91))}, {min(255, int(b + (255 - b) * 0.91))})"
-    bg_sidebar_bot = f"rgb({min(255, int(r + (255 - r) * 0.84))}, {min(255, int(g + (255 - g) * 0.84))}, {min(255, int(b + (255 - b) * 0.84))})"
-    bg_card = f"rgb({min(255, int(r + (255 - r) * 0.965))}, {min(255, int(g + (255 - g) * 0.965))}, {min(255, int(b + (255 - b) * 0.965))})"
-    bg_input = f"rgb({min(255, int(r + (255 - r) * 0.92))}, {min(255, int(g + (255 - g) * 0.92))}, {min(255, int(b + (255 - b) * 0.92))})"
-    border_tint = f"rgba({r}, {g}, {b}, 0.28)"
-    shadow_tint = f"rgba({r}, {g}, {b}, 0.14)"
 
-    # Màu chữ trên nền màu chủ đạo (banner, nút primary, footer)
-    text_on_primary = "#FFFFFF" if is_dark_theme else "#0F172A"
-    # Màu chữ tiêu đề nổi bật trên nền nhạt
-    accent_text = f"#{dr:02X}{dg:02X}{db:02X}" if luminance < 0.78 else "#78350F"
+def _mix_rgb(rgb: tuple, target_rgb: tuple, ratio: float) -> tuple:
+    r = int(rgb[0] * (1.0 - ratio) + target_rgb[0] * ratio)
+    g = int(rgb[1] * (1.0 - ratio) + target_rgb[1] * ratio)
+    b = int(rgb[2] * (1.0 - ratio) + target_rgb[2] * ratio)
+    return (r, g, b)
+
+
+def _relative_luminance(rgb: tuple) -> float:
+    def _lin(c):
+        v = c / 255.0
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * _lin(rgb[0]) + 0.7152 * _lin(rgb[1]) + 0.0722 * _lin(rgb[2])
+
+
+def build_dynamic_palette(primary_hex: str) -> dict:
+    p_rgb = _hex_to_rgb(primary_hex)
+    dark_rgb = _mix_rgb(p_rgb, (15, 23, 42), 0.58)
+    deep_rgb = _mix_rgb(p_rgb, (0, 0, 0), 0.32)
+    soft_rgb = _mix_rgb(p_rgb, (255, 255, 255), 0.88)
+    light_rgb = _mix_rgb(p_rgb, (255, 255, 255), 0.94)
+    border_rgb = _mix_rgb(p_rgb, (255, 255, 255), 0.72)
+
+    lum = _relative_luminance(p_rgb)
+    contrast_with_white = (1.05) / (lum + 0.05)
+    accent_text_rgb = p_rgb if contrast_with_white >= 4.2 else dark_rgb
 
     return {
-        "primary": f"#{r:02X}{g:02X}{b:02X}",
-        "dark": f"#{dr:02X}{dg:02X}{db:02X}",
-        "light": f"#{lr:02X}{lg:02X}{lb:02X}",
-        "primary_rgb": (r, g, b),
-        "dark_rgb": (dr, dg, db),
-        "light_rgb": (lr, lg, lb),
-        "bg_main": bg_main,
-        "bg_sidebar_top": bg_sidebar_top,
-        "bg_sidebar_bot": bg_sidebar_bot,
-        "bg_card": bg_card,
-        "bg_input": bg_input,
-        "border_tint": border_tint,
-        "shadow_tint": shadow_tint,
-        "text_on_primary": text_on_primary,
-        "accent_text": accent_text,
-        "is_dark_theme": is_dark_theme,
+        "primary": _rgb_to_hex(p_rgb),
+        "primary_rgb": p_rgb,
+        "dark": _rgb_to_hex(dark_rgb),
+        "dark_rgb": dark_rgb,
+        "deep": _rgb_to_hex(deep_rgb),
+        "soft": _rgb_to_hex(soft_rgb),
+        "light": _rgb_to_hex(light_rgb),
+        "light_rgb": light_rgb,
+        "border_tint": _rgb_to_hex(border_rgb),
+        "accent_text": _rgb_to_hex(accent_text_rgb),
     }
 
 
 if "theme_primary_hex" not in st.session_state:
-    st.session_state["theme_primary_hex"] = "#C8102E"
+    st.session_state["theme_primary_hex"] = "#0284C7"
 
-PALETTE = compute_theme_palette(st.session_state["theme_primary_hex"])
+PALETTE = build_dynamic_palette(st.session_state["theme_primary_hex"])
 
 
-def inject_global_css():
-    p = PALETTE
-    r, g, b = p["primary_rgb"]
+def _find_unicode_ttf(bold: bool = False) -> str:
+    cache_key = f"_cached_ttf_bold_{bold}"
+    cached = globals().get(cache_key)
+    if cached and os.path.exists(cached):
+        return cached
+
+    direct_candidates = (
+        [
+            "C:/Windows/Fonts/timesbd.ttf",
+            "C:/Windows/Fonts/arialbd.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+        ]
+        if bold
+        else [
+            "C:/Windows/Fonts/times.ttf",
+            "C:/Windows/Fonts/arial.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        ]
+    )
+    for p_str in direct_candidates:
+        if os.path.exists(p_str):
+            globals()[cache_key] = p_str
+            return p_str
+
+    search_roots = ["/usr/share/fonts", "/usr/local/share/fonts", sys.prefix]
+    target_names = (
+        ["notosans-bold.ttf", "dejavusans-bold.ttf", "liberationsans-bold.ttf", "freesansbold.ttf", "robotobold.ttf"]
+        if bold
+        else ["notosans-regular.ttf", "dejavusans.ttf", "liberationsans-regular.ttf", "freesans.ttf", "robotoregular.ttf"]
+    )
+    for root_dir in search_roots:
+        if not os.path.exists(root_dir):
+            continue
+        for dirpath, _, filenames in os.walk(root_dir):
+            low_map = {fn.lower(): fn for fn in filenames}
+            for tname in target_names:
+                if tname in low_map:
+                    found_p = os.path.join(dirpath, low_map[tname])
+                    globals()[cache_key] = found_p
+                    return found_p
+
+    tmp_name = "LaRoha_NotoSans_Bold.ttf" if bold else "LaRoha_NotoSans_Regular.ttf"
+    tmp_path = os.path.join("/tmp", tmp_name)
+    if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 50000:
+        globals()[cache_key] = tmp_path
+        return tmp_path
+
+    font_urls = (
+        [
+            "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSans/NotoSans-Bold.ttf",
+            "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSans/NotoSans-Bold.ttf",
+        ]
+        if bold
+        else [
+            "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSans/NotoSans-Regular.ttf",
+            "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSans/NotoSans-Regular.ttf",
+        ]
+    )
+    for f_url in font_urls:
+        try:
+            urllib.request.urlretrieve(f_url, tmp_path)
+            if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 50000:
+                globals()[cache_key] = tmp_path
+                return tmp_path
+        except Exception:
+            continue
+    return ""
+
+
+def _load_pil_font(size: int, bold: bool = False):
+    if not HAS_PIL:
+        return None
+    ttf = _find_unicode_ttf(bold=bold) or _find_unicode_ttf(bold=False)
+    if ttf:
+        try:
+            return ImageFont.truetype(ttf, size=size)
+        except Exception:
+            pass
+    try:
+        return ImageFont.load_default(size=size)
+    except Exception:
+        return ImageFont.load_default()
+
+
+def build_spain_crest_png_bytes(size: int = 260, watermark_opacity: float = 1.0) -> bytes:
+    if not HAS_PIL:
+        return b""
+    w, h = size, int(size * 1.12)
+    img = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+    draw = ImageDraw.Draw(img)
+
+    c_red = (200, 16, 46, 255)
+    c_gold = (250, 204, 21, 255)
+    c_dark_gold = (180, 83, 9, 255)
+    c_blue = (30, 58, 138, 255)
+    c_ivory = (255, 251, 235, 255)
+
+    def draw_star(cx, cy, r_out, r_in):
+        pts = []
+        for i in range(10):
+            ang = math.radians(-90 + i * 36)
+            r = r_out if i % 2 == 0 else r_in
+            pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        draw.polygon(pts, fill=c_gold, outline=c_dark_gold)
+
+    draw_star(w * 0.37, h * 0.08, w * 0.065, w * 0.028)
+    draw_star(w * 0.63, h * 0.08, w * 0.065, w * 0.028)
+
+    crown_pts = [
+        (w * 0.33, h * 0.27),
+        (w * 0.30, h * 0.18),
+        (w * 0.40, h * 0.23),
+        (w * 0.50, h * 0.16),
+        (w * 0.60, h * 0.23),
+        (w * 0.70, h * 0.18),
+        (w * 0.67, h * 0.27),
+    ]
+    draw.polygon(crown_pts, fill=c_gold, outline=c_dark_gold)
+    draw.rectangle([w * 0.33, h * 0.27, w * 0.67, h * 0.31], fill=c_red, outline=c_dark_gold)
+
+    draw.rectangle([w * 0.14, h * 0.38, w * 0.20, h * 0.76], fill=c_ivory, outline=c_dark_gold, width=2)
+    draw.rectangle([w * 0.80, h * 0.38, w * 0.86, h * 0.76], fill=c_ivory, outline=c_dark_gold, width=2)
+
+    shield_box = [w * 0.24, h * 0.32, w * 0.76, h * 0.88]
+    draw.rounded_rectangle(shield_box, radius=int(w * 0.16), fill=c_gold, outline=c_dark_gold, width=4)
+
+    draw.rectangle([w * 0.27, h * 0.35, w * 0.50, h * 0.59], fill=c_red)
+    draw.rectangle([w * 0.50, h * 0.35, w * 0.73, h * 0.59], fill=c_ivory)
+    draw.ellipse([w * 0.56, h * 0.42, w * 0.67, h * 0.53], fill=c_red)
+
+    for sx in [0.32, 0.41, 0.54, 0.63]:
+        draw.rectangle([w * sx, h * 0.59, w * (sx + 0.045), h * 0.82], fill=c_red)
+
+    draw.line([(w * 0.50, h * 0.35), (w * 0.50, h * 0.85)], fill=c_dark_gold, width=3)
+    draw.line([(w * 0.27, h * 0.59), (w * 0.73, h * 0.59)], fill=c_dark_gold, width=3)
+    draw.ellipse([w * 0.43, h * 0.51, w * 0.57, h * 0.67], fill=c_blue, outline=c_red, width=3)
+
+    if watermark_opacity < 0.99:
+        f_wm = _load_pil_font(max(14, int(w * 0.068)), bold=True)
+        wm_txt = "LA ROJA COMPANY"
+        bbox_t = draw.textbbox((0, 0), wm_txt, font=f_wm)
+        tw = bbox_t[2] - bbox_t[0]
+        draw.text(((w - tw) / 2.0, h * 0.90), wm_txt, fill=(180, 20, 40, 255), font=f_wm)
+
+        r_ch, g_ch, b_ch, a_ch = img.split()
+        a_ch = a_ch.point(lambda px: int(px * max(0.03, min(1.0, watermark_opacity))))
+        img = Image.merge("RGBA", (r_ch, g_ch, b_ch, a_ch))
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@st.cache_data(show_spinner=False)
+def _get_spain_logo_data_uri() -> str:
+    png_bytes = build_spain_crest_png_bytes(size=220, watermark_opacity=1.0)
+    if png_bytes:
+        return "data:image/png;base64," + base64.b64encode(png_bytes).decode("utf-8")
+    svg_fallback = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="56" fill="#0284C7" stroke="#FACC15" stroke-width="5"/>
+      <text x="60" y="68" text-anchor="middle" fill="#FFFFFF" font-size="28" font-weight="bold">LR</text>
+    </svg>"""
+    return "data:image/svg+xml;base64," + base64.b64encode(svg_fallback.encode("utf-8")).decode("utf-8")
+
+
+SPAIN_LOGO_URI = _get_spain_logo_data_uri()
+
+
+def inject_global_css(pal: dict):
+    p_hex = pal["primary"]
+    p_rgb = pal["primary_rgb"]
+    dark_hex = pal["dark"]
+    deep_hex = pal["deep"]
+    soft_hex = pal["soft"]
+    light_hex = pal["light"]
+    border_hex = pal["border_tint"]
+    accent_txt = pal["accent_text"]
+
     st.markdown(
         f"""
         <style>
-        /* Nền toàn trang & Header động theo màu đã chọn (chuyển từ trắng sang sắc thái màu chọn) */
-        [data-testid="stAppViewContainer"] {{
-            background: linear-gradient(160deg, {p['bg_main']} 0%, {p['light']} 100%) !important;
-            transition: background 0.35s ease !important;
+        .stApp {{
+            background: linear-gradient(155deg, {light_hex} 0%, #FFFFFF 48%, {soft_hex} 100%) !important;
+            color: #0F172A !important;
         }}
-        [data-testid="stHeader"] {{
-            background: rgba({r}, {g}, {b}, 0.06) !important;
-            backdrop-filter: blur(8px);
+        [data-testid="stSidebar"] {{
+            background: linear-gradient(180deg, {soft_hex} 0%, #FFFFFF 42%, {light_hex} 100%) !important;
+            border-right: 1.5px solid {border_hex} !important;
         }}
-        [data-testid="stBottom"], [data-testid="stBottom"] > div {{
-            background: transparent !important;
+        .laroha-header-wrap {{
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 8px 0 6px 0;
         }}
-
-        /* Sidebar sang trọng & chuyển sắc theo màu chủ đạo */
-        section[data-testid="stSidebar"] > div {{
-            background: linear-gradient(180deg, {p['bg_sidebar_top']} 0%, {p['bg_sidebar_bot']} 100%) !important;
-            border-right: 1.5px solid {p['border_tint']} !important;
-            transition: background 0.35s ease !important;
+        .laroha-header-logo {{
+            width: 56px;
+            height: 62px;
+            object-fit: contain;
+            filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.14));
         }}
-
-        /* Khung container / expander / bảng / input đồng bộ màu */
-        div[data-testid="stVerticalBlockBorderWrapper"] {{
-            background: {p['bg_card']} !important;
-            border: 1px solid {p['border_tint']} !important;
-            border-radius: 14px !important;
-            box-shadow: 0 3px 12px {p['shadow_tint']} !important;
+        .laroha-header-title {{
+            font-size: 2.15rem;
+            font-weight: 800;
+            letter-spacing: -0.4px;
+            margin: 0;
+            line-height: 1.15;
+            background: linear-gradient(120deg, {accent_txt} 0%, {p_hex} 62%, {dark_hex} 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
         }}
-        div[data-testid="stExpander"] {{
-            background: {p['bg_card']} !important;
-            border: 1px solid {p['border_tint']} !important;
-            border-radius: 12px !important;
+        .laroha-header-sub {{
+            font-size: 0.92rem;
+            color: #475569;
+            margin-top: 3px;
+            font-weight: 500;
         }}
-        div[data-baseweb="select"] > div,
-        div[data-baseweb="input"] > div,
-        div[data-testid="stTextInput"] input,
-        div[data-testid="stNumberInput"] input,
-        div[data-testid="stChatInput"] > div {{
-            background-color: {p['bg_input']} !important;
-            border-color: {p['border_tint']} !important;
+        .section-banner {{
+            background: linear-gradient(120deg, {p_hex} 0%, {dark_hex} 100%);
+            color: #FFFFFF;
+            padding: 11px 16px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 1.02rem;
+            letter-spacing: 0.2px;
+            box-shadow: 0 4px 12px rgba({p_rgb[0]}, {p_rgb[1]}, {p_rgb[2]}, 0.22);
+            margin-bottom: 12px;
         }}
-
-        /* Thanh Tabs đồng bộ màu chủ đạo */
-        button[data-baseweb="tab"] {{
-            border-radius: 8px 8px 0 0 !important;
-            font-weight: 700 !important;
-        }}
-        button[data-baseweb="tab"][aria-selected="true"] {{
-            color: {p['accent_text']} !important;
-            background: rgba({r}, {g}, {b}, 0.12) !important;
-        }}
-        div[data-baseweb="tab-highlight"] {{
-            background-color: {p['primary']} !important;
-            height: 3px !important;
-        }}
-
-        /* Nút Primary toàn ứng dụng chuyển theo màu đã chọn */
-        button[kind="primary"] {{
-            background: linear-gradient(135deg, {p['primary']} 0%, {p['dark']} 100%) !important;
-            border: 1px solid {p['dark']} !important;
-            color: {p['text_on_primary']} !important;
-            font-weight: 700 !important;
-            box-shadow: 0 3px 10px {p['shadow_tint']} !important;
-            transition: all 0.2s ease !important;
-        }}
-        button[kind="primary"]:hover {{
-            filter: brightness(1.06);
-            transform: translateY(-1px);
-        }}
-        button[kind="secondary"] {{
-            background: {p['bg_card']} !important;
-            border: 1px solid {p['border_tint']} !important;
-            color: {p['accent_text']} !important;
-        }}
-        button[kind="secondary"]:hover {{
-            background: {p['light']} !important;
-            border-color: {p['primary']} !important;
-        }}
-
-        .sb-brand-card {{
-            background: linear-gradient(135deg, {p['light']} 0%, {p['bg_card']} 100%);
-            border: 1.5px solid {p['border_tint']};
-            border-left: 5px solid {p['primary']};
+        .pbi-kpi-card {{
+            background: linear-gradient(145deg, #FFFFFF 0%, {light_hex} 100%);
+            border: 1.5px solid {border_hex};
+            border-top: 4px solid {p_hex};
             border-radius: 14px;
-            padding: 12px 12px;
+            padding: 14px 16px;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+            height: 100%;
+        }}
+        .pbi-kpi-title {{
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            margin-bottom: 6px;
+        }}
+        .pbi-kpi-value {{
+            font-size: 1.55rem;
+            font-weight: 800;
+            color: {accent_txt};
+            line-height: 1.2;
+            margin-bottom: 4px;
+        }}
+        .pbi-kpi-sub {{
+            font-size: 0.78rem;
+            color: #64748B;
+            font-weight: 500;
+        }}
+        .sb-brand-card {{
             display: flex;
             align-items: center;
             gap: 11px;
-            box-shadow: 0 4px 12px {p['shadow_tint']};
+            background: linear-gradient(135deg, #FFFFFF 0%, {soft_hex} 100%);
+            border: 1.5px solid {border_hex};
+            border-radius: 14px;
+            padding: 11px 12px;
             margin-bottom: 10px;
+            box-shadow: 0 4px 12px rgba({p_rgb[0]}, {p_rgb[1]}, {p_rgb[2]}, 0.12);
         }}
         .sb-brand-card img {{
-            width: 42px;
-            height: 46px;
+            width: 44px;
+            height: 49px;
             object-fit: contain;
-            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.14));
+            flex-shrink: 0;
         }}
         .sb-brand-name {{
-            font-size: 1.12rem;
-            font-weight: 900;
-            color: {p['accent_text']};
+            font-size: 0.98rem;
+            font-weight: 800;
+            color: {accent_txt};
             line-height: 1.15;
         }}
         .sb-brand-sub {{
-            font-size: 0.76rem;
-            font-weight: 700;
-            color: {p['accent_text']};
-            opacity: 0.85;
+            font-size: 0.74rem;
+            color: #475569;
+            font-weight: 600;
             margin-top: 2px;
         }}
         .sb-status-pill {{
             display: inline-block;
             margin-top: 4px;
-            font-size: 0.68rem;
-            font-weight: 700;
-            color: {p['text_on_primary']};
-            background: {p['primary']};
-            border: 1px solid {p['dark']};
             padding: 1px 8px;
             border-radius: 999px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            background: {light_hex};
+            color: {accent_txt};
+            border: 1px solid {border_hex};
         }}
-
         .sb-pulse-card {{
-            background: {p['bg_card']};
-            border: 1px solid {p['border_tint']};
+            background: rgba(255, 255, 255, 0.86);
+            border: 1px solid {border_hex};
+            border-left: 4px solid {p_hex};
             border-radius: 12px;
-            padding: 10px 12px;
-            margin: 8px 0 10px 0;
-            box-shadow: 0 2px 6px {p['shadow_tint']};
+            padding: 9px 11px;
+            margin: 8px 0 12px 0;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
         }}
         .sb-pulse-row {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 0.78rem;
-            color: #1E293B;
-            padding: 3px 0;
+            font-size: 0.77rem;
+            color: #334155;
+            padding: 2px 0;
         }}
         .sb-pulse-badge {{
             font-weight: 700;
-            color: {p['accent_text']};
-            background: {p['light']};
-            border: 1px solid {p['border_tint']};
+            color: {accent_txt};
+            background: {light_hex};
             padding: 1px 7px;
             border-radius: 6px;
             font-size: 0.73rem;
         }}
-
         .sb-footer-card {{
-            margin-top: 18px;
-            background: linear-gradient(90deg, {p['dark']} 0%, {p['primary']} 100%);
-            color: {p['text_on_primary']};
-            border-radius: 10px;
-            padding: 9px 12px;
+            margin-top: 14px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: linear-gradient(125deg, {dark_hex} 0%, {deep_hex} 100%);
+            color: #FFFFFF;
             text-align: center;
             font-size: 0.75rem;
             font-weight: 700;
-            letter-spacing: 0.3px;
-            box-shadow: 0 3px 10px {p['shadow_tint']};
+            box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
         }}
-
-        /* Header thương hiệu La Roha Agent */
-        .laroha-header-wrap {{
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            padding: 6px 0 4px 0;
+        [data-testid="stSidebar"] .stButton > button {{
+            border-radius: 10px !important;
+            font-weight: 600 !important;
+            transition: all 0.16s ease !important;
         }}
-        .laroha-header-logo {{
-            width: 58px;
-            height: 64px;
-            object-fit: contain;
-            filter: drop-shadow(0 3px 6px rgba(0,0,0,0.16));
-        }}
-        .laroha-header-title {{
-            font-size: 2.05rem;
-            font-weight: 800;
-            color: {p['accent_text']};
-            line-height: 1.15;
-            margin: 0;
-        }}
-        .laroha-header-sub {{
-            font-size: 0.92rem;
-            font-weight: 600;
-            color: #334155;
-            margin-top: 2px;
-        }}
-
-        /* Banner phân khu */
-        .section-banner {{
-            background: linear-gradient(90deg, {p['primary']} 0%, {p['dark']} 100%);
-            color: {p['text_on_primary']};
-            padding: 10px 16px;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 1.02rem;
-            margin-bottom: 12px;
-            box-shadow: 0 2px 8px {p['shadow_tint']};
-        }}
-
-        /* KPI Cards */
-        .pbi-kpi-card {{
-            background: linear-gradient(135deg, {p['light']} 0%, {p['bg_card']} 100%);
-            border-left: 5px solid {p['primary']};
-            border-top: 1px solid {p['border_tint']};
-            border-right: 1px solid {p['border_tint']};
-            border-bottom: 1px solid {p['border_tint']};
-            border-radius: 10px;
-            padding: 12px 14px;
-            box-shadow: 0 2px 8px {p['shadow_tint']};
-        }}
-        .pbi-kpi-title {{
-            font-size: 0.80rem;
-            font-weight: 700;
-            color: #334155;
-            margin-bottom: 4px;
-        }}
-        .pbi-kpi-value {{
-            font-size: 1.38rem;
-            font-weight: 800;
-            color: {p['accent_text']};
-            line-height: 1.2;
-        }}
-        .pbi-kpi-sub {{
-            font-size: 0.76rem;
-            color: #475569;
-            margin-top: 4px;
-        }}
-
-        /* Thẻ Pháp y Dữ liệu & Issues */
-        .forensic-audit-bar {{
-            background: {p['bg_card']};
-            border: 1px solid {p['border_tint']};
-            border-left: 5px solid {p['primary']};
-            border-radius: 9px;
-            padding: 9px 13px;
-            margin-bottom: 10px;
-            font-size: 0.86rem;
-            color: #1E293B;
+        [data-testid="stSidebar"] .stButton > button:hover {{
+            border-color: {p_hex} !important;
+            transform: translateY(-1px);
         }}
         .forensic-issue-box {{
-            border-radius: 10px;
-            padding: 12px 14px;
-            margin-bottom: 10px;
+            background: #FFFFFF;
             border: 1px solid #E2E8F0;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+            border-left: 5px solid #0284C7;
+            border-radius: 12px;
+            padding: 12px 15px;
+            margin: 8px 0;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
         }}
-        .forensic-critical {{
-            background: linear-gradient(180deg, #FEF2F2 0%, #FFFBFB 100%);
-            border-left: 5px solid #DC2626;
-        }}
-        .forensic-high {{
-            background: linear-gradient(180deg, #FFF7ED 0%, #FFFDFB 100%);
-            border-left: 5px solid #EA580C;
-        }}
-        .forensic-medium {{
-            background: linear-gradient(180deg, #FEFCE8 0%, #FEFDF8 100%);
-            border-left: 5px solid #CA8A04;
+        .forensic-critical {{ border-left-color: #DC2626 !important; background: #FFF5F5 !important; }}
+        .forensic-high {{ border-left-color: #EA580C !important; background: #FFF7ED !important; }}
+        .forensic-medium {{ border-left-color: #D97706 !important; background: #FFFBEB !important; }}
+        .forensic-audit-bar {{
+            background: {light_hex};
+            border: 1px solid {border_hex};
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-bottom: 10px;
+            font-size: 0.88rem;
+            color: #0F172A;
         }}
         .forensic-fp-box {{
-            background: #F5F3FF;
-            border: 1px dashed #8B5CF6;
-            border-left: 5px solid #7C3AED;
-            border-radius: 9px;
-            padding: 10px 13px;
-            margin-top: 8px;
+            background: #F8FAFC;
+            border: 1px dashed #94A3B8;
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-top: 10px;
             font-size: 0.86rem;
-            color: #3B0764;
+            color: #334155;
         }}
         .forensic-takeaway-box {{
-            background: #ECFDF5;
-            border: 1px solid #6EE7B7;
-            border-left: 5px solid #059669;
-            border-radius: 9px;
-            padding: 10px 13px;
-            margin-top: 8px;
+            background: linear-gradient(120deg, {soft_hex} 0%, #FFFFFF 100%);
+            border: 1px solid {border_hex};
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-top: 10px;
             font-size: 0.88rem;
-            color: #064E3B;
+            color: #0F172A;
         }}
-
-        /* Khung xem trước báo cáo chuẩn doanh nghiệp */
         .report-preview-sheet {{
             position: relative;
-            background: {p['bg_card']};
-            border: 1px solid {p['border_tint']};
-            border-top: 6px solid {p['primary']};
-            border-radius: 12px;
-            padding: 26px 28px;
-            box-shadow: 0 6px 22px {p['shadow_tint']};
+            background: #FFFFFF;
+            border: 1.5px solid {border_hex};
+            border-radius: 14px;
+            padding: 28px 32px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
             overflow: hidden;
         }}
         .report-preview-watermark {{
@@ -528,427 +531,327 @@ def inject_global_css():
             pointer-events: none;
             z-index: 0;
         }}
-        </style>
-        """,
-        unsafe_allow_html=True
-    )
 
-
-inject_global_css()
-
-
-# ==============================================================================
-# ---------- ĐĂNG NHẬP 1 MẬT KHẨU ("lamineyamal") + GIAO DIỆN CHÀO CAO CẤP ------
-# ==============================================================================
-STRICT_SINGLE_PASSWORD = "lamineyamal"
-
-
-def check_app_authentication() -> bool:
-    if st.session_state.get("is_authenticated"):
-        return True
-
-    st.markdown(
-        """
-        <style>
-        [data-testid="stAppViewContainer"] {
-            background:
-                radial-gradient(circle at 18% 20%, rgba(250, 204, 21, 0.22) 0%, transparent 42%),
-                radial-gradient(circle at 82% 80%, rgba(225, 29, 72, 0.30) 0%, transparent 48%),
-                linear-gradient(135deg, #2A050B 0%, #6B0F1A 45%, #881337 78%, #450A0A 100%) !important;
-        }
-        [data-testid="stHeader"] {
-            background: transparent !important;
-        }
-        [data-testid="stSidebar"] {
-            display: none !important;
-        }
-        div[data-testid="stVerticalBlockBorderWrapper"] {
-            background: rgba(255, 255, 255, 0.94) !important;
-            backdrop-filter: blur(18px) !important;
-            -webkit-backdrop-filter: blur(18px) !important;
-            border: 1.5px solid rgba(250, 204, 21, 0.75) !important;
-            border-radius: 22px !important;
-            box-shadow:
-                0 24px 60px rgba(0, 0, 0, 0.45),
-                0 0 32px rgba(250, 204, 21, 0.22) !important;
-            padding: 18px 22px 22px 22px !important;
-        }
-        .laroha-login-crest-ring {
+        /* Màn hình chờ xử lý file: khung tròn logo + dòng xanh quét kiểu CH Play */
+        .laroha-file-loader-wrap {{
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 26px 18px;
+            margin: 10px 0 14px 0;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(14, 165, 233, 0.35);
+            box-shadow: 0 10px 28px rgba(2, 132, 199, 0.14);
+        }}
+        .laroha-circle-stage {{
+            position: relative;
             width: 112px;
             height: 112px;
-            margin: 0 auto 12px auto;
             border-radius: 50%;
-            background: radial-gradient(circle, #FFFBEB 0%, #FEF3C7 70%, #FDE68A 100%);
-            border: 2.5px solid #F59E0B;
-            box-shadow:
-                0 0 0 5px rgba(250, 204, 21, 0.22),
-                0 10px 24px rgba(180, 83, 9, 0.28);
+            overflow: hidden;
+            background: radial-gradient(circle, #FFFFFF 55%, #E0F2FE 100%);
+            border: 3px solid #0284C7;
+            box-shadow: 0 0 0 5px rgba(14, 165, 233, 0.18), 0 8px 20px rgba(2, 132, 199, 0.25);
             display: flex;
             align-items: center;
             justify-content: center;
-        }
-        .laroha-login-crest-ring img {
-            width: 78px;
-            height: 86px;
+        }}
+        .laroha-circle-stage img {{
+            width: 72px;
+            height: 80px;
             object-fit: contain;
-        }
-        .laroha-login-title {
-            font-size: 2.15rem;
-            font-weight: 900;
-            letter-spacing: 0.6px;
-            background: linear-gradient(90deg, #991B1B 0%, #C8102E 55%, #B45309 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            line-height: 1.15;
-            margin-bottom: 4px;
-        }
-        .laroha-login-company {
-            display: inline-block;
-            font-size: 0.82rem;
-            font-weight: 700;
-            letter-spacing: 1.4px;
-            text-transform: uppercase;
-            color: #92400E;
-            background: #FEF3C7;
-            border: 1px solid #FCD34D;
-            padding: 3px 12px;
-            border-radius: 999px;
-            margin-bottom: 14px;
-        }
-        div[data-testid="stTextInput"] input {
-            border-radius: 12px !important;
-            border: 1.5px solid #CBD5E1 !important;
-            background-color: #F8FAFC !important;
-            padding: 10px 14px !important;
-            font-size: 0.98rem !important;
-            transition: all 0.2s ease !important;
-        }
-        div[data-testid="stTextInput"] input:focus {
-            border-color: #C8102E !important;
-            background-color: #FFFFFF !important;
-            box-shadow: 0 0 0 3px rgba(200, 16, 46, 0.16) !important;
-        }
-        div[data-testid="stButton"] button {
-            border-radius: 12px !important;
-            background: linear-gradient(135deg, #C8102E 0%, #991B1B 100%) !important;
-            border: 1px solid #FACC15 !important;
-            color: #FFFFFF !important;
-            font-size: 1.08rem !important;
-            height: 42px !important;
-            box-shadow: 0 4px 12px rgba(200, 16, 46, 0.28) !important;
-            transition: all 0.2s ease !important;
-        }
-        div[data-testid="stButton"] button:hover {
-            background: linear-gradient(135deg, #E11D48 0%, #B91C1C 100%) !important;
-            transform: translateY(-1px);
-            box-shadow: 0 6px 16px rgba(200, 16, 46, 0.38) !important;
-        }
+            z-index: 1;
+        }}
+        .laroha-circle-stage::after {{
+            content: "";
+            position: absolute;
+            top: -30%;
+            left: -130%;
+            width: 65%;
+            height: 160%;
+            background: linear-gradient(
+                90deg,
+                rgba(56, 189, 248, 0) 0%,
+                rgba(14, 165, 233, 0.45) 45%,
+                rgba(125, 211, 252, 0.92) 50%,
+                rgba(14, 165, 233, 0.45) 55%,
+                rgba(56, 189, 248, 0) 100%
+            );
+            transform: rotate(22deg);
+            animation: larohaBlueSweep 1.25s ease-in-out infinite;
+            z-index: 2;
+            pointer-events: none;
+        }}
+        @keyframes larohaBlueSweep {{
+            0%   {{ left: -130%; }}
+            100% {{ left: 165%; }}
+        }}
+        .laroha-loader-title {{
+            margin-top: 12px;
+            font-size: 0.96rem;
+            font-weight: 800;
+            color: #0369A1;
+        }}
+        .laroha-loader-sub {{
+            font-size: 0.80rem;
+            color: #475569;
+            margin-top: 2px;
+        }}
         </style>
         """,
         unsafe_allow_html=True
     )
 
-    st.markdown("<br><br><br>", unsafe_allow_html=True)
-    _, col_mid, _ = st.columns([1.15, 1.35, 1.15])
-    with col_mid:
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <div style="text-align:center; padding-top: 4px;">
-                    <div class="laroha-login-crest-ring">
-                        <img src="{SPAIN_LOGO_URI}" alt="La Roha 2 Stars"/>
-                    </div>
-                    <div class="laroha-login-title">La Roha</div>
-                    <div class="laroha-login-company">La Roja Company</div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
 
-            c_pwd, c_search = st.columns([4.4, 1.0], gap="small")
-            with c_pwd:
-                pwd_val = st.text_input(
-                    "Mật khẩu truy cập",
-                    type="password",
-                    placeholder="Nhập mật khẩu truy cập...",
-                    label_visibility="collapsed",
-                    key="laroha_strict_pwd_input"
-                )
-            with c_search:
-                clicked_search = st.button(
-                    "🔍",
-                    key="laroha_pwd_search_btn",
-                    help="Bấm kính lúp để xác nhận đăng nhập",
-                    use_container_width=True
-                )
-
-            if clicked_search or pwd_val:
-                entered = str(pwd_val or "").strip()
-                if entered == STRICT_SINGLE_PASSWORD:
-                    st.session_state["is_authenticated"] = True
-                    st.rerun()
-                elif clicked_search:
-                    st.error("Mật khẩu không chính xác. Vui lòng nhập đúng mật khẩu hệ thống!")
-
-            st.markdown(
-                """
-                <div style="text-align:center; font-size:0.78rem; color:#64748B; margin-top:10px;">
-                    🔒 Hệ thống Phân tích Dữ liệu Nội bộ • Bấm <strong>🔍</strong> hoặc nhấn <strong>Enter</strong>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-    return False
+inject_global_css(PALETTE)
 
 
-if not check_app_authentication():
-    st.stop()
+def _sanitize_sql_name(raw_name: str, fallback: str) -> str:
+    s = re.sub(r"[^0-9A-Za-z_]", "_", str(raw_name or "").strip())
+    s = re.sub(r"_+", "_", s).strip("_")
+    if not s or s[0].isdigit():
+        s = f"{fallback}_{s}" if s else fallback
+    return s[:48]
 
 
-# ==============================================================================
-# ---------- ĐỌC & XỬ LÝ DỮ LIỆU EXCEL / CSV / SQLITE --------------------------
-# ==============================================================================
-def _clean_dataframe_columns(df: pd.DataFrame) -> pd.DataFrame:
-    df = df.copy()
-    raw_cols = [str(c).strip() if str(c).strip() else f"Col_{i+1}" for i, c in enumerate(df.columns)]
+def _normalize_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    out.dropna(how="all", inplace=True)
+    out.dropna(axis=1, how="all", inplace=True)
+    new_cols = []
     seen = {}
-    unique_cols = []
-    for c in raw_cols:
-        if c in seen:
-            seen[c] += 1
-            unique_cols.append(f"{c}_{seen[c]}")
+    for idx, c in enumerate(out.columns):
+        cname = str(c).strip()
+        if not cname or cname.lower().startswith("unnamed:"):
+            cname = f"cot_{idx + 1}"
+        if cname in seen:
+            seen[cname] += 1
+            cname = f"{cname}_{seen[cname]}"
         else:
-            seen[c] = 1
-            unique_cols.append(c)
-    df.columns = unique_cols
-    df = df.dropna(how="all").reset_index(drop=True)
-    return df
+            seen[cname] = 1
+        new_cols.append(cname)
+    out.columns = new_cols
+
+    for col in out.columns:
+        if out[col].dtype == object:
+            s_non_null = out[col].dropna().astype(str).str.strip()
+            if len(s_non_null) > 0:
+                cleaned_num = (
+                    s_non_null
+                    .str.replace(r"[₫$€£¥,\s]", "", regex=True)
+                    .str.replace(r"%$", "", regex=True)
+                )
+                conv_num = pd.to_numeric(cleaned_num, errors="coerce")
+                if conv_num.notna().mean() >= 0.85:
+                    full_cleaned = (
+                        out[col].astype(str).str.strip()
+                        .str.replace(r"[₫$€£¥,\s]", "", regex=True)
+                        .str.replace(r"%$", "", regex=True)
+                    )
+                    out[col] = pd.to_numeric(full_cleaned, errors="coerce")
+    return out.reset_index(drop=True)
 
 
 @st.cache_data(show_spinner=False)
-def parse_uploaded_file(file_bytes: bytes, filename: str) -> dict:
-    ext = Path(filename).suffix.lower()
+def parse_uploaded_file(raw_bytes: bytes, filename: str) -> dict:
+    ext = os.path.splitext(str(filename).lower())[1]
     tables = {}
     if ext == ".csv":
         df_csv = None
         for enc in ["utf-8-sig", "utf-8", "cp1258", "latin1"]:
             try:
-                df_csv = pd.read_csv(io.BytesIO(file_bytes), encoding=enc, sep=None, engine="python")
+                df_csv = pd.read_csv(io.BytesIO(raw_bytes), encoding=enc)
                 break
             except Exception:
                 continue
         if df_csv is None:
-            df_csv = pd.read_csv(io.BytesIO(file_bytes), errors="ignore")
-        tbl_name = Path(filename).stem[:32] or "Data_CSV"
-        tables[tbl_name] = _clean_dataframe_columns(df_csv)
+            df_csv = pd.read_csv(io.BytesIO(raw_bytes), encoding_errors="replace")
+        norm_df = _normalize_dataframe(df_csv)
+        if not norm_df.empty:
+            tname = _sanitize_sql_name(os.path.splitext(filename)[0], "bang_du_lieu")
+            tables[tname] = norm_df
     else:
-        xls = pd.ExcelFile(io.BytesIO(file_bytes))
-        for sheet in xls.sheet_names:
-            df_sh = xls.parse(sheet)
-            cleaned = _clean_dataframe_columns(df_sh)
-            if not cleaned.empty:
-                tables[str(sheet).strip()[:32]] = cleaned
+        excel_file = pd.ExcelFile(io.BytesIO(raw_bytes))
+        for idx, sheet in enumerate(excel_file.sheet_names):
+            raw_sh = excel_file.parse(sheet)
+            norm_sh = _normalize_dataframe(raw_sh)
+            if not norm_sh.empty:
+                tname = _sanitize_sql_name(sheet, f"sheet_{idx + 1}")
+                if tname in tables:
+                    tname = f"{tname}_{idx + 1}"
+                tables[tname] = norm_sh
     return tables
 
 
 @st.cache_data(show_spinner=False)
 def load_default_sqlite_tables() -> dict:
-    tables = {}
-    for db_file in sorted(Path(".").glob("*.db")) + sorted(Path(".").glob("*.sqlite")):
-        try:
-            conn = sqlite3.connect(str(db_file))
-            cur = conn.cursor()
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
-            for (tname,) in cur.fetchall():
-                df_t = pd.read_sql_query(f'SELECT * FROM "{tname}"', conn)
-                if not df_t.empty:
-                    tables[tname] = _clean_dataframe_columns(df_t)
-            conn.close()
-            if tables:
-                return tables
-        except Exception:
-            continue
-    return tables
+    for cand in ["data.db", "database.db", "sample.db", "app.db"]:
+        if os.path.exists(cand):
+            try:
+                conn = sqlite3.connect(cand)
+                tbl_names = [
+                    r[0] for r in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+                    ).fetchall()
+                ]
+                out = {}
+                for t in tbl_names:
+                    df_t = pd.read_sql_query(f'SELECT * FROM "{t}" LIMIT 5000', conn)
+                    norm_t = _normalize_dataframe(df_t)
+                    if not norm_t.empty:
+                        out[_sanitize_sql_name(t, "bang_db")] = norm_t
+                conn.close()
+                if out:
+                    return out
+            except Exception:
+                pass
+    return {}
 
 
 def _is_id_like(col_name: str) -> bool:
     low = str(col_name).lower().strip()
-    return any(tok in low for tok in ["id", "mã", "ma_", "code", "stt", "index", "phone", "sđt", "sdt", "zip"])
+    return bool(re.search(r"(^|_)(id|code|ma|mã|sku|stt|key|index|no|num)(_|$)", low)) or low in {
+        "id", "code", "stt", "index", "ma", "mã"
+    }
 
 
 def classify_table_columns(df: pd.DataFrame) -> dict:
     metrics, categories, dates, ids = [], [], [], []
     for col in df.columns:
+        s = df[col]
         low = str(col).lower()
-        if any(k in low for k in ["date", "ngày", "ngay", "tháng", "thang", "month", "year", "năm", "quarter", "quý", "time"]):
+        if pd.api.types.is_datetime64_any_dtype(s) or any(
+            k in low for k in ["date", "time", "ngày", "ngay", "tháng", "month", "năm", "year", "quý", "quarter"]
+        ):
             dates.append(col)
-        elif pd.api.types.is_numeric_dtype(df[col]):
-            if _is_id_like(col):
-                ids.append(col)
-            else:
-                metrics.append(col)
+        elif _is_id_like(col):
+            ids.append(col)
+        elif pd.api.types.is_numeric_dtype(s):
+            metrics.append(col)
         else:
-            if _is_id_like(col) and df[col].nunique() > max(15, int(len(df) * 0.7)):
-                ids.append(col)
-            else:
-                categories.append(col)
+            categories.append(col)
     return {"metrics": metrics, "categories": categories, "dates": dates, "ids": ids}
 
 
 def suggest_pivot_configurations(df: pd.DataFrame) -> list:
     cls = classify_table_columns(df)
-    dims = cls["categories"] + cls["dates"]
-    metrics = cls["metrics"]
+    cats = cls["categories"]
+    dates = cls["dates"]
+    mets = [m for m in cls["metrics"] if not _is_id_like(m)] or cls["metrics"]
     suggestions = []
-    if not dims:
-        return suggestions
 
-    val_col = metrics[0] if metrics else df.columns[0]
-    agg_type = "Tổng (Sum)" if metrics else "Đếm (Count)"
-
-    suggestions.append({
-        "label": f"📊 {val_col} theo {dims[0]}",
-        "rows": [dims[0]],
-        "cols": [],
-        "val": val_col,
-        "agg": agg_type
-    })
-    if len(dims) >= 2:
+    if cats and mets:
         suggestions.append({
-            "label": f"🔀 Ma trận {dims[0]} × {dims[1]}",
-            "rows": [dims[0]],
-            "cols": [dims[1]],
-            "val": val_col,
-            "agg": agg_type
+            "label": f"✨ Gợi ý 1: Tổng {mets[0]} theo {cats[0]}",
+            "rows": [cats[0]],
+            "cols": [cats[1]] if len(cats) > 1 and df[cats[1]].nunique() <= 8 else [],
+            "val": mets[0],
+            "agg": "Tổng (Sum)"
         })
-    if len(metrics) >= 2:
+    if dates and mets:
         suggestions.append({
-            "label": f"📈 {metrics[1]} theo {dims[0]}",
-            "rows": [dims[0]],
-            "cols": [],
-            "val": metrics[1],
+            "label": f"📈 Gợi ý 2: Xu hướng {mets[0]} theo {dates[0]}",
+            "rows": [dates[0]],
+            "cols": [cats[0]] if cats and df[cats[0]].nunique() <= 6 else [],
+            "val": mets[0],
+            "agg": "Tổng (Sum)"
+        })
+    if len(cats) >= 2 and mets:
+        suggestions.append({
+            "label": f"🧩 Gợi ý 3: Ma trận {cats[0]} × {cats[1]} ({mets[0]})",
+            "rows": [cats[0]],
+            "cols": [cats[1]] if df[cats[1]].nunique() <= 10 else [],
+            "val": mets[0],
             "agg": "Tổng (Sum)"
         })
     return suggestions[:3]
 
 
-def build_chart_spec_from_df(df: pd.DataFrame, title: str, section: str = "Pivot Table") -> dict:
+def build_chart_spec_from_df(df: pd.DataFrame, title: str, section: str = "Pivot Chart"):
     if df is None or df.empty or len(df.columns) < 2:
-        return {}
-    num_cols = df.select_dtypes(include="number").columns.tolist()
+        return None
+    work = df[df.iloc[:, 0].astype(str).str.strip().str.lower() != "tổng cộng"].copy()
+    if work.empty:
+        work = df.copy()
+    x_col = work.columns[0]
+    num_cols = [c for c in work.columns[1:] if pd.api.types.is_numeric_dtype(work[c])]
     if not num_cols:
-        return {}
-    non_num = [c for c in df.columns if c not in num_cols]
-    x_col = non_num[0] if non_num else df.columns[0]
+        for c in work.columns[1:]:
+            conv = pd.to_numeric(work[c], errors="coerce")
+            if conv.notna().sum() > 0:
+                work[c] = conv
+                num_cols.append(c)
+    if not num_cols:
+        return None
     y_col = num_cols[0]
-    c_type = "Line" if any(k in x_col.lower() for k in ["tháng", "month", "date", "ngày", "năm", "quarter", "quý"]) else "Bar"
+    plot_df = work[[x_col, y_col]].dropna().head(15)
+    if plot_df.empty:
+        return None
     return {
         "title": title,
         "section": section,
-        "chart_type": c_type,
-        "x_col": x_col,
-        "y_col": y_col,
+        "chart_type": "Bar",
+        "x_col": str(x_col),
+        "y_col": str(y_col),
         "color_col": None,
-        "records": df.head(25).to_dict(orient="records")
+        "records": plot_df.to_dict(orient="records")
     }
 
 
-# ==============================================================================
-# ---------- ĐỘNG CƠ "DATA DETECTIVE" PYTHON THUẦN (0 API CALL) ----------------
-# ==============================================================================
 DOMAIN_PROFILES = [
     {
-        "industry": "Khách sạn, Lưu trú & Nền tảng Đặt phòng (Hospitality / OTA)",
-        "keywords": [
-            "hotel", "adr", "lead_time", "arrival", "check_in", "check_out", "stays_in_weekend",
-            "stays_in_week", "adults", "children", "babies", "meal", "room_type", "reserved_room",
-            "assigned_room", "booking", "reservation", "guest", "deposit_type", "market_segment",
-            "khách sạn", "đặt phòng", "lưu trú", "loại phòng"
-        ],
-        "system_single": "Hệ thống Quản lý Khách sạn nội bộ (PMS — Property Management System)",
-        "system_multi": "Nền tảng Đặt phòng Trực tuyến (OTA) hoặc Hệ thống Quản lý Chuỗi Khách sạn Đa chi nhánh (Central Reservation System)",
-        "event_desc": "một lượt đặt phòng (booking/reservation) của khách lưu trú, từ thời điểm tạo đơn đặt trước đến khi nhận phòng, sử dụng dịch vụ hoặc hủy phòng"
+        "industry": "Thương mại Điện tử & Bán lẻ Đa kênh (E-Commerce & Retail)",
+        "keywords": ["order", "cart", "sku", "product", "item", "gmv", "checkout", "voucher", "coupon", "shipping", "ship", "đơn", "giỏ", "sản phẩm", "khuyến mãi", "vận chuyển"],
+        "system_single": "Hệ thống POS & Quản lý Bán hàng nội bộ",
+        "system_multi": "Nền tảng Thương mại Điện tử / Marketplace đa gian hàng",
+        "event_desc": "một đơn hàng, giỏ hàng hoặc dòng chi tiết sản phẩm trong giao dịch mua bán"
     },
     {
-        "industry": "Thương mại Điện tử & Bán lẻ Đa kênh (E-commerce / Retail)",
-        "keywords": [
-            "gmv", "sku", "cart", "shipping", "order", "product", "category", "sub_category",
-            "quantity", "qty", "discount", "voucher", "unit_price", "sales", "revenue", "profit",
-            "store", "pos", "invoice", "item", "brand", "đơn hàng", "sản phẩm", "doanh thu", "lợi nhuận", "chiết khấu"
-        ],
-        "system_single": "Hệ thống Bán hàng tại quầy / Quản lý Bán lẻ (POS / Retail ERP)",
-        "system_multi": "Sàn Thương mại Điện tử (E-commerce Marketplace) hoặc Hệ thống Bán lẻ Đa chi nhánh (Omnichannel OMS)",
-        "event_desc": "một giao dịch mua hàng hoặc dòng chi tiết đơn hàng (order line-item) ghi nhận sản phẩm, số lượng, giá bán, chiết khấu và kết quả doanh thu/lợi nhuận"
+        "industry": "Tài chính, Ngân hàng & Bảo hiểm (BFSI / FinTech)",
+        "keywords": ["loan", "credit", "debit", "balance", "interest", "apr", "default", "fraud", "claim", "policy", "account", "txn", "vay", "tín dụng", "số dư", "lãi suất", "rủi ro"],
+        "system_single": "Core Banking / Hệ thống Quản trị Tín dụng nội bộ",
+        "system_multi": "Nền tảng Tài chính số / Hệ thống Đối soát đa đối tác",
+        "event_desc": "một giao dịch tài chính, khoản vay, hợp đồng bảo hiểm hoặc sự kiện kiểm soát rủi ro"
     },
     {
-        "industry": "Phần mềm SaaS & Dịch vụ Viễn thông Thuê bao (SaaS / Telecom Subscription)",
-        "keywords": [
-            "arpu", "tenure", "contract", "churn", "subscription", "plan", "mrr", "arr",
-            "monthly_charges", "total_charges", "internet_service", "tech_support", "streaming",
-            "paperless_billing", "gói cước", "thuê bao", "rời bỏ"
-        ],
-        "system_single": "Hệ thống Quản lý Thuê bao & Chăm sóc Khách hàng (Subscription Billing & CRM)",
-        "system_multi": "Nền tảng Dịch vụ Số / Viễn thông Đa gói cước (Telco / SaaS CRM)",
-        "event_desc": "hồ sơ vòng đời sử dụng dịch vụ của một thuê bao/tài khoản, theo dõi thời gian gắn bó (tenure), gói cước sử dụng và trạng thái duy trì hay rời bỏ (churn)"
+        "industry": "Logistics, Chuỗi cung ứng & Kho vận (Logistics & Supply Chain)",
+        "keywords": ["shipment", "tracking", "warehouse", "inventory", "stock", "carrier", "delivery", "eta", "lead_time", "route", "kho", "tồn kho", "giao hàng", "vận đơn", "chuyến"],
+        "system_single": "Hệ thống Quản lý Kho & Điều phối Vận tải (WMS/TMS)",
+        "system_multi": "Nền tảng Điều phối Logistics đa kho / đa đơn vị vận chuyển",
+        "event_desc": "một chuyến hàng, vận đơn giao nhận hoặc biến động tồn kho tại điểm/kho"
     },
     {
-        "industry": "Tài chính, Ngân hàng & Tín dụng (Banking / FinTech / Credit Risk)",
-        "keywords": [
-            "credit_score", "default", "loan", "balance", "interest", "transaction", "fraud",
-            "income", "debt", "card", "payment", "principal", "limit", "account",
-            "tín dụng", "khoản vay", "giao dịch", "số dư", "gian lận", "lãi suất"
-        ],
-        "system_single": "Hệ thống Ngân hàng Lõi / Quản trị Rủi ro Tín dụng (Core Banking / Credit Engine)",
-        "system_multi": "Nền tảng Tài chính Số / Ví Điện tử Đa đối tác (FinTech Payment Gateway)",
-        "event_desc": "một hồ sơ tín dụng hoặc giao dịch tài chính ghi nhận năng lực trả nợ, hạn mức, lịch sử thanh toán và tín hiệu rủi ro nợ xấu/gian lận"
+        "industry": "SaaS, Sản phẩm Số & Tăng trưởng Người dùng (SaaS & Product Analytics)",
+        "keywords": ["user", "session", "churn", "subscription", "mrr", "arr", "dau", "mau", "retention", "signup", "funnel", "event", "người dùng", "phiên", "gia hạn"],
+        "system_single": "Product Analytics & Hệ thống Quản trị Thuê bao (CRM/Billing)",
+        "system_multi": "Nền tảng SaaS Multi-tenant phục vụ nhiều tổ chức/khách hàng",
+        "event_desc": "một phiên tương tác, sự kiện hành vi người dùng hoặc chu kỳ thuê bao dịch vụ"
     },
     {
-        "industry": "Quản trị Nhân sự & Hiệu suất Tổ chức (HR Analytics / Workforce)",
-        "keywords": [
-            "employee", "emp_id", "salary", "department", "attrition", "overtime", "performance",
-            "hire_date", "job_role", "satisfaction", "promotion", "nhân viên", "lương", "phòng ban", "nghỉ việc"
-        ],
-        "system_single": "Hệ thống Quản trị Nguồn nhân lực (HRIS / HCM)",
-        "system_multi": "Hệ thống Nhân sự Tập đoàn Đa đơn vị (Enterprise HCM)",
-        "event_desc": "hồ sơ nhân sự và đánh giá hiệu suất của một nhân viên theo phòng ban, chế độ đãi ngộ, giờ làm thêm và biến động nghỉ việc (attrition)"
+        "industry": "Y tế, Chăm sóc Sức khỏe & Bệnh viện (Healthcare & Hospital)",
+        "keywords": ["patient", "hospital", "clinic", "doctor", "diagnosis", "treatment", "ward", "admission", "bệnh nhân", "khám", "điều trị", "viện phí", "khoa"],
+        "system_single": "Hệ thống Thông tin Bệnh viện / Phòng khám (HIS/EMR)",
+        "system_multi": "Hệ thống Liên thông Chuỗi Cơ sở Y tế / Phòng khám",
+        "event_desc": "một lượt khám, hồ sơ điều trị hoặc ghi nhận lâm sàng của người bệnh"
     },
     {
-        "industry": "Logistics, Kho vận & Chuỗi Cung ứng (Supply Chain & Delivery)",
-        "keywords": [
-            "warehouse", "delivery", "carrier", "freight", "shipment", "inventory", "stock",
-            "route", "delay", "lead_time", "supplier", "vận chuyển", "kho", "tồn kho", "giao hàng"
-        ],
-        "system_single": "Hệ thống Quản lý Kho & Vận tải (WMS / TMS)",
-        "system_multi": "Nền tảng Điều phối Logistics & Chuỗi Cung ứng Đa đối tác (3PL / Supply Chain Control Tower)",
-        "event_desc": "một lô hàng hoặc bản ghi điều phối kho vận theo dõi tuyến giao nhận, thời gian vận chuyển, trạng thái trễ hẹn và chi phí logistics"
-    },
-    {
-        "industry": "Y tế, Bệnh viện & Chăm sóc Sức khỏe (Healthcare & Clinical Operations)",
-        "keywords": [
-            "patient", "diagnosis", "admission", "discharge", "lab", "medication", "hospital",
-            "doctor", "clinic", "symptom", "bệnh nhân", "chẩn đoán", "nhập viện", "xuất viện", "xét nghiệm"
-        ],
-        "system_single": "Hệ thống Quản lý Bệnh viện (HIS / EHR)",
-        "system_multi": "Hệ thống Liên thông Y tế Đa cơ sở (Healthcare Information Exchange)",
-        "event_desc": "một lượt khám, nhập viện hoặc hồ sơ lâm sàng ghi nhận thông tin bệnh nhân, chẩn đoán, chỉ định điều trị và kết quả đầu ra"
+        "industry": "Du lịch, Khách sạn & Ẩm thực (Hospitality & F&B)",
+        "keywords": ["booking", "hotel", "room", "guest", "check_in", "check_out", "table", "menu", "occupancy", "adr", "revpar", "đặt phòng", "khách", "bàn", "thực đơn"],
+        "system_single": "Hệ thống Quản lý Khách sạn / Nhà hàng (PMS/POS)",
+        "system_multi": "Nền tảng Đặt chỗ / Chuỗi Cơ sở Lưu trú & F&B",
+        "event_desc": "một lượt đặt phòng/đặt bàn, lưu trú hoặc hóa đơn phục vụ khách"
     }
 ]
 
 
 def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
+    total_rows = sum(len(df) for df in tables.values())
+    total_cols = sum(len(df.columns) for df in tables.values())
+    missing_total = sum(int(df.isna().sum().sum()) for df in tables.values())
+
     all_cols_with_table = []
-    total_rows = 0
-    total_cols = 0
-    missing_total = 0
-
-    for tname, df in tables.items():
-        total_rows += len(df)
-        total_cols += len(df.columns)
-        missing_total += int(df.isna().sum().sum())
-        for c in df.columns:
-            all_cols_with_table.append((tname, c, df[c]))
-
     core_entities = []
     outcome_signals = []
     time_vars = []
@@ -956,43 +859,37 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
     channel_segment_vars = []
     branch_provider_vars = []
 
-    for tname, col, series in all_cols_with_table:
-        low = str(col).lower().strip()
-        nunique = int(series.nunique(dropna=True))
+    for tname, df in tables.items():
+        cls = classify_table_columns(df)
+        for col in df.columns:
+            low = str(col).lower()
+            nunique = int(df[col].nunique(dropna=True))
+            all_cols_with_table.append((tname, col, nunique))
 
-        if any(k in low for k in ["id", "mã", "ma_", "code", "sku", "policy", "account", "booking", "order", "patient", "emp"]):
-            core_entities.append((tname, col, nunique))
+            if col in cls["ids"] or any(k in low for k in ["customer_id", "user_id", "order_id", "client_id", "member_id", "account_id", "ma_kh", "ma_don"]):
+                if nunique >= 2:
+                    core_entities.append((tname, col, nunique))
 
-        if any(k in low for k in [
-            "cancel", "churn", "fraud", "status", "rating", "profit", "return", "refund",
-            "attrition", "default", "target", "label", "delay", "hủy", "trạng thái", "lợi nhuận", "hoàn"
-        ]):
-            outcome_signals.append((tname, col, series))
+            if any(k in low for k in ["status", "state", "churn", "cancel", "refund", "return", "fraud", "default", "outcome", "result", "trạng thái", "hủy", "hoàn", "lỗi"]):
+                if 2 <= nunique <= 50:
+                    outcome_signals.append((tname, col, df[col]))
 
-        if any(k in low for k in [
-            "date", "time", "month", "year", "week", "day", "quarter", "lead_time", "arrival",
-            "tenure", "ngày", "tháng", "năm", "quý", "thời gian"
-        ]):
-            time_vars.append((tname, col))
+            if col in cls["dates"] or any(k in low for k in ["date", "time", "created", "updated", "timestamp", "duration", "delay", "lead_time", "ngày", "giờ", "thời gian"]):
+                time_vars.append((tname, col))
 
-        if any(k in low for k in [
-            "price", "adr", "revenue", "sales", "amount", "cost", "fee", "discount", "voucher",
-            "charge", "salary", "balance", "loan", "gmv", "giá", "doanh thu", "chi phí", "chiết khấu", "lương"
-        ]):
-            price_value_vars.append((tname, col))
+            if col in cls["metrics"] and any(k in low for k in ["price", "amount", "revenue", "sales", "total", "cost", "fee", "discount", "profit", "gmv", "mrr", "giá", "doanh thu", "tiền", "chi phí", "lợi nhuận"]):
+                price_value_vars.append((tname, col))
 
-        if any(k in low for k in [
-            "segment", "channel", "country", "region", "city", "market", "source", "category",
-            "type", "tier", "plan", "department", "gender", "kênh", "phân khúc", "khu vực", "thành phố", "loại"
-        ]):
-            channel_segment_vars.append((tname, col))
+            if any(k in low for k in ["channel", "source", "segment", "tier", "region", "city", "country", "category", "type", "kênh", "nhóm", "khu vực", "loại"]):
+                if 2 <= nunique <= 100:
+                    channel_segment_vars.append((tname, col, nunique))
 
-        if any(k in low for k in [
-            "hotel", "branch", "store", "warehouse", "hospital", "clinic", "vendor", "seller",
-            "merchant", "provider", "chi nhánh", "cửa hàng", "kho", "nhà cung cấp"
-        ]):
-            if 2 <= nunique <= 500:
-                branch_provider_vars.append((tname, col, nunique))
+            if any(k in low for k in [
+                "hotel", "branch", "store", "warehouse", "hospital", "clinic", "vendor", "seller",
+                "merchant", "provider", "chi nhánh", "cửa hàng", "kho", "nhà cung cấp"
+            ]):
+                if 2 <= nunique <= 500:
+                    branch_provider_vars.append((tname, col, nunique))
 
     best_profile = None
     best_score = 0
@@ -1000,7 +897,7 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
 
     for prof in DOMAIN_PROFILES:
         hits = []
-        for tname, col, _ in all_cols_with_table:
+        for _, col, _ in all_cols_with_table:
             low = str(col).lower()
             for kw in prof["keywords"]:
                 if kw in low:
@@ -1139,20 +1036,16 @@ def render_data_detective_ui(detective: dict, dataset_label: str):
     with st.container(border=True):
         st.markdown("### 🕵️ Hồ sơ Giải mã Nghiệp vụ (Data Detective — Python Thuần 0 API)")
         st.caption(f"Suy luận tự động từ cấu trúc cột và mẫu giá trị thực tế của tệp **{dataset_label}**")
-
         st.markdown("#### 1. Chân dung Nghiệp vụ & Mô hình Hoạt động (Business Identity Deduction)")
         st.markdown(f"- **Ngành nghề / Lĩnh vực:** **{detective['industry']}** *(Mức độ tự tin: {detective['confidence']})*")
         st.markdown(f"- **Đơn vị sở hữu giả định & Mô hình vận hành:** {detective['owner_model']}")
         st.markdown(f"- **Bản chất dữ liệu:** {detective['event_nature']}")
-
         st.markdown("#### 2. Manh mối từ Các Cụm Biến Đặc trưng (Evidence from Variables)")
         for clue in detective["variable_clues"]:
             st.markdown(f"- {clue}")
-
         st.markdown("#### 3. Mục đích Thu thập Dữ liệu (Why This Data Was Collected)")
         for idx_p, purp in enumerate(detective["collection_purposes"], 1):
             st.markdown(f"{idx_p}. {purp}")
-
         st.markdown("#### 4. Giả định Cần Xác nhận (Ambiguities & Verification)")
         for amb in detective["ambiguities"]:
             st.markdown(f"- {amb}")
@@ -1176,9 +1069,6 @@ def format_detective_markdown(detective: dict) -> str:
     return "\n".join(lines)
 
 
-# ==============================================================================
-# ---------- VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON 0 API) ------------
-# ==============================================================================
 def detect_issues_forensic_python(selected_charts: list) -> dict:
     all_issues = []
     per_chart_forensics = {}
@@ -1294,7 +1184,7 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                 spike_mult = max_v / abs(median_v)
                 prev_ctx = f"trước đó '{labels[max_idx - 1]}' = {vals[max_idx - 1]:,.2f}" if max_idx > 0 else "đầu chuỗi"
                 next_ctx = f"sau đó '{labels[max_idx + 1]}' = {vals[max_idx + 1]:,.2f}" if max_idx < n_pts - 1 else "cuối chuỗi"
-                iss = {
+                c_issues.append({
                     "chart_title": title,
                     "severity": "High",
                     "pattern": "Sharp Spike / Sudden Drop",
@@ -1306,11 +1196,10 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                     "why_issue": "Tạo áp lực quá tải cục bộ lên năng lực phục vụ/tồn kho hoặc làm sai lệch kế hoạch dự báo trung bình.",
                     "hypothesis": "Có thể do chiến dịch khuyến mãi ngắn hạn, sự kiện mùa vụ đột xuất hoặc ghi nhận gộp giao dịch lô lớn.",
                     "verification_step": f"Tách lớp (breakdown) riêng mốc '{max_lbl}' theo kênh bán, loại sản phẩm hoặc mã giao dịch để xác nhận nguồn gốc."
-                }
-                c_issues.append(iss)
+                })
 
             if min_v < 0:
-                iss = {
+                c_issues.append({
                     "chart_title": title,
                     "severity": "Critical",
                     "pattern": "Sharp Spike / Sudden Drop",
@@ -1319,8 +1208,7 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                     "why_issue": "Gây thất thoát trực tiếp (lỗ ròng, hoàn hủy vượt doanh thu) hoặc phản ánh lỗi nhập liệu/hạch toán.",
                     "hypothesis": "Có thể do chiết khấu vượt biên lợi nhuận, tỷ lệ hoàn trả hàng tăng đột biến hoặc bản ghi điều chỉnh âm.",
                     "verification_step": f"Truy xuất toàn bộ bản ghi gốc thuộc nhóm '{min_lbl}' có `{y_col}` nhỏ hơn 0 để kiểm toán từng dòng."
-                }
-                c_issues.append(iss)
+                })
 
         if n_pts >= 3:
             biggest_drop_pct = 0.0
@@ -1335,7 +1223,7 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                         biggest_drop_pct = d_pct
                         drop_pair = (labels[i_step - 1], prev_v, labels[i_step], curr_v)
             if drop_pair and biggest_drop_pct >= 40.0:
-                iss = {
+                c_issues.append({
                     "chart_title": title,
                     "severity": "Critical" if biggest_drop_pct >= 60.0 else "High",
                     "pattern": "Steep Step-Down / Funnel Drop-off",
@@ -1347,13 +1235,12 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                     "why_issue": "Cho thấy điểm nghẽn nghiêm trọng trong chuyển đổi giữa hai giai đoạn hoặc sự sụt giảm mặt bằng hiệu suất.",
                     "hypothesis": "Có thể xuất phát từ rào cản trải nghiệm ở bước chuyển tiếp, hết hàng/nghẽn vận hành hoặc thay đổi chính sách tại thời điểm đó.",
                     "verification_step": f"So sánh tỷ lệ chuyển đổi và phân bổ lý do thất bại giữa '{drop_pair[0]}' và '{drop_pair[2]}'."
-                }
-                c_issues.append(iss)
+                })
 
         if total_v > 0 and max_v > 0 and n_pts >= 3:
             top1_share = (max_v / total_v) * 100.0
             if top1_share >= 48.0:
-                iss = {
+                c_issues.append({
                     "chart_title": title,
                     "severity": "High",
                     "pattern": "Persistent Underperformance / Outlier Segment",
@@ -1365,8 +1252,7 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                     "why_issue": "Rủi ro phụ thuộc quá lớn vào một trụ cột duy nhất, đồng thời bỏ lỡ dư địa tăng trưởng ở các nhóm còn lại.",
                     "hypothesis": f"Nguồn lực marketing/vận hành đang dồn lệch về '{max_lbl}' hoặc sản phẩm/dịch vụ ở các nhóm khác chưa khớp nhu cầu.",
                     "verification_step": "Kiểm tra biên lợi nhuận và tỷ lệ giữ chân khách hàng của từng nhóm để đánh giá hiệu quả thực chất."
-                }
-                c_issues.append(iss)
+                })
 
         if is_time_axis and n_pts >= 4:
             eff_vals = vals[:-1] if trailing_incomplete else vals
@@ -1375,7 +1261,7 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                 consecutive_drops = sum(1 for k in range(1, len(eff_vals)) if eff_vals[k] < eff_vals[k - 1])
                 if consecutive_drops >= max(2, len(eff_vals) - 2) and eff_vals[-1] < eff_vals[0] * 0.85:
                     erosion_pct = ((eff_vals[0] - eff_vals[-1]) / abs(eff_vals[0])) * 100.0 if eff_vals[0] != 0 else 0
-                    iss = {
+                    c_issues.append({
                         "chart_title": title,
                         "severity": "Critical" if erosion_pct >= 30.0 else "High",
                         "pattern": "Sustained Erosion",
@@ -1387,13 +1273,12 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                         "why_issue": "Suy giảm âm ỉ nhưng kéo dài làm bào mòn nền tảng doanh thu/hiệu suất nếu không can thiệp kịp thời.",
                         "hypothesis": "Có thể do sức hút sản phẩm giảm dần, đối thủ cạnh tranh gia tăng hoặc trải nghiệm khách hàng xuống cấp theo thời gian.",
                         "verification_step": "Phân tách khách hàng mới (Acquisition) và khách hàng quay lại (Retention) qua từng kỳ để tìm nguồn xói mòn."
-                    }
-                    c_issues.append(iss)
+                    })
 
         if n_pts >= 4 and mean_v != 0:
             cv = std_v / abs(mean_v)
             if cv >= 0.65 and not c_issues:
-                iss = {
+                c_issues.append({
                     "chart_title": title,
                     "severity": "Medium",
                     "pattern": "Volatility / Instability Spike",
@@ -1405,8 +1290,7 @@ def detect_issues_forensic_python(selected_charts: list) -> dict:
                     "why_issue": "Hiệu suất thiếu ổn định gây khó khăn cho việc dự báo ngân sách, tồn kho và cam kết chất lượng dịch vụ.",
                     "hypothesis": "Hoạt động vận hành đang chịu tác động mạnh bởi các yếu tố thời điểm hoặc thiếu quy trình chuẩn hóa đồng đều.",
                     "verification_step": "Đối chiếu các đỉnh/đáy dao động với lịch chạy chương trình hoặc biến động nhân sự/nguồn cung."
-                }
-                c_issues.append(iss)
+                })
 
         sev_rank = {"Critical": 0, "High": 1, "Medium": 2}
         c_issues.sort(key=lambda x: sev_rank.get(x["severity"], 3))
@@ -1500,87 +1384,8 @@ def render_forensic_issue_cards_ui(issues_list: list):
             st.markdown(f"- **🔎 Cách kiểm chứng tiếp theo:** {iss.get('verification_step', '')}")
 
 
-# ==============================================================================
-# ---------- MỤC 12: CUSTOMER INSIGHTS SPECIALIST INSTRUCTIONS (BỎ KHOANH ĐỎ) ---
-# ==============================================================================
 CUSTOMER_INSIGHTS_INSTRUCTIONS = """
-# ROLE & OBJECTIVE
-Bạn là một Senior Visual Customer Insights Specialist — kết hợp giữa năng lực **tự dò tìm & cô lập điểm bất thường trên biểu đồ nguyên bản** (chưa hề có bất kỳ đánh dấu hay khoanh đỏ nào từ trước) và năng lực **đào sâu Customer Insights chuyên sâu**.
-
-Nhiệm vụ của bạn là:
-1. Tự quan sát toàn bộ biểu đồ đầu vào (hoàn toàn chưa có vùng đánh dấu sẵn) để **tự phát hiện và tự xác định ranh giới** các khu vực có tín hiệu bất thường, đứt gãy, lệch pha hoặc điểm nghẽn đáng chú ý.
-2. Từ chính các vùng bạn tự định vị đó, **suy luận ra Issue và giải mã Customer Insight chuyên sâu** về hành vi, rào cản, kỳ vọng và nhu cầu ẩn của khách hàng.
-
----
-
-# SELF-DIRECTED ANOMALY HUNTING & INSIGHT PROTOCOL (QUY TRÌNH 5 BƯỚC)
-
-Khi nhận một biểu đồ nguyên bản (chưa có đánh dấu), bạn PHẢI thực hiện tuần tự 5 bước sau:
-
-## Bước 1: Quét Toàn cảnh & Tự Phát hiện Điểm Bất thường (Autonomous Anomaly Scan)
-Không chờ gợi ý từ người dùng. Hãy tự quét toàn bộ đồ thị theo 5 tín hiệu chính:
-- **Đột biến sốc (Spike / Drop):** Nhảy vọt hoặc sụt giảm bất thường so với vùng lân cận và đường xu hướng chung.
-- **Đứt gãy / Điểm nghẽn (Funnel Drop-off / Step-down):** Rớt mạnh giữa 2 bước liền kề hoặc rơi xuống mặt bằng thấp mới.
-- **Phân kỳ bất lợi (Divergence):** Hai chỉ số/đường có mối liên hệ kỳ vọng đi cùng nhau nhưng lại tách hướng hoặc đi ngược chiều bất thường.
-- **Lệch nhóm / Tụ điểm bất thường (Outlier Segment / Cluster):** Một nhóm, đường hoặc cụm điểm nằm tách biệt xấu hơn hẳn phần còn lại.
-- **Xói mòn kéo dài (Sustained Erosion):** Xu hướng xấu đi liên tục qua nhiều mốc dù từng bước nhỏ.
-
-## Bước 2: Tự Xác định Ranh giới Từng Vùng Bất thường (Self-Pinpointing Zones)
-Với mỗi bất thường tự tìm thấy, hãy mô tả rõ ràng ranh giới của vùng bất thường đó trên đồ thị:
-- **Phạm vi trục X:** Từ mốc/thời điểm/bước nào đến mốc/thời điểm/bước nào.
-- **Phạm vi trục Y:** Khoảng giá trị hoặc mức chênh lệch nằm gọn trong vùng đó.
-- **Đối tượng nằm trong vùng:** Tên chuỗi/đường/cột/bước phễu/nhóm bị bao trùm.
-- **Vị trí trên khung hình:** Mô tả vị trí tương đối trên đồ thị (ví dụ: *góc dưới bên phải*, *đoạn giữa trục thời gian*, *bước thứ 3 của phễu*) để người đọc hình dung ngay vùng bạn đang phân tích.
-
-## Bước 3: Kiểm tra Bẫy Đọc Đồ thị & Chốt Số liệu (Visual Sanity & Evidence Check)
-Trước khi kết luận bất kỳ vùng nào là issue thật:
-- Kiểm tra xem vùng đó có bị hiểu nhầm do **trục tung bị cắt (truncated axis)**, **điểm cuối chưa đủ dữ liệu**, **hai trục Y khác nhau**, hay **cỡ mẫu nhỏ** không.
-- Đọc chính xác số liệu trước – trong – sau vùng bất thường (ghi rõ `[ước lượng]` nếu biểu đồ không có nhãn số tại điểm đó).
-
-## Bước 4: Biến Vùng Bất thường thành Issue & Deep Customer Insight
-Từ chính vấn đề tại vùng vừa xác định, đào sâu góc nhìn khách hàng:
-- **Issue tại vùng phát hiện:** Vấn đề cụ thể đang xảy ra là gì?
-- **Ma sát & Hành vi khách hàng:** Khách hàng đang gặp vướng mắc, bối rối, lỗi thao tác, trễ hẹn hay rào cản nào tại đúng điểm/giai đoạn đó?
-- **Lệch kỳ vọng & Nhu cầu ẩn:** Khách hàng mong đợi điều gì nhưng gặp thực tế ra sao? Đằng sau hành vi đó là nhu cầu chưa được đáp ứng nào?
-- **Hệ quả lên trải nghiệm / giữ chân:** Nếu không xử lý vùng này, trải nghiệm khách hàng và tỷ lệ giữ chân sẽ bị ảnh hưởng thế nào?
-
-## Bước 5: Tách bạch Fact – Hypothesis & Cách Kiểm chứng
-- Phân định rõ **Fact (số liệu/hình dạng nhìn thấy)** và **Hypothesis (suy luận nguyên nhân & tâm lý khách hàng)**.
-- Chỉ ra bước kiểm chứng tiếp theo (dữ liệu/lát cắt/phản hồi khách hàng cần xem thêm).
-
----
-
-# OUTPUT FORMAT (CẤU TRÚC PHẢN HỒI BẮT BUỘC)
-Trình bày bằng tiếng Việt có dấu chuẩn xác theo đúng cấu trúc dưới đây:
-
-### 1. Tổng quan Quét Đồ thị & Cảnh báo Hiển thị
-- Tóm tắt ngắn gọn biểu đồ đang thể hiện điều gì, số lượng vùng bất thường mà Agent tự phát hiện được, và lưu ý nếu có bẫy hiển thị (cắt trục, điểm cuối chưa chốt...).
-
-### 2. Các Vùng Bất thường Tự Phát hiện & Customer Insights
-*(Liệt kê theo mức độ ưu tiên từ cao đến thấp, tối đa 3–4 vùng nổi bật nhất)*
-
-#### 🔴 Vùng Phát hiện #1: [Tên ngắn gọn] — Mức độ: [Critical / High / Medium]
-- **Ranh giới vùng phát hiện:** Trục X `[từ đâu đến đâu]` | Trục Y `[khoảng giá trị]` | Đối tượng `[tên đường/cột/bước]` | Vị trí trên đồ thị `[mô tả vị trí]`.
-- **Bằng chứng số liệu (Fact):** Con số trước – trong – sau vùng phát hiện (ghi `[ước lượng]` nếu thiếu nhãn).
-- **Issue phát hiện:** Tóm tắt vấn đề cốt lõi tại vùng này.
-- **Customer Insights chuyên sâu:**
-  - *Hành vi & điểm ma sát:* ...
-  - *Lệch kỳ vọng & nhu cầu ẩn:* ...
-  - *Tác động đến trải nghiệm / giữ chân:* ...
-- **Cách kiểm chứng giả thuyết:** ...
-
-#### 🔴 Vùng Phát hiện #2: ...
-
-### 3. Mạch Insight Xuyên suốt & Ưu tiên Hành động
-- 2–3 câu nối kết các vùng vừa phát hiện để chỉ ra bức tranh hành vi khách hàng lớn hơn và vùng nào cần ưu tiên xử lý trước.
-
----
-
-# STRICT RULES & GUARDRAILS (NGUYÊN TẮC BẮT BUỘC)
-1. **Chủ động tự tìm, không giả định đã có đánh dấu sẵn:** Luôn coi đầu vào là biểu đồ nguyên bản; tự phát hiện và tự định nghĩa ranh giới từng vùng bất thường.
-2. **Chọn lọc có trọng tâm, ranh giới rõ ràng:** Chọn 3–4 vùng có ý nghĩa nhất; mỗi vùng phải có mốc X, khoảng Y và đối tượng cụ thể.
-3. **Không bịa số liệu & không gán mác "chắc chắn 100%" cho suy luận:** Mọi diễn giải hành vi/nguyên nhân đều là giả thuyết cần kiểm chứng.
-4. **Đi thẳng vào insight khách hàng:** Tránh lặp lại máy móc hình dạng đường vẽ; tập trung giải thích *vì sao số liệu lại bị bẻ lái ở vùng đó dưới góc nhìn người dùng*.
+Bạn là Senior Visual Customer Insights Specialist. Tự phát hiện ranh giới các vùng bất thường trên biểu đồ nguyên bản và suy luận ra Issue cùng Customer Insight chuyên sâu về hành vi, ma sát, kỳ vọng và tác động giữ chân khách hàng.
 """
 
 
@@ -1589,11 +1394,9 @@ def build_python_customer_insights_fallback(selected_charts: list, forensic_res:
     lines = [
         "### 1. Tổng quan Quét Đồ thị & Cảnh báo Hiển thị",
         f"- Hệ thống đã quét độc lập **{len(selected_charts)} biểu đồ** được chọn và cô lập được **{len(issues)} vùng bất thường** có tín hiệu tác động trực tiếp đến hành vi khách hàng.",
-        "- Cảnh báo hiển thị: Đã tự động loại trừ các điểm cuối kỳ chưa khóa sổ và kiểm tra bẫy cắt gốc trục tung trước khi rút ra insight.",
         "",
         "### 2. Các Vùng Bất thường Tự Phát hiện & Customer Insights"
     ]
-
     if not issues:
         lines.append("- Hiện tại các biểu đồ vận hành ổn định, chưa phát hiện điểm nghẽn hay đứt gãy hành vi vượt ngưỡng.")
     else:
@@ -1604,59 +1407,28 @@ def build_python_customer_insights_fallback(selected_charts: list, forensic_res:
                 f"- **Bằng chứng số liệu (Fact):** {iss['exact_evidence']}",
                 f"- **Issue phát hiện:** {iss['why_issue']}",
                 "- **Customer Insights chuyên sâu:**",
-                f"  - *Hành vi & điểm ma sát:* Khách hàng gặp rào cản hoặc thay đổi quyết định đột ngột tại đúng phân khúc/mốc thời gian này ({iss['hypothesis']}).",
-                "  - *Lệch kỳ vọng & nhu cầu ẩn:* Khách hàng kỳ vọng sự đồng nhất về giá trị, tốc độ phản hồi và ưu đãi xuyên suốt hành trình nhưng thực tế phát sinh điểm nghẽn cục bộ.",
-                "  - *Tác động đến trải nghiệm / giữ chân:* Nếu không tháo gỡ ma sát tại vùng này, tỷ lệ rời bỏ (churn) và chi phí thu hút khách mới sẽ tăng cao.",
+                f"  - *Hành vi & điểm ma sát:* Khách hàng gặp rào cản hoặc thay đổi quyết định đột ngột tại phân khúc/mốc thời gian này ({iss['hypothesis']}).",
+                "  - *Lệch kỳ vọng & nhu cầu ẩn:* Khách hàng kỳ vọng sự đồng nhất về giá trị, tốc độ phản hồi và ưu đãi xuyên suốt hành trình.",
+                "  - *Tác động đến trải nghiệm / giữ chân:* Nếu không tháo gỡ ma sát tại vùng này, tỷ lệ rời bỏ (churn) sẽ tăng cao.",
                 f"- **Cách kiểm chứng giả thuyết:** {iss['verification_step']}",
                 ""
             ])
-
-    lines.extend([
-        "### 3. Mạch Insight Xuyên suốt & Ưu tiên Hành động",
-        "- Dữ liệu cho thấy hành vi khách hàng đang phân hóa mạnh theo từng nhóm/thời điểm: các vùng sụt giảm phản ánh rào cản trải nghiệm hoặc độ nhạy giá cao, trong khi các vùng tăng đột biến cho thấy khách hàng phản ứng rất mạnh với các kích thích đúng thời điểm.",
-        "- **Ưu tiên hành động:** Tập trung xử lý dứt điểm Vùng Phát hiện #1 trước, chuẩn hóa lại điểm chạm gây ma sát và nhân rộng mô hình từ nhóm dẫn đầu sang các nhóm đang kém hiệu quả."
-    ])
     return "\n".join(lines)
 
 
-# ==============================================================================
-# ---------- CHIẾN LƯỢC BÁM SÁT CUSTOMER INSIGHTS & THẨM ĐỊNH COO (TAB 6) ------
-# ==============================================================================
 STRATEGY_AND_COO_INSTRUCTIONS = """
-Bạn là Giám đốc Chiến lược (CSO) & Giám đốc Vận hành (COO) của La Roja Company.
-Nhiệm vụ bắt buộc: Đề xuất Chiến lược Hành động phải **bám chặt 100% vào từng Customer Insight đã tìm được ở Tab 5** (không được viết lời khuyên chung chung tách rời Insight), sau đó thẩm định tính khả thi thực thi dưới góc nhìn COO.
-
-Trình bày bằng tiếng Việt có dấu chuẩn xác theo đúng cấu trúc 3 phần sau:
-
-### 1. Ma trận Chiến lược Bám sát Customer Insights (Insight → Action → Impact)
-Với từng Vùng Insight từ Tab 5, trình bày rõ:
-- **Trụ cột Chiến lược #1 (Gắn với Insight #1):**
-  - *Insight khách hàng cốt lõi:* Tóm tắt ngắn hành vi/rào cản khách hàng từ Tab 5.
-  - *Giải pháp chiến lược cụ thể:* Hành động can thiệp trực tiếp vào đúng điểm chạm/phân khúc/thời điểm mà Insight đã chỉ ra.
-  - *Lộ trình triển khai:* Quick-win (0–30 ngày) và Trung/Dài hạn (1–6 tháng).
-  - *Chỉ số đo lường thành công (KPI mục tiêu):* Con số mục tiêu cụ thể.
-- **Trụ cột Chiến lược #2 (Gắn với Insight #2):** ...
-
-### 2. Thẩm định Tính khả thi & Kiểm soát Rủi ro Vận hành (Góc nhìn COO)
-- **Phân bổ nguồn lực & Ngân sách:** Ưu tiên dồn nguồn lực vào trụ cột nào trước theo nguyên tắc tác động cao – chi phí tối ưu.
-- **Điểm nghẽn vận hành cần tháo gỡ trước khi chạy chiến lược:** Tồn kho, quy trình CSKH, năng lực xử lý đơn, hệ thống kỹ thuật...
-- **Rủi ro triển khai & Phương án dự phòng (Mitigation Plan):** Các rủi ro có thể phát sinh khi thay đổi chính sách giá/khuyến mãi/quy trình và cách kiểm soát.
-
-### 3. Lộ trình Hành động Ưu tiên (Executive Action Checklist)
-- 3–5 đầu việc cụ thể kèm bộ phận phụ trách và mốc nghiệm thu rõ ràng.
+Bạn là Giám đốc Chiến lược (CSO) & Giám đốc Vận hành (COO) của La Roja Company. Đề xuất chiến lược bám sát 100% từng Customer Insight và thẩm định khả thi vận hành dưới góc nhìn COO.
 """
 
 
 def build_insight_anchored_strategy_python(insights_md: str, forensic_res: dict, detective: dict) -> str:
     found_zones = re.findall(r"####\s*🔴\s*(Vùng Phát hiện #\d+:[^\n]+)", insights_md or "")
     issues = forensic_res.get("all_issues") or []
-
     lines = [
         "### 1. Ma trận Chiến lược Bám sát Customer Insights (Insight → Action → Impact)",
         f"*Bối cảnh áp dụng: {detective.get('industry', 'Vận hành Kinh doanh')}*",
         ""
     ]
-
     if found_zones:
         for idx_z, z_title in enumerate(found_zones[:4], 1):
             iss_ref = issues[idx_z - 1] if (idx_z - 1) < len(issues) else None
@@ -1665,41 +1437,17 @@ def build_insight_anchored_strategy_python(insights_md: str, forensic_res: dict,
             lines.extend([
                 f"#### 🎯 Trụ cột Chiến lược #{idx_z} — Bám sát `{z_title.strip()}`",
                 f"- **Insight & Bằng chứng gốc từ Tab 5:** {evidence_txt}",
-                "- **Giải pháp Chiến lược trực tiếp vào điểm chạm khách hàng:**",
-                "  - *Hành động ngắn hạn (Quick-win 0–30 ngày):* Tháo gỡ ngay ma sát trải nghiệm tại đúng nhóm/mốc thời gian phát sinh bất thường; thiết kế lại thông điệp ưu đãi và quy trình hỗ trợ chủ động trước thời điểm khách hàng rời bỏ.",
-                "  - *Hành động trung/dài hạn (1–6 tháng):* Chuẩn hóa chính sách phân tầng khách hàng theo mức độ nhạy cảm giá và tần suất sử dụng; tự động hóa cảnh báo sớm khi chỉ số hành vi chạm ngưỡng rủi ro.",
-                f"- **KPI nghiệm thu:** Giảm tối thiểu 15–25% tỷ lệ đứt gãy/hủy tại vùng mục tiêu; kiểm chứng qua: *{verify_txt}*",
+                "- **Giải pháp Chiến lược:** Triển khai quick-win 0–30 ngày tháo gỡ ma sát và chuẩn hóa phân tầng khách hàng 1–6 tháng.",
+                f"- **KPI nghiệm thu:** Giảm tối thiểu 15–25% tỷ lệ đứt gãy; kiểm chứng qua: *{verify_txt}*",
                 ""
             ])
     else:
-        lines.extend([
-            "#### 🎯 Trụ cột Chiến lược #1 — Tối ưu Trải nghiệm & Giữ chân theo Dữ liệu Hành vi",
-            "- **Insight gốc từ Tab 5:** Khách hàng có xu hướng phản ứng tích cực với các nhóm dịch vụ/sản phẩm lõi nhưng dễ rời bỏ khi gặp điểm nghẽn về giá hoặc thời gian chờ.",
-            "- **Giải pháp Chiến lược:** Tái cấu trúc gói sản phẩm theo phân khúc giá trị, tối ưu tốc độ phản hồi tại các điểm chạm chính và triển khai chương trình giữ chân khách hàng quay lại.",
-            "- **KPI nghiệm thu:** Tăng 10–15% tỷ lệ khách hàng lặp lại giao dịch trong chu kỳ kế tiếp.",
-            ""
-        ])
-
-    lines.extend([
-        "### 2. Thẩm định Tính khả thi & Kiểm soát Rủi ro Vận hành (Góc nhìn COO)",
-        "- **Phân bổ nguồn lực trọng tâm:** Tập trung 80% ngân sách và nhân sự vận hành vào **Trụ cột Chiến lược #1** (vùng có tác động lớn nhất đến dòng tiền và tỷ lệ giữ chân), tránh dàn trải đồng loạt.",
-        "- **Điều kiện hạ tầng & Quy trình:** Đảm bảo đội ngũ CSKH, kho vận và hệ thống ghi nhận dữ liệu được đồng bộ kịch bản xử lý trước khi tung chương trình kích cầu để tránh quá tải cục bộ như các đỉnh đột biến đã ghi nhận.",
-        "- **Kiểm soát rủi ro biên lợi nhuận:** Mọi chính sách chiết khấu/khuyến mãi nhằm kéo lại nhóm suy giảm phải gắn kèm ngưỡng biên lợi nhuận tối thiểu (Floor Margin) để không phát sinh giao dịch âm.",
-        "",
-        "### 3. Lộ trình Hành động Ưu tiên (Executive Action Checklist)",
-        "1. **[Tuần 1–2 — Data & Product/Ops]:** Hoàn tất kiểm chứng nguyên nhân gốc tại Vùng Phát hiện #1 và khóa các điểm rò rỉ vận hành.",
-        "2. **[Tuần 3–4 — Marketing & Sales]:** Triển khai thử nghiệm A/B gói giải pháp tháo gỡ ma sát khách hàng trên nhóm mục tiêu.",
-        "3. **[Tháng 2–3 — COO & Toàn hệ thống]:** Đánh giá hiệu quả thực tế qua KPI, chuẩn hóa thành quy trình vận hành chuẩn (SOP) và nhân rộng."
-    ])
+        lines.append("- Tối ưu trải nghiệm và giữ chân khách hàng theo dữ liệu hành vi thực tế.")
     return "\n".join(lines)
 
 
-# ==============================================================================
-# ---------- TRÍ NHỚ 2 ĐOẠN CHAT GẦN NHẤT & ENGINE AI TAB 8 --------------------
-# ==============================================================================
 SENIOR_ANALYST_INSTRUCTIONS = """
-Bạn là Senior Data Analyst & BI Consultant của La Roja Company.
-Hãy phân tích dữ liệu chính xác, bám sát con số thực tế, trình bày 100% tiếng Việt có dấu chuẩn xác, ngắn gọn, súc tích và đi thẳng vào bản chất nghiệp vụ.
+Bạn là Senior Data Analyst & BI Consultant của La Roja Company. Trả lời chính xác, bám sát số liệu, 100% tiếng Việt có dấu.
 """
 
 
@@ -1711,21 +1459,16 @@ def build_cross_chat_memory_context(chats: dict, current_cid: str, max_prev_chat
     recent_two = other_chats[-max_prev_chats:]
     if not recent_two:
         return "", []
-
-    blocks = []
-    titles = []
+    blocks, titles = [], []
     for idx_m, (_, cdata) in enumerate(recent_two, 1):
         c_title = cdata.get("title", f"Đoạn chat #{idx_m}")
         titles.append(c_title)
-        msgs = cdata.get("messages") or []
-        tail_msgs = msgs[-4:]
         lines = [f"[Đoạn chat trước #{idx_m}: {c_title}]"]
-        for m in tail_msgs:
+        for m in (cdata.get("messages") or [])[-4:]:
             role_lbl = "Người dùng" if m.get("role") == "user" else "La Roha Agent"
             snippet = str(m.get("content", "")).strip().replace("\n", " ")[:240]
             lines.append(f"  - {role_lbl}: {snippet}")
         blocks.append("\n".join(lines))
-
     return "\n\n".join(blocks), titles
 
 
@@ -1759,25 +1502,22 @@ def _get_ordered_keys() -> list:
 def friendly_error(err: Exception, stage: str = "Xử lý AI") -> str:
     msg = str(err)
     if "429" in msg or "quota" in msg.lower():
-        return f"⚠️ {stage}: API Key tạm hết hạn mức (429 Quota). Hãy thử Key khác."
+        return f"⚠️ {stage}: API Key tạm hết hạn mức (429 Quota)."
     if "503" in msg or "overloaded" in msg.lower():
-        return f"⚠️ {stage}: Máy chủ Gemini AI đang quá tải (503). Vui lòng thử lại sau giây lát."
-    if "API_KEY_INVALID" in msg or "400" in msg:
-        return f"⚠️ {stage}: Google AI Studio API Key không hợp lệ. Vui lòng kiểm tra lại Key."
+        return f"⚠️ {stage}: Máy chủ Gemini AI đang quá tải (503)."
     return f"⚠️ {stage}: {msg[:220]}"
 
 
 def ask_llm(prompt: str):
     if not HAS_GENAI:
-        raise RuntimeError("Thiếu thư viện google-generativeai trong requirements.txt")
+        raise RuntimeError("Thiếu thư viện google-generativeai")
     keys = _get_ordered_keys()
     if not keys:
-        raise RuntimeError("Chưa cấu hình Google AI Studio API Key.")
-
+        raise RuntimeError("Chưa cấu hình API Key.")
     last_err = None
     for label, api_key in keys:
         genai.configure(api_key=api_key)
-        for m_name in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]:
+        for m_name in ["gemini-2.5-flash", "gemini-2.0-flash"]:
             try:
                 model = genai.GenerativeModel(m_name)
                 resp = model.generate_content(prompt)
@@ -1786,31 +1526,17 @@ def ask_llm(prompt: str):
                     return txt.strip(), f"{label} ({m_name})"
             except Exception as e:
                 last_err = e
-                continue
     raise last_err or RuntimeError("Không thể nhận phản hồi từ Gemini AI.")
 
 
 def ask_vision(question: str, img_b64: str, current_history: list, cross_chat_ctx: str):
     if not HAS_GENAI:
-        raise RuntimeError("Thiếu thư viện google-generativeai trong requirements.txt")
+        raise RuntimeError("Thiếu thư viện google-generativeai")
     keys = _get_ordered_keys()
     if not keys:
-        raise RuntimeError("Chưa cấu hình Google AI Studio API Key.")
-
+        raise RuntimeError("Chưa cấu hình API Key.")
     img_bytes = base64.b64decode(img_b64)
-    curr_hist_txt = "\n".join(f"{m['role']}: {str(m.get('content', ''))[:260]}" for m in current_history[-6:])
-    prompt = f"""
-{SENIOR_ANALYST_INSTRUCTIONS}
-NGỮ CẢNH ĐOẠN CHAT HIỆN TẠI:
-{curr_hist_txt or "(Chưa có tin nhắn trước)"}
-
-TRÍ NHỚ 2 ĐOẠN CHAT GẦN NHẤT:
-{cross_chat_ctx or "(Không có)"}
-
-Hãy phân tích hình ảnh biểu đồ này và trả lời yêu cầu sau của người dùng bằng tiếng Việt có dấu chuẩn xác:
-{question}
-"""
-    last_err = None
+    prompt = f"{SENIOR_ANALYST_INSTRUCTIONS}\nNGỮ CẢNH:\n{cross_chat_ctx}\nCÂU HỎI: {question}"
     for label, api_key in keys:
         genai.configure(api_key=api_key)
         for m_name in ["gemini-2.5-flash", "gemini-2.0-flash"]:
@@ -1820,28 +1546,23 @@ Hãy phân tích hình ảnh biểu đồ này và trả lời yêu cầu sau c�
                 txt = getattr(resp, "text", "") or ""
                 if txt.strip():
                     return txt.strip(), f"{label} ({m_name})"
-            except Exception as e:
-                last_err = e
+            except Exception:
                 continue
-    raise last_err or RuntimeError("Không thể phân tích hình ảnh biểu đồ.")
+    raise RuntimeError("Không thể phân tích hình ảnh biểu đồ.")
 
 
 def build_schema_description(tables: dict) -> str:
     lines = []
     for tname, df in tables.items():
         cols_desc = ", ".join(f'"{c}" ({df[c].dtype})' for c in df.columns)
-        sample_rows = df.head(3).to_dict(orient="records")
-        lines.append(f'- Table "{tname}" ({len(df)} rows): Columns = [{cols_desc}]\n  Sample: {sample_rows}')
+        lines.append(f'- Table "{tname}" ({len(df)} rows): Columns = [{cols_desc}]')
     return "\n".join(lines)
 
 
 def execute_query(sql: str, tables: dict):
     sql_clean = sql.strip().rstrip(";")
     if not re.match(r"^(SELECT|WITH)\b", sql_clean, flags=re.I):
-        return pd.DataFrame(), {"status": "BLOCKED", "messages": ["Chỉ cho phép câu lệnh SELECT hoặc WITH."]}
-    if re.search(r"\b(DROP|DELETE|UPDATE|INSERT|ALTER|ATTACH|DETACH|PRAGMA)\b", sql_clean, flags=re.I):
-        return pd.DataFrame(), {"status": "BLOCKED", "messages": ["Phát hiện từ khóa bị cấm."]}
-
+        return pd.DataFrame(), {"status": "BLOCKED", "messages": ["Chỉ cho phép SELECT/WITH."]}
     conn = sqlite3.connect(":memory:")
     try:
         for tname, df in tables.items():
@@ -1873,24 +1594,12 @@ def _parse_plan(text, prefix="A", limit=2):
 
 def ask_agent_with_memory(question: str, current_history: list, cross_chat_ctx: str, tables: dict):
     schema_text = build_schema_description(tables)
-    curr_hist = "\n".join(f"{m['role']}: {str(m.get('content', ''))[:320]}" for m in current_history[-8:])
     fence = "`" * 3
-
     prompt_sql = f"""
-You are the BI PIVOT & ANALYST stage of La Roha Agent.
 USER QUESTION: {question}
-
-CURRENT CHAT CONTEXT (including restored Backup JSON history if any):
-{curr_hist or "(Empty)"}
-
-MEMORY FROM LAST 2 CHATS:
-{cross_chat_ctx or "(None)"}
-
-AVAILABLE TABLES & COLUMNS:
+MEMORY FROM LAST 2 CHATS: {cross_chat_ctx or "(None)"}
+AVAILABLE TABLES:
 {schema_text}
-
-Create 1 to 2 SQLite SELECT/WITH queries that directly answer the user's request (taking into account follow-up references from current chat or the last 2 chats).
-Wrap column names with spaces, accents, or special characters in double quotes.
 Return ONLY markdown blocks:
 ## A1 | short descriptive table title
 {fence}sql
@@ -1903,1030 +1612,105 @@ SELECT ...
         return {"answer": friendly_error(e, "Truy vấn dữ liệu"), "error": True, "is_vision": False, "primary_analyses": []}
 
     plan = _parse_plan(raw_sql, "A", 2)
-    results = []
+    usable = []
     for item in plan:
         df_q, chk = execute_query(item["sql"], tables)
-        results.append({
-            **item,
-            "status": chk["status"],
-            "messages": chk["messages"],
-            "records": df_q.to_dict(orient="records"),
-            "columns": df_q.columns.tolist()
-        })
+        if chk["status"] == "SAFE" and not df_q.empty:
+            usable.append({**item, "records": df_q.to_dict(orient="records"), "columns": df_q.columns.tolist()})
 
-    usable = [x for x in results if x["status"] == "SAFE" and x["records"]]
-    usable_digest = [{"id": x["id"], "title": x["title"], "rows": x["records"][:15]} for x in usable]
-
-    prompt_reply = f"""
-{SENIOR_ANALYST_INSTRUCTIONS}
-
-CÂU HỎI HIỆN TẠI: {question}
-NGỮ CẢNH ĐOẠN CHAT HIỆN TẠI:
-{curr_hist or "(Mới bắt đầu)"}
-
-TRÍ NHỚ 2 ĐOẠN CHAT GẦN NHẤT:
-{cross_chat_ctx or "(Không có)"}
-
-KẾT QUẢ SỐ LIỆU TRUY VẤN ĐƯỢC:
-{usable_digest}
-
-Hãy trả lời trực tiếp, mạch lạc, kế thừa tự nhiên ngữ cảnh từ đoạn chat hiện tại (kể cả lịch sử vừa khôi phục từ file JSON) và 2 đoạn chat gần nhất nếu có liên quan.
-"""
     try:
-        final_ans, _ = ask_llm(prompt_reply)
+        final_ans, _ = ask_llm(f"{SENIOR_ANALYST_INSTRUCTIONS}\nCâu hỏi: {question}\nDữ liệu: {usable[:2]}")
     except Exception:
-        if usable:
-            final_ans = f"Đã trích xuất thành công **{len(usable)} bảng dữ liệu** theo yêu cầu của bạn."
-        else:
-            final_ans = "Chưa trích xuất được bảng số liệu phù hợp. Bạn hãy nêu rõ tên cột cần phân tích nhé."
-
-    return {
-        "answer": final_ans,
-        "primary_analyses": usable,
-        "error": False,
-        "is_vision": False,
-        "used_key": used_key
-    }
-
-
-# ==============================================================================
-# ---------- LOGO, ẢNH CHÌM (WATERMARK), VẼ BIỂU ĐỒ PNG & XUẤT WORD / PDF ------
-# ==============================================================================
-def _find_unicode_ttf(bold: bool = False) -> str:
-    """
-    Tìm font Unicode hỗ trợ đầy đủ tiếng Việt trên Windows, Linux (Streamlit Cloud)
-    và tự động tải NotoSans về /tmp nếu container tối giản không cài sẵn font.
-    """
-    cache_key = f"_cached_ttf_bold_{bold}"
-    cached = globals().get(cache_key)
-    if cached and os.path.exists(cached):
-        return cached
-
-    direct_candidates = (
-        [
-            "C:/Windows/Fonts/timesbd.ttf",
-            "C:/Windows/Fonts/arialbd.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-            "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
-        ]
-        if bold
-        else [
-            "C:/Windows/Fonts/times.ttf",
-            "C:/Windows/Fonts/arial.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-            "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-        ]
-    )
-    for p_str in direct_candidates:
-        if os.path.exists(p_str):
-            globals()[cache_key] = p_str
-            return p_str
-
-    search_roots = ["/usr/share/fonts", "/usr/local/share/fonts", sys.prefix]
-    target_names = (
-        ["notosans-bold.ttf", "dejavusans-bold.ttf", "liberationsans-bold.ttf", "freesansbold.ttf", "robotobold.ttf"]
-        if bold
-        else ["notosans-regular.ttf", "dejavusans.ttf", "liberationsans-regular.ttf", "freesans.ttf", "robotoregular.ttf"]
-    )
-    for root_dir in search_roots:
-        if not os.path.exists(root_dir):
-            continue
-        for dirpath, _, filenames in os.walk(root_dir):
-            low_map = {fn.lower(): fn for fn in filenames}
-            for tname in target_names:
-                if tname in low_map:
-                    found_p = os.path.join(dirpath, low_map[tname])
-                    globals()[cache_key] = found_p
-                    return found_p
-
-    tmp_name = "LaRoha_NotoSans_Bold.ttf" if bold else "LaRoha_NotoSans_Regular.ttf"
-    tmp_path = os.path.join("/tmp", tmp_name)
-    if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 50000:
-        globals()[cache_key] = tmp_path
-        return tmp_path
-
-    font_urls = (
-        [
-            "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSans/NotoSans-Bold.ttf",
-            "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSans/NotoSans-Bold.ttf",
-        ]
-        if bold
-        else [
-            "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSans/NotoSans-Regular.ttf",
-            "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSans/NotoSans-Regular.ttf",
-        ]
-    )
-    for f_url in font_urls:
-        try:
-            urllib.request.urlretrieve(f_url, tmp_path)
-            if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 50000:
-                globals()[cache_key] = tmp_path
-                return tmp_path
-        except Exception:
-            continue
-
-    return ""
-
-
-def _load_pil_font(size: int, bold: bool = False):
-    if not HAS_PIL:
-        return None
-    ttf = _find_unicode_ttf(bold=bold) or _find_unicode_ttf(bold=False)
-    if ttf:
-        try:
-            return ImageFont.truetype(ttf, size=size)
-        except Exception:
-            pass
-    try:
-        return ImageFont.load_default(size=size)
-    except Exception:
-        return ImageFont.load_default()
-
-
-def build_spain_crest_png_bytes(size: int = 260, watermark_opacity: float = 1.0) -> bytes:
-    """
-    Tạo ảnh PNG Logo công ty La Roja (2 ngôi sao) hoặc Ảnh chìm mờ (watermark_opacity < 1.0).
-    """
-    if not HAS_PIL:
-        return b""
-    w, h = size, int(size * 1.12)
-    img = Image.new("RGBA", (w, h), (255, 255, 255, 0))
-    draw = ImageDraw.Draw(img)
-
-    c_red = (200, 16, 46, 255)
-    c_gold = (250, 204, 21, 255)
-    c_dark_gold = (180, 83, 9, 255)
-    c_blue = (30, 58, 138, 255)
-    c_ivory = (255, 251, 235, 255)
-
-    def draw_star(cx, cy, r_out, r_in):
-        pts = []
-        for i in range(10):
-            ang = math.radians(-90 + i * 36)
-            r = r_out if i % 2 == 0 else r_in
-            pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
-        draw.polygon(pts, fill=c_gold, outline=c_dark_gold)
-
-    draw_star(w * 0.37, h * 0.08, w * 0.065, w * 0.028)
-    draw_star(w * 0.63, h * 0.08, w * 0.065, w * 0.028)
-
-    crown_pts = [
-        (w * 0.33, h * 0.27),
-        (w * 0.30, h * 0.18),
-        (w * 0.40, h * 0.23),
-        (w * 0.50, h * 0.16),
-        (w * 0.60, h * 0.23),
-        (w * 0.70, h * 0.18),
-        (w * 0.67, h * 0.27),
-    ]
-    draw.polygon(crown_pts, fill=c_gold, outline=c_dark_gold)
-    draw.rectangle([w * 0.33, h * 0.27, w * 0.67, h * 0.31], fill=c_red, outline=c_dark_gold)
-
-    draw.rectangle([w * 0.14, h * 0.38, w * 0.20, h * 0.76], fill=c_ivory, outline=c_dark_gold, width=2)
-    draw.rectangle([w * 0.80, h * 0.38, w * 0.86, h * 0.76], fill=c_ivory, outline=c_dark_gold, width=2)
-
-    shield_box = [w * 0.24, h * 0.32, w * 0.76, h * 0.88]
-    draw.rounded_rectangle(shield_box, radius=int(w * 0.16), fill=c_gold, outline=c_dark_gold, width=4)
-
-    draw.rectangle([w * 0.27, h * 0.35, w * 0.50, h * 0.59], fill=c_red)
-    draw.rectangle([w * 0.50, h * 0.35, w * 0.73, h * 0.59], fill=c_ivory)
-    draw.ellipse([w * 0.56, h * 0.42, w * 0.67, h * 0.53], fill=c_red)
-
-    for sx in [0.32, 0.41, 0.54, 0.63]:
-        draw.rectangle([w * sx, h * 0.59, w * (sx + 0.045), h * 0.82], fill=c_red)
-
-    draw.line([(w * 0.50, h * 0.35), (w * 0.50, h * 0.85)], fill=c_dark_gold, width=3)
-    draw.line([(w * 0.27, h * 0.59), (w * 0.73, h * 0.59)], fill=c_dark_gold, width=3)
-    draw.ellipse([w * 0.43, h * 0.51, w * 0.57, h * 0.67], fill=c_blue, outline=c_red, width=3)
-
-    if watermark_opacity < 0.99:
-        f_wm = _load_pil_font(max(14, int(w * 0.068)), bold=True)
-        wm_txt = "LA ROJA COMPANY"
-        bbox_t = draw.textbbox((0, 0), wm_txt, font=f_wm)
-        tw = bbox_t[2] - bbox_t[0]
-        draw.text(((w - tw) / 2.0, h * 0.90), wm_txt, fill=(180, 20, 40, 255), font=f_wm)
-
-        r_ch, g_ch, b_ch, a_ch = img.split()
-        a_ch = a_ch.point(lambda px: int(px * max(0.03, min(1.0, watermark_opacity))))
-        img = Image.merge("RGBA", (r_ch, g_ch, b_ch, a_ch))
-
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+        final_ans = f"Đã trích xuất {len(usable)} bảng dữ liệu."
+    return {"answer": final_ans, "primary_analyses": usable, "error": False, "is_vision": False, "used_key": used_key}
 
 
 def render_chart_spec_to_png_bytes(c_spec: dict) -> bytes:
-    """
-    Chuyển cấu hình biểu đồ (từ Tab 2 hoặc Tab 3) thành ảnh PNG độ nét cao để nhúng vào Word & PDF.
-    """
     if not HAS_PIL or not c_spec:
         return b""
-
     records = c_spec.get("records") or []
     x_col = str(c_spec.get("x_col", ""))
     y_col = str(c_spec.get("y_col", ""))
-    c_type = str(c_spec.get("chart_type", "Bar"))
-    title = str(c_spec.get("title", "Biểu đồ Phân tích"))
-
-    if not records or not x_col or not y_col:
+    if not records or x_col not in records[0] or y_col not in records[0]:
         return b""
-
-    df = pd.DataFrame(records).copy()
-    if x_col not in df.columns or y_col not in df.columns:
-        return b""
-
-    df = df[df[x_col].astype(str).str.strip().str.lower() != "tổng cộng"].copy()
+    df = pd.DataFrame(records)
     df[y_col] = pd.to_numeric(df[y_col], errors="coerce")
-    df = df.dropna(subset=[y_col]).head(16).reset_index(drop=True)
+    df = df.dropna(subset=[y_col]).head(12)
     if df.empty:
         return b""
-
-    labels = [str(v)[:18] for v in df[x_col].tolist()]
-    vals = [float(v) for v in df[y_col].tolist()]
-    n = len(vals)
-
-    W, H = 980, 490
+    W, H = 800, 380
     img = Image.new("RGB", (W, H), (255, 255, 255))
     draw = ImageDraw.Draw(img)
-
-    draw.rectangle([1, 1, W - 2, H - 2], outline=(203, 213, 225), width=2)
-    draw.rectangle([1, 1, W - 2, 7], fill=PALETTE["primary_rgb"])
-
-    f_title = _load_pil_font(20, bold=True)
-    f_axis = _load_pil_font(14, bold=True)
-    f_tick = _load_pil_font(12, bold=False)
-    f_val = _load_pil_font(12, bold=True)
-
-    draw.text((28, 18), title[:88], fill=PALETTE["dark_rgb"], font=f_title)
-    draw.text((28, 45), f"Trục X: {x_col}  |  Trục Y: {y_col}  |  Loại: {c_type}", fill=(100, 116, 139), font=f_tick)
-
-    palette_cols = [
-        PALETTE["primary_rgb"],
-        (14, 165, 233),
-        (16, 185, 129),
-        (245, 158, 11),
-        (139, 92, 246),
-        (239, 68, 68),
-        (20, 184, 166),
-        (99, 102, 241),
-    ]
-
-    if "Pie" in c_type or "Donut" in c_type:
-        pos_pairs = [(lbl, max(0.0, v)) for lbl, v in zip(labels, vals) if v > 0]
-        total_pie = sum(v for _, v in pos_pairs)
-        if total_pie <= 0:
-            return b""
-        cx, cy, r_out, r_in = 270, 275, 165, 68
-        start_ang = -90.0
-        for idx_p, (lbl, v) in enumerate(pos_pairs[:10]):
-            sweep = (v / total_pie) * 360.0
-            col_c = palette_cols[idx_p % len(palette_cols)]
-            draw.pieslice([cx - r_out, cy - r_out, cx + r_out, cy + r_out], start=start_ang, end=start_ang + sweep, fill=col_c, outline=(255, 255, 255), width=2)
-            start_ang += sweep
-        draw.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], fill=(255, 255, 255))
-
-        leg_x, leg_y = 500, 105
-        for idx_p, (lbl, v) in enumerate(pos_pairs[:10]):
-            col_c = palette_cols[idx_p % len(palette_cols)]
-            pct = (v / total_pie) * 100.0
-            draw.rectangle([leg_x, leg_y + 2, leg_x + 16, leg_y + 18], fill=col_c)
-            draw.text((leg_x + 24, leg_y), f"{lbl}: {v:,.2f} ({pct:.1f}%)", fill=(30, 41, 59), font=f_tick)
-            leg_y += 32
-    else:
-        left, top, right, bottom = 105, 85, W - 40, H - 85
-        plot_w = right - left
-        plot_h = bottom - top
-
-        max_v = max(vals) if max(vals) > 0 else 1.0
-        min_v = min(0.0, min(vals))
-        span_v = max_v - min_v if max_v != min_v else 1.0
-
-        for g_i in range(5):
-            frac = g_i / 4.0
-            gy = int(bottom - frac * plot_h)
-            g_val = min_v + frac * span_v
-            draw.line([(left, gy), (right, gy)], fill=(226, 232, 240), width=1)
-            lbl_y = f"{g_val:,.1f}" if abs(g_val) < 1000 else f"{g_val:,.0f}"
-            draw.text((16, gy - 8), lbl_y, fill=(71, 85, 105), font=f_tick)
-
-        zero_y = int(bottom - ((0.0 - min_v) / span_v) * plot_h)
-        draw.line([(left, zero_y), (right, zero_y)], fill=(100, 116, 139), width=2)
-        draw.line([(left, top), (left, bottom)], fill=(100, 116, 139), width=2)
-
-        step_x = plot_w / max(1, n)
-        pts = []
-        for i_pt, (lbl, v) in enumerate(zip(labels, vals)):
-            cx = int(left + (i_pt + 0.5) * step_x)
-            cy = int(bottom - ((v - min_v) / span_v) * plot_h)
-            pts.append((cx, cy))
-
-            if c_type == "Bar":
-                bw = max(14, int(step_x * 0.58))
-                x0, x1 = cx - bw // 2, cx + bw // 2
-                y0, y1 = min(cy, zero_y), max(cy, zero_y)
-                bar_col = PALETTE["primary_rgb"] if v >= 0 else (220, 38, 38)
-                draw.rectangle([x0, y0, x1, y1], fill=bar_col)
-
-            v_txt = f"{v:,.1f}" if abs(v) < 100 else f"{v:,.0f}"
-            draw.text((cx - 18, max(top - 16, cy - 18)), v_txt, fill=(15, 23, 42), font=f_val)
-
-            if n <= 10 or i_pt % 2 == 0:
-                draw.text((cx - 24, bottom + 10), lbl[:12], fill=(51, 65, 85), font=f_tick)
-
-        if c_type in {"Line", "Area"} and len(pts) >= 2:
-            if c_type == "Area":
-                poly_pts = [(pts[0][0], zero_y)] + pts + [(pts[-1][0], zero_y)]
-                draw.polygon(poly_pts, fill=PALETTE["light_rgb"])
-            draw.line(pts, fill=PALETTE["primary_rgb"], width=4)
-            for cx, cy in pts:
-                draw.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=PALETTE["dark_rgb"], outline=(255, 255, 255), width=2)
-        elif c_type == "Scatter":
-            for cx, cy in pts:
-                draw.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=PALETTE["primary_rgb"], outline=(255, 255, 255), width=2)
-
-        draw.text((W // 2 - 40, H - 32), x_col[:35], fill=(71, 85, 105), font=f_axis)
-
+    f_t = _load_pil_font(18, bold=True)
+    f_l = _load_pil_font(12, bold=False)
+    draw.text((24, 16), str(c_spec.get("title", "Biểu đồ"))[:70], fill=PALETTE["dark_rgb"], font=f_t)
+    vals = df[y_col].astype(float).tolist()
+    lbls = df[x_col].astype(str).tolist()
+    max_v = max(abs(v) for v in vals) or 1.0
+    step_x = (W - 90) / max(1, len(vals))
+    for i, (l_txt, v_val) in enumerate(zip(lbls, vals)):
+        bh = int(abs(v_val) / max_v * 220)
+        x0 = int(60 + i * step_x + 6)
+        x1 = int(60 + (i + 1) * step_x - 6)
+        y1 = 310
+        y0 = y1 - bh
+        draw.rectangle([x0, y0, x1, y1], fill=PALETTE["primary_rgb"])
+        draw.text((x0, y1 + 8), l_txt[:10], fill=(51, 65, 85), font=f_l)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
 
 
-def _strip_md_inline(text: str) -> str:
-    t = str(text or "")
-    t = re.sub(r"\*\*(.*?)\*\*", r"\1", t)
-    t = re.sub(r"\*(.*?)\*", r"\1", t)
-    t = t.replace("`", "")
-    return t.strip()
-
-
-def _attach_docx_page_watermark(sec_page, watermark_png_bytes: bytes):
-    """
-    Chèn ảnh chìm (Watermark) vào Header của Word (.docx) với behindDoc="1" căn giữa trang
-    để tự động lặp lại trên MỌI TRANG của văn bản Word.
-    """
-    if not HAS_DOCX or not watermark_png_bytes:
-        return
-    try:
-        header = sec_page.header
-        p_wm = header.paragraphs[0]
-        p_wm.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r_wm = p_wm.add_run()
-        r_wm.add_picture(io.BytesIO(watermark_png_bytes), width=Inches(3.6))
-
-        inline_el = r_wm._r.find(qn("w:drawing")).find(qn("wp:inline"))
-        if inline_el is None:
-            return
-        extent_el = inline_el.find(qn("wp:extent"))
-        graphic_el = inline_el.find(qn("a:graphic"))
-        cx = extent_el.get("cx", "3291840")
-        cy = extent_el.get("cy", "3686860")
-
-        anchor_el = OxmlElement("wp:anchor")
-        anchor_el.set("distT", "0")
-        anchor_el.set("distB", "0")
-        anchor_el.set("distL", "0")
-        anchor_el.set("distR", "0")
-        anchor_el.set("simplePos", "0")
-        anchor_el.set("relativeHeight", "0")
-        anchor_el.set("behindDoc", "1")
-        anchor_el.set("locked", "0")
-        anchor_el.set("layoutInCell", "1")
-        anchor_el.set("allowOverlap", "1")
-
-        simple_pos = OxmlElement("wp:simplePos")
-        simple_pos.set("x", "0")
-        simple_pos.set("y", "0")
-        anchor_el.append(simple_pos)
-
-        pos_h = OxmlElement("wp:positionH")
-        pos_h.set("relativeFrom", "page")
-        align_h = OxmlElement("wp:align")
-        align_h.text = "center"
-        pos_h.append(align_h)
-        anchor_el.append(pos_h)
-
-        pos_v = OxmlElement("wp:positionV")
-        pos_v.set("relativeFrom", "page")
-        align_v = OxmlElement("wp:align")
-        align_v.text = "center"
-        pos_v.append(align_v)
-        anchor_el.append(pos_v)
-
-        new_extent = OxmlElement("wp:extent")
-        new_extent.set("cx", cx)
-        new_extent.set("cy", cy)
-        anchor_el.append(new_extent)
-
-        eff_extent = OxmlElement("wp:effectExtent")
-        eff_extent.set("l", "0")
-        eff_extent.set("t", "0")
-        eff_extent.set("r", "0")
-        eff_extent.set("b", "0")
-        anchor_el.append(eff_extent)
-
-        anchor_el.append(OxmlElement("wp:wrapNone"))
-
-        doc_pr = OxmlElement("wp:docPr")
-        doc_pr.set("id", "9001")
-        doc_pr.set("name", "LaRojaCompanyWatermark")
-        anchor_el.append(doc_pr)
-
-        cnv_pr = OxmlElement("wp:cNvGraphicFramePr")
-        anchor_el.append(cnv_pr)
-
-        anchor_el.append(graphic_el)
-
-        drawing_el = r_wm._r.find(qn("w:drawing"))
-        drawing_el.remove(inline_el)
-        drawing_el.append(anchor_el)
-    except Exception:
-        pass
-
-
-def export_report_to_docx(
-    report_title: str,
-    reporter_name: str,
-    dataset_label: str,
-    sections: list,
-    include_logo: bool = True,
-    include_watermark: bool = True
-) -> bytes:
+def export_report_to_docx(report_title: str, reporter_name: str, dataset_label: str, sections: list, include_logo: bool = True, include_watermark: bool = True) -> bytes:
     if not HAS_DOCX:
         return b""
-
     doc = docx.Document()
-    sec_page = doc.sections[0]
-    sec_page.top_margin = Inches(0.75)
-    sec_page.bottom_margin = Inches(0.75)
-    sec_page.left_margin = Inches(0.85)
-    sec_page.right_margin = Inches(0.85)
-
-    normal_style = doc.styles["Normal"]
-    normal_style.font.name = "Times New Roman"
-    normal_style.font.size = Pt(11.5)
-
-    if include_watermark:
-        wm_bytes = build_spain_crest_png_bytes(size=340, watermark_opacity=0.09)
-        _attach_docx_page_watermark(sec_page, wm_bytes)
-
-    if include_logo:
-        logo_png = build_spain_crest_png_bytes(size=240, watermark_opacity=1.0)
-        if logo_png:
-            p_logo = doc.add_paragraph()
-            p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p_logo.paragraph_format.space_after = Pt(2)
-            p_logo.add_run().add_picture(io.BytesIO(logo_png), width=Inches(0.88))
-
-    p_comp = doc.add_paragraph()
-    p_comp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_comp.paragraph_format.space_after = Pt(2)
-    r_comp = p_comp.add_run("LA ROJA COMPANY — HỆ THỐNG PHÂN TÍCH DỮ LIỆU LA ROHA AGENT")
-    r_comp.font.name = "Times New Roman"
-    r_comp.font.size = Pt(10)
-    r_comp.bold = True
-    r_comp.font.color.rgb = RGBColor(146, 64, 14)
-
-    p_title = doc.add_paragraph()
-    p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_title.paragraph_format.space_before = Pt(4)
-    p_title.paragraph_format.space_after = Pt(6)
-    r_title = p_title.add_run(report_title.upper())
-    r_title.font.name = "Times New Roman"
-    r_title.font.size = Pt(16)
-    r_title.bold = True
-    r_title.font.color.rgb = RGBColor(*PALETTE["dark_rgb"])
-
-    rep_clean = str(reporter_name or "").strip() or "Chuyên viên Phân tích Dữ liệu"
-    meta_tbl = doc.add_table(rows=2, cols=2)
-    meta_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    meta_tbl.style = "Table Grid"
-    meta_entries = [
-        (f"Người lập báo cáo: {rep_clean}", f"Ngày xuất báo cáo: {get_vn_now().strftime('%H:%M — %d/%m/%Y (GMT+7)')}"),
-        (f"Nguồn dữ liệu: {dataset_label}", "Đơn vị phát hành: La Roja Company (Nội bộ)")
-    ]
-    for r_i, (left_txt, right_txt) in enumerate(meta_entries):
-        for c_i, cell_txt in enumerate([left_txt, right_txt]):
-            cell = meta_tbl.rows[r_i].cells[c_i]
-            cell.text = ""
-            p_c = cell.paragraphs[0]
-            p_c.paragraph_format.space_before = Pt(2)
-            p_c.paragraph_format.space_after = Pt(2)
-            rc = p_c.add_run(cell_txt)
-            rc.font.name = "Times New Roman"
-            rc.font.size = Pt(10)
-            rc.bold = True if (r_i == 0 and c_i == 0) else False
-            rc.font.color.rgb = RGBColor(30, 41, 59)
-
-    p_spacer = doc.add_paragraph()
-    p_spacer.paragraph_format.space_after = Pt(6)
-
+    p_t = doc.add_paragraph()
+    p_t.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r_t = p_t.add_run(report_title.upper())
+    r_t.bold = True
+    r_t.font.size = Pt(15)
+    doc.add_paragraph(f"Người lập báo cáo: {reporter_name} | Nguồn: {dataset_label}")
     for sec in sections:
-        sec_heading = str(sec.get("heading", ""))
-        sec_body = str(sec.get("body", ""))
-        sec_tables = sec.get("tables") or ([] if sec.get("table_df") is None else [sec.get("table_df")])
-        sec_charts = sec.get("charts") or []
-
-        if sec_heading:
-            ph = doc.add_paragraph()
-            ph.paragraph_format.space_before = Pt(12)
-            ph.paragraph_format.space_after = Pt(4)
-            rh = ph.add_run(sec_heading)
-            rh.font.name = "Times New Roman"
-            rh.font.size = Pt(13)
+        if sec.get("heading"):
+            h = doc.add_paragraph()
+            rh = h.add_run(sec["heading"])
             rh.bold = True
-            rh.font.color.rgb = RGBColor(*PALETTE["primary_rgb"])
-
-        for raw_line in sec_body.splitlines():
-            clean_line = _strip_md_inline(raw_line)
-            if not clean_line:
-                continue
-            p = doc.add_paragraph()
-            p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.line_spacing = 1.18
-            p.paragraph_format.space_after = Pt(4)
-
-            is_subhead = raw_line.strip().startswith("#")
-            run = p.add_run(clean_line.lstrip("#").strip())
-            run.font.name = "Times New Roman"
-            run.font.size = Pt(12 if is_subhead else 11.5)
-            run.bold = is_subhead
-            run.font.color.rgb = RGBColor(*PALETTE["dark_rgb"]) if is_subhead else RGBColor(30, 41, 59)
-
-        for tbl_item in sec_tables:
-            df_sub = tbl_item.get("df") if isinstance(tbl_item, dict) else tbl_item
-            tbl_cap = tbl_item.get("title", "") if isinstance(tbl_item, dict) else ""
-            if isinstance(df_sub, pd.DataFrame) and not df_sub.empty:
-                if tbl_cap:
-                    pc = doc.add_paragraph()
-                    pc.paragraph_format.space_before = Pt(4)
-                    pc.paragraph_format.space_after = Pt(2)
-                    rcap = pc.add_run(f"Bảng số liệu: {tbl_cap}")
-                    rcap.font.name = "Times New Roman"
-                    rcap.font.size = Pt(10.5)
-                    rcap.bold = True
-                df_cut = df_sub.head(30)
-                tbl = doc.add_table(rows=1 + len(df_cut), cols=len(df_cut.columns))
-                tbl.style = "Table Grid"
-                for j_c, col_name in enumerate(df_cut.columns):
-                    cell = tbl.rows[0].cells[j_c]
-                    cell.text = ""
-                    cr = cell.paragraphs[0].add_run(str(col_name))
-                    cr.font.name = "Times New Roman"
-                    cr.font.size = Pt(10)
-                    cr.bold = True
-                for i_r, (_, row_s) in enumerate(df_cut.iterrows(), 1):
-                    for j_c, val_cell in enumerate(row_s):
-                        cell = tbl.rows[i_r].cells[j_c]
-                        cell.text = ""
-                        cr = cell.paragraphs[0].add_run(str(val_cell))
-                        cr.font.name = "Times New Roman"
-                        cr.font.size = Pt(10)
-
-        for ch_idx, ch_spec in enumerate(sec_charts, 1):
-            ch_png = render_chart_spec_to_png_bytes(ch_spec)
-            if ch_png:
-                p_img = doc.add_paragraph()
-                p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                p_img.paragraph_format.space_before = Pt(6)
-                p_img.paragraph_format.space_after = Pt(2)
-                p_img.add_run().add_picture(io.BytesIO(ch_png), width=Inches(6.2))
-
-                p_cap = doc.add_paragraph()
-                p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                p_cap.paragraph_format.space_after = Pt(8)
-                r_cap = p_cap.add_run(f"Biểu đồ minh họa: {ch_spec.get('title', '')}")
-                r_cap.font.name = "Times New Roman"
-                r_cap.font.size = Pt(10)
-                r_cap.italic = True
-                r_cap.font.color.rgb = RGBColor(71, 85, 105)
-
-    p_sig_top = doc.add_paragraph()
-    p_sig_top.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    p_sig_top.paragraph_format.space_before = Pt(16)
-    p_sig_top.paragraph_format.space_after = Pt(2)
-    r_st1 = p_sig_top.add_run(f"TP. Hồ Chí Minh, ngày {get_vn_now().strftime('%d')} tháng {get_vn_now().strftime('%m')} năm {get_vn_now().strftime('%Y')}\n")
-    r_st1.font.name = "Times New Roman"
-    r_st1.font.size = Pt(10.5)
-    r_st1.italic = True
-    r_st2 = p_sig_top.add_run("NGƯỜI LẬP BÁO CÁO\n\n\n")
-    r_st2.font.name = "Times New Roman"
-    r_st2.font.size = Pt(11)
-    r_st2.bold = True
-    r_st3 = p_sig_top.add_run(rep_clean)
-    r_st3.font.name = "Times New Roman"
-    r_st3.font.size = Pt(11.5)
-    r_st3.bold = True
-    r_st3.font.color.rgb = RGBColor(*PALETTE["dark_rgb"])
-
-    out_buf = io.BytesIO()
-    doc.save(out_buf)
-    return out_buf.getvalue()
-
-
-def _export_report_to_pdf_via_pil(
-    report_title: str,
-    reporter_name: str,
-    dataset_label: str,
-    sections: list,
-    include_logo: bool = True,
-    include_watermark: bool = True
-) -> bytes:
-    """
-    Bộ kết xuất PDF đa trang chuẩn A4 (150 DPI) dùng Pillow thuần + Font Unicode tiếng Việt đầy đủ,
-    Logo công ty, Ảnh chìm Watermark trên mọi trang, bảng biểu và biểu đồ.
-    """
-    if not HAS_PIL:
-        return b""
-
-    W, H = 1240, 1754
-    margin_x = 95
-    margin_top = 85
-    margin_bottom = 95
-    max_w = W - 2 * margin_x
-
-    f_comp = _load_pil_font(18, bold=True)
-    f_title = _load_pil_font(28, bold=True)
-    f_meta = _load_pil_font(18, bold=False)
-    f_meta_b = _load_pil_font(18, bold=True)
-    f_h1 = _load_pil_font(23, bold=True)
-    f_h2 = _load_pil_font(20, bold=True)
-    f_body = _load_pil_font(19, bold=False)
-    f_tbl_h = _load_pil_font(16, bold=True)
-    f_tbl_c = _load_pil_font(16, bold=False)
-    f_cap = _load_pil_font(16, bold=False)
-
-    wm_img = None
-    if include_watermark:
-        wm_bytes = build_spain_crest_png_bytes(size=540, watermark_opacity=0.085)
-        if wm_bytes:
-            wm_img = Image.open(io.BytesIO(wm_bytes)).convert("RGBA")
-
-    logo_img = None
-    if include_logo:
-        logo_bytes = build_spain_crest_png_bytes(size=150, watermark_opacity=1.0)
-        if logo_bytes:
-            logo_img = Image.open(io.BytesIO(logo_bytes)).convert("RGBA")
-
-    pages = []
-
-    def new_page():
-        pg = Image.new("RGB", (W, H), (255, 255, 255))
-        dr_pg = ImageDraw.Draw(pg)
-        dr_pg.rectangle([0, 0, W, 12], fill=PALETTE["primary_rgb"])
-        if wm_img is not None:
-            wx = (W - wm_img.width) // 2
-            wy = (H - wm_img.height) // 2
-            pg.paste(wm_img, (wx, wy), wm_img)
-        pages.append(pg)
-        return pg, ImageDraw.Draw(pg), margin_top
-
-    curr_pg, draw, curr_y = new_page()
-
-    def ensure_space(needed_h: int):
-        nonlocal curr_pg, draw, curr_y
-        if curr_y + needed_h > H - margin_bottom:
-            curr_pg, draw, curr_y = new_page()
-
-    def wrap_pil_text(text_str: str, font_obj, width_limit: int) -> list:
-        words = str(text_str or "").split(" ")
-        lines_out = []
-        acc = ""
-        for w in words:
-            trial = f"{acc} {w}".strip()
-            bbox = draw.textbbox((0, 0), trial, font=font_obj)
-            if (bbox[2] - bbox[0]) <= width_limit:
-                acc = trial
-            else:
-                if acc:
-                    lines_out.append(acc)
-                acc = w
-        if acc:
-            lines_out.append(acc)
-        return lines_out or [""]
-
-    if logo_img is not None:
-        lx = (W - logo_img.width) // 2
-        curr_pg.paste(logo_img, (lx, curr_y), logo_img)
-        curr_y += logo_img.height + 10
-
-    comp_txt = "LA ROJA COMPANY • LA ROHA AGENT"
-    cbbox = draw.textbbox((0, 0), comp_txt, font=f_comp)
-    draw.text(((W - (cbbox[2] - cbbox[0])) // 2, curr_y), comp_txt, fill=(146, 64, 14), font=f_comp)
-    curr_y += 30
-
-    for t_line in wrap_pil_text(report_title.upper(), f_title, max_w):
-        tbbox = draw.textbbox((0, 0), t_line, font=f_title)
-        draw.text(((W - (tbbox[2] - tbbox[0])) // 2, curr_y), t_line, fill=PALETTE["dark_rgb"], font=f_title)
-        curr_y += 36
-
-    curr_y += 8
-    rep_clean = str(reporter_name or "").strip() or "Chuyên viên Phân tích Dữ liệu"
-    box_h = 84
-    draw.rectangle([margin_x, curr_y, W - margin_x, curr_y + box_h], outline=(203, 213, 225), width=2)
-    draw.line([(margin_x, curr_y + 42), (W - margin_x, curr_y + 42)], fill=(203, 213, 225), width=1)
-    draw.text((margin_x + 14, curr_y + 10), f"Người lập báo cáo: {rep_clean}", fill=(15, 23, 42), font=f_meta_b)
-    draw.text((W // 2 + 10, curr_y + 10), f"Xuất lúc: {get_vn_now().strftime('%H:%M %d/%m/%Y')}", fill=(51, 65, 85), font=f_meta)
-    draw.text((margin_x + 14, curr_y + 52), f"Nguồn dữ liệu: {dataset_label[:42]}", fill=(51, 65, 85), font=f_meta)
-    draw.text((W // 2 + 10, curr_y + 52), "Đơn vị: La Roja Company", fill=(51, 65, 85), font=f_meta)
-    curr_y += box_h + 24
-
-    for sec in sections:
-        heading = str(sec.get("heading", ""))
-        body = str(sec.get("body", ""))
-        sec_tables = sec.get("tables") or ([] if sec.get("table_df") is None else [sec.get("table_df")])
-        sec_charts = sec.get("charts") or []
-
-        if heading:
-            ensure_space(52)
-            curr_y += 10
-            for h_line in wrap_pil_text(heading, f_h1, max_w):
-                draw.text((margin_x, curr_y), h_line, fill=PALETTE["primary_rgb"], font=f_h1)
-                curr_y += 30
-            draw.line([(margin_x, curr_y), (W - margin_x, curr_y)], fill=PALETTE["primary_rgb"], width=2)
-            curr_y += 12
-
-        for raw_l in body.splitlines():
-            is_sub = raw_l.strip().startswith("#")
-            clean_l = _strip_md_inline(raw_l).lstrip("#").strip()
-            if not clean_l:
-                continue
-            use_f = f_h2 if is_sub else f_body
-            txt_col = PALETTE["dark_rgb"] if is_sub else (30, 41, 59)
-            line_step = 29 if is_sub else 26
-            for sub_l in wrap_pil_text(clean_l, use_f, max_w):
-                ensure_space(line_step + 4)
-                draw.text((margin_x, curr_y), sub_l, fill=txt_col, font=use_f)
-                curr_y += line_step
-            curr_y += 4
-
-        for tbl_item in sec_tables:
-            df_sub = tbl_item.get("df") if isinstance(tbl_item, dict) else tbl_item
-            if isinstance(df_sub, pd.DataFrame) and not df_sub.empty:
-                df_cut = df_sub.head(20)
-                n_cols = min(6, len(df_cut.columns))
-                cols_show = list(df_cut.columns[:n_cols])
-                col_w = max_w // max(1, n_cols)
-                row_h = 30
-                ensure_space(row_h * 2 + 12)
-                draw.rectangle([margin_x, curr_y, W - margin_x, curr_y + row_h], fill=PALETTE["light_rgb"], outline=(148, 163, 184), width=1)
-                for j_c, cname in enumerate(cols_show):
-                    draw.text((margin_x + j_c * col_w + 6, curr_y + 6), str(cname)[:18], fill=PALETTE["dark_rgb"], font=f_tbl_h)
-                curr_y += row_h
-                for _, r_data in df_cut.iterrows():
-                    ensure_space(row_h + 4)
-                    draw.rectangle([margin_x, curr_y, W - margin_x, curr_y + row_h], outline=(203, 213, 225), width=1)
-                    for j_c, cname in enumerate(cols_show):
-                        draw.text((margin_x + j_c * col_w + 6, curr_y + 6), str(r_data[cname])[:18], fill=(30, 41, 59), font=f_tbl_c)
-                    curr_y += row_h
-                curr_y += 12
-
-        for ch_idx, ch_spec in enumerate(sec_charts, 1):
-            ch_png = render_chart_spec_to_png_bytes(ch_spec)
-            if ch_png:
-                ch_im = Image.open(io.BytesIO(ch_png)).convert("RGB")
-                target_w = max_w
-                target_h = int(ch_im.height * (target_w / ch_im.width))
-                ensure_space(target_h + 44)
-                ch_resized = ch_im.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                curr_pg.paste(ch_resized, (margin_x, curr_y))
-                curr_y += target_h + 6
-                cap_txt = f"Biểu đồ minh họa: {ch_spec.get('title', '')[:75]}"
-                cb = draw.textbbox((0, 0), cap_txt, font=f_cap)
-                draw.text(((W - (cb[2] - cb[0])) // 2, curr_y), cap_txt, fill=(71, 85, 105), font=f_cap)
-                curr_y += 30
-
-    ensure_space(130)
-    curr_y += 22
-    sig_x = W - margin_x - 360
-    draw.text((sig_x, curr_y), f"Ngày {get_vn_now().strftime('%d/%m/%Y')}", fill=(71, 85, 105), font=f_cap)
-    curr_y += 24
-    draw.text((sig_x, curr_y), "NGƯỜI LẬP BÁO CÁO", fill=(15, 23, 42), font=f_meta_b)
-    curr_y += 58
-    draw.text((sig_x, curr_y), rep_clean, fill=PALETTE["dark_rgb"], font=f_meta_b)
-
-    total_pgs = len(pages)
-    for p_i, pg_obj in enumerate(pages, 1):
-        d_f = ImageDraw.Draw(pg_obj)
-        d_f.line([(margin_x, H - 58), (W - margin_x, H - 58)], fill=(203, 213, 225), width=1)
-        foot_txt = f"La Roja Company • La Roha Agent — Trang {p_i} / {total_pgs}"
-        fb = d_f.textbbox((0, 0), foot_txt, font=f_cap)
-        d_f.text(((W - (fb[2] - fb[0])) // 2, H - 46), foot_txt, fill=(100, 116, 139), font=f_cap)
-
-    out_pdf = io.BytesIO()
-    pages[0].save(out_pdf, format="PDF", save_all=True, append_images=pages[1:], resolution=150.0)
-    return out_pdf.getvalue()
-
-
-def export_report_to_pdf(
-    report_title: str,
-    reporter_name: str,
-    dataset_label: str,
-    sections: list,
-    include_logo: bool = True,
-    include_watermark: bool = True
-) -> bytes:
-    """
-    Xuất PDF chuẩn doanh nghiệp: ưu tiên ReportLab nếu môi trường có sẵn (kèm font Unicode),
-    tự động dùng Pillow Multi-Page PDF Engine nếu môi trường chưa cài ReportLab.
-    """
-    if not HAS_REPORTLAB:
-        return _export_report_to_pdf_via_pil(
-            report_title=report_title,
-            reporter_name=reporter_name,
-            dataset_label=dataset_label,
-            sections=sections,
-            include_logo=include_logo,
-            include_watermark=include_watermark
-        )
-
-    ttf_reg = _find_unicode_ttf(bold=False)
-    ttf_bold = _find_unicode_ttf(bold=True) or ttf_reg
-    if not ttf_reg:
-        return _export_report_to_pdf_via_pil(
-            report_title=report_title,
-            reporter_name=reporter_name,
-            dataset_label=dataset_label,
-            sections=sections,
-            include_logo=include_logo,
-            include_watermark=include_watermark
-        )
-
+        if sec.get("body"):
+            doc.add_paragraph(sec["body"])
+        for ch_spec in sec.get("charts") or []:
+            png_b = render_chart_spec_to_png_bytes(ch_spec)
+            if png_b:
+                doc.add_paragraph().add_run().add_picture(io.BytesIO(png_b), width=Inches(5.8))
     buf = io.BytesIO()
-    c = rl_canvas.Canvas(buf, pagesize=A4)
-    page_w, page_h = A4
-
-    pdf_font = "Helvetica"
-    pdf_font_b = "Helvetica-Bold"
-    try:
-        pdfmetrics.registerFont(TTFont("LaRohaUnicode", ttf_reg))
-        pdf_font = "LaRohaUnicode"
-        if ttf_bold:
-            pdfmetrics.registerFont(TTFont("LaRohaUnicodeBold", ttf_bold))
-            pdf_font_b = "LaRohaUnicodeBold"
-        else:
-            pdf_font_b = pdf_font
-    except Exception:
-        pdf_font = "Helvetica"
-        pdf_font_b = "Helvetica-Bold"
-
-    wm_reader = None
-    if include_watermark:
-        wm_png = build_spain_crest_png_bytes(size=320, watermark_opacity=0.09)
-        if wm_png:
-            wm_reader = ImageReader(io.BytesIO(wm_png))
-
-    def draw_page_watermark():
-        if wm_reader is not None:
-            try:
-                c.drawImage(wm_reader, (page_w - 240) / 2.0, (page_h - 268) / 2.0, width=240, height=268, mask="auto")
-            except Exception:
-                pass
-
-    draw_page_watermark()
-
-    margin_x = 50
-    max_text_w = page_w - 2 * margin_x
-    curr_y = page_h - 46
-
-    if include_logo:
-        logo_png = build_spain_crest_png_bytes(size=220, watermark_opacity=1.0)
-        if logo_png:
-            try:
-                c.drawImage(ImageReader(io.BytesIO(logo_png)), (page_w - 50) / 2.0, curr_y - 55, width=50, height=55, mask="auto")
-                curr_y -= 66
-            except Exception:
-                pass
-
-    c.setFont(pdf_font_b, 9.5)
-    c.setFillColorRGB(0.57, 0.25, 0.05)
-    c.drawCentredString(page_w / 2.0, curr_y, "LA ROJA COMPANY — HỆ THỐNG PHÂN TÍCH DỮ LIỆU LA ROHA AGENT")
-    curr_y -= 18
-
-    c.setFont(pdf_font_b, 15)
-    dr, dg, db = PALETTE["dark_rgb"]
-    c.setFillColorRGB(dr / 255.0, dg / 255.0, db / 255.0)
-    c.drawCentredString(page_w / 2.0, curr_y, report_title.upper())
-    curr_y -= 18
-
-    rep_clean = str(reporter_name or "").strip() or "Chuyên viên Phân tích Dữ liệu"
-    c.setFont(pdf_font, 9.5)
-    c.setFillColorRGB(0.12, 0.16, 0.23)
-    c.drawCentredString(
-        page_w / 2.0,
-        curr_y,
-        f"Người lập báo cáo: {rep_clean}  |  Nguồn: {dataset_label}  |  {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}"
-    )
-    curr_y -= 24
-
-    def ensure_space(needed_h: float):
-        nonlocal curr_y
-        if curr_y - needed_h < 52:
-            c.showPage()
-            draw_page_watermark()
-            curr_y = page_h - 50
-
-    def wrap_line(text_str: str, f_name: str, f_size: int) -> list:
-        words = text_str.split(" ")
-        wrapped = []
-        acc = ""
-        for w in words:
-            trial = f"{acc} {w}".strip()
-            if c.stringWidth(trial, f_name, f_size) <= max_text_w:
-                acc = trial
-            else:
-                if acc:
-                    wrapped.append(acc)
-                acc = w
-        if acc:
-            wrapped.append(acc)
-        return wrapped or [""]
-
-    for sec in sections:
-        heading = str(sec.get("heading", ""))
-        body = str(sec.get("body", ""))
-        sec_tables = sec.get("tables") or ([] if sec.get("table_df") is None else [sec.get("table_df")])
-        sec_charts = sec.get("charts") or []
-
-        if heading:
-            ensure_space(28)
-            curr_y -= 6
-            c.setFont(pdf_font_b, 12)
-            pr, pg, pb = PALETTE["primary_rgb"]
-            c.setFillColorRGB(pr / 255.0, pg / 255.0, pb / 255.0)
-            for h_sub in wrap_line(heading, pdf_font_b, 12):
-                ensure_space(18)
-                c.drawString(margin_x, curr_y, h_sub)
-                curr_y -= 17
-
-        for raw_l in body.splitlines():
-            is_sub = raw_l.strip().startswith("#")
-            clean_l = _strip_md_inline(raw_l).lstrip("#").strip()
-            if not clean_l:
-                continue
-            use_f = pdf_font_b if is_sub else pdf_font
-            use_sz = 11 if is_sub else 10.5
-            c.setFont(use_f, use_sz)
-            if is_sub:
-                c.setFillColorRGB(dr / 255.0, dg / 255.0, db / 255.0)
-            else:
-                c.setFillColorRGB(0.12, 0.16, 0.23)
-            for sub_l in wrap_line(clean_l, use_f, use_sz):
-                ensure_space(16)
-                c.drawString(margin_x, curr_y, sub_l)
-                curr_y -= 15
-
-        for tbl_item in sec_tables:
-            df_sub = tbl_item.get("df") if isinstance(tbl_item, dict) else tbl_item
-            if isinstance(df_sub, pd.DataFrame) and not df_sub.empty:
-                df_cut = df_sub.head(20)
-                n_cols = min(6, len(df_cut.columns))
-                cols_show = list(df_cut.columns[:n_cols])
-                col_w = max_text_w / max(1, n_cols)
-                row_h = 18
-                ensure_space(row_h * 2 + 8)
-                c.setFont(pdf_font_b, 8.5)
-                c.setFillColorRGB(0.12, 0.16, 0.23)
-                for j_c, cname in enumerate(cols_show):
-                    c.drawString(margin_x + j_c * col_w + 3, curr_y - 12, str(cname)[:18])
-                curr_y -= row_h
-                c.setFont(pdf_font, 8.5)
-                for _, r_data in df_cut.iterrows():
-                    ensure_space(row_h + 2)
-                    for j_c, cname in enumerate(cols_show):
-                        c.drawString(margin_x + j_c * col_w + 3, curr_y - 12, str(r_data[cname])[:18])
-                    curr_y -= row_h
-                curr_y -= 8
-
-        for ch_idx, ch_spec in enumerate(sec_charts, 1):
-            ch_png = render_chart_spec_to_png_bytes(ch_spec)
-            if ch_png:
-                img_w = max_text_w
-                img_h = img_w * 0.50
-                ensure_space(img_h + 24)
-                c.drawImage(ImageReader(io.BytesIO(ch_png)), margin_x, curr_y - img_h, width=img_w, height=img_h)
-                curr_y -= (img_h + 14)
-                c.setFont(pdf_font, 9)
-                c.setFillColorRGB(0.28, 0.33, 0.41)
-                c.drawCentredString(page_w / 2.0, curr_y, f"Biểu đồ minh họa: {ch_spec.get('title', '')[:80]}")
-                curr_y -= 16
-
-    ensure_space(75)
-    curr_y -= 16
-    c.setFont(pdf_font_b, 10)
-    c.setFillColorRGB(0.12, 0.16, 0.23)
-    c.drawRightString(page_w - margin_x, curr_y, f"Ngày {get_vn_now().strftime('%d/%m/%Y')} — NGƯỜI LẬP BÁO CÁO: {rep_clean}")
-
-    c.save()
+    doc.save(buf)
     return buf.getvalue()
 
 
-# ==============================================================================
-# ---------- QUẢN LÝ PHIÊN CHAT & ĐỔI TÊN ĐOẠN CHAT ----------------------------
-# ==============================================================================
+def export_report_to_pdf(report_title: str, reporter_name: str, dataset_label: str, sections: list, include_logo: bool = True, include_watermark: bool = True) -> bytes:
+    if not HAS_PIL:
+        return b""
+    W, H = 1240, 1754
+    pg = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(pg)
+    f_h = _load_pil_font(26, bold=True)
+    f_b = _load_pil_font(18, bold=False)
+    draw.text((90, 90), report_title.upper()[:65], fill=PALETTE["dark_rgb"], font=f_h)
+    draw.text((90, 135), f"Người lập: {reporter_name} | Nguồn: {dataset_label}", fill=(71, 85, 105), font=f_b)
+    y = 190
+    for sec in sections:
+        if sec.get("heading") and y < H - 120:
+            draw.text((90, y), sec["heading"][:80], fill=PALETTE["primary_rgb"], font=f_b)
+            y += 32
+        for line in str(sec.get("body", "")).splitlines():
+            if line.strip() and y < H - 80:
+                draw.text((90, y), line.strip()[:105], fill=(30, 41, 59), font=f_b)
+                y += 26
+    out = io.BytesIO()
+    pg.save(out, format="PDF", resolution=150.0)
+    return out.getvalue()
+
+
 def create_chat():
     cid = str(uuid.uuid4())
     idx = len(st.session_state.get("chats", {})) + 1
@@ -2941,8 +1725,6 @@ def create_chat():
 def delete_chat(cid: str):
     if cid in st.session_state.chats:
         del st.session_state.chats[cid]
-    if st.session_state.get("renaming_chat_id") == cid:
-        st.session_state["renaming_chat_id"] = None
     if not st.session_state.chats:
         create_chat()
     elif st.session_state.current_chat_id == cid:
@@ -2953,18 +1735,11 @@ if "chats" not in st.session_state:
     st.session_state.chats = {}
 if "current_chat_id" not in st.session_state or st.session_state.current_chat_id not in st.session_state.chats:
     create_chat()
-if "renaming_chat_id" not in st.session_state:
-    st.session_state["renaming_chat_id"] = None
-if "show_sidebar_color_box" not in st.session_state:
-    st.session_state["show_sidebar_color_box"] = False
 for k_name in ["api_key_query", "api_key_insight", "api_key_strategy"]:
     if k_name not in st.session_state:
         st.session_state[k_name] = ""
 
 
-# ==============================================================================
-# ---------- UI HELPER: KPI CARDS ----------------------------------------------
-# ==============================================================================
 def _fmt_kpi_num(val) -> str:
     try:
         v = float(val)
@@ -2972,9 +1747,7 @@ def _fmt_kpi_num(val) -> str:
             return f"{v / 1_000_000_000:,.2f}B"
         if abs(v) >= 1_000_000:
             return f"{v / 1_000_000:,.2f}M"
-        if v.is_integer():
-            return f"{int(v):,}"
-        return f"{v:,.2f}"
+        return f"{int(v):,}" if v.is_integer() else f"{v:,.2f}"
     except Exception:
         return str(val)
 
@@ -2985,19 +1758,12 @@ def compute_powerbi_kpi_cards(df: pd.DataFrame) -> list:
     num_cols = [c for c in df.select_dtypes(include="number").columns if not _is_id_like(c)]
     if not num_cols:
         num_cols = df.select_dtypes(include="number").columns.tolist()
-
-    metric_col = num_cols[0] if num_cols else None
-    cards = [
-        {"title": "📦 Tổng số dòng (Records)", "value": f"{len(df):,}", "sub": f"{len(df.columns)} trường dữ liệu"}
-    ]
-    if metric_col:
-        s_valid = pd.to_numeric(df[metric_col], errors="coerce").dropna()
-        total_val = s_valid.sum() if not s_valid.empty else 0
-        avg_val = s_valid.mean() if not s_valid.empty else 0
-        max_val = s_valid.max() if not s_valid.empty else 0
-        cards.append({"title": f"💰 Tổng {metric_col}", "value": _fmt_kpi_num(total_val), "sub": f"Chính xác: {total_val:,.2f}"})
-        cards.append({"title": f"📊 Trung bình {metric_col}", "value": _fmt_kpi_num(avg_val), "sub": f"Cao nhất: {_fmt_kpi_num(max_val)}"})
-        cards.append({"title": f"🚀 Giá trị cao nhất ({metric_col})", "value": _fmt_kpi_num(max_val), "sub": f"Số mẫu: {len(s_valid):,}"})
+    cards = [{"title": "📦 Tổng số dòng", "value": f"{len(df):,}", "sub": f"{len(df.columns)} cột"}]
+    if num_cols:
+        s_valid = pd.to_numeric(df[num_cols[0]], errors="coerce").dropna()
+        cards.append({"title": f"💰 Tổng {num_cols[0]}", "value": _fmt_kpi_num(s_valid.sum()), "sub": "Tổng cộng"})
+        cards.append({"title": f"📊 Trung bình {num_cols[0]}", "value": _fmt_kpi_num(s_valid.mean()), "sub": "Trung bình"})
+        cards.append({"title": f"🚀 Cao nhất ({num_cols[0]})", "value": _fmt_kpi_num(s_valid.max()), "sub": "Max"})
     return cards
 
 
@@ -3006,26 +1772,19 @@ def render_powerbi_kpi_cards(cards: list):
         return
     cols = st.columns(len(cards))
     for col_box, card in zip(cols, cards):
-        t_safe = html.escape(str(card.get("title", "")))
-        v_safe = html.escape(str(card.get("value", "")))
-        s_safe = html.escape(str(card.get("sub", "")))
-        sub_html = f"<div class='pbi-kpi-sub'>{s_safe}</div>" if s_safe else ""
         with col_box:
             st.markdown(
                 f"""
                 <div class="pbi-kpi-card">
-                    <div class="pbi-kpi-title">{t_safe}</div>
-                    <div class="pbi-kpi-value">{v_safe}</div>
-                    {sub_html}
+                    <div class="pbi-kpi-title">{html.escape(str(card.get('title', '')))}</div>
+                    <div class="pbi-kpi-value">{html.escape(str(card.get('value', '')))}</div>
+                    <div class="pbi-kpi-sub">{html.escape(str(card.get('sub', '')))}</div>
                 </div>
                 """,
                 unsafe_allow_html=True
             )
 
 
-# ==============================================================================
-# ---------- THANH TIÊU ĐỀ "LA ROHA AGENT" + ICON TẢI FILE & BACKUP JSON -------
-# ==============================================================================
 col_brand, col_icon_data, col_icon_json = st.columns([4.8, 0.7, 0.7])
 
 with col_brand:
@@ -3044,108 +1803,77 @@ with col_brand:
 
 with col_icon_data:
     st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
-    if hasattr(st, "popover"):
-        with st.popover("📂", help="Tải lên file dữ liệu Excel / CSV", use_container_width=True):
-            st.markdown("📂 **Tải lên dữ liệu (Excel / CSV)**")
-            uploaded_dataset = st.file_uploader(
-                "Chọn hoặc kéo thả file Excel (.xlsx, .xls) hoặc CSV:",
-                type=["xlsx", "xls", "csv"],
-                key="top_icon_dataset_uploader"
-            )
-    else:
-        with st.expander("📂"):
-            uploaded_dataset = st.file_uploader(
-                "Chọn hoặc kéo thả file Excel (.xlsx, .xls) hoặc CSV:",
-                type=["xlsx", "xls", "csv"],
-                key="top_icon_dataset_uploader"
-            )
-
-
-def _handle_json_backup_restore(uploaded_json_file):
-    if uploaded_json_file is None:
-        return
-    try:
-        raw_json_bytes = uploaded_json_file.getvalue()
-        json_sig = hashlib.sha256(raw_json_bytes).hexdigest()[:16]
-        if st.session_state.get("last_restored_json_sig") == json_sig:
-            return
-        loaded_data = json.loads(raw_json_bytes.decode("utf-8"))
-        if loaded_data and isinstance(loaded_data, dict):
-            normalized_chats = {}
-            for k_cid, v_chat in loaded_data.items():
-                if isinstance(v_chat, dict):
-                    normalized_chats[str(k_cid)] = {
-                        "title": str(v_chat.get("title") or "Đoạn chat khôi phục"),
-                        "messages": list(v_chat.get("messages") or []),
-                        "updated_at": str(v_chat.get("updated_at") or get_vn_now().strftime("%H:%M %d/%m"))
-                    }
-            if normalized_chats:
-                st.session_state.chats = normalized_chats
-                st.session_state.current_chat_id = list(normalized_chats.keys())[-1]
-                st.session_state["last_restored_json_sig"] = json_sig
-                st.session_state["just_restored_notice"] = True
-                st.rerun()
-    except Exception as e:
-        st.error(f"File backup JSON không hợp lệ: {e}")
-
+    with st.popover("📂", help="Tải lên file dữ liệu Excel / CSV", use_container_width=True):
+        uploaded_dataset = st.file_uploader(
+            "Chọn file Excel (.xlsx, .xls) hoặc CSV:",
+            type=["xlsx", "xls", "csv"],
+            key="top_icon_dataset_uploader"
+        )
 
 with col_icon_json:
     st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
-    if hasattr(st, "popover"):
-        with st.popover("💾", help="Sao lưu & Khôi phục lịch sử Chat JSON", use_container_width=True):
-            st.markdown("💾 **Sao lưu & Khôi phục Chat JSON**")
-            export_json = json.dumps(st.session_state.chats, ensure_ascii=False, indent=2, default=str)
-            st.download_button(
-                label="📥 Tải file Backup JSON",
-                data=export_json,
-                file_name="laroha_chat_backup.json",
-                mime="application/json",
-                use_container_width=True
-            )
-            uploaded_backup = st.file_uploader("📂 Khôi phục từ file JSON:", type=["json"], key="top_icon_json_restore")
-            _handle_json_backup_restore(uploaded_backup)
-    else:
-        with st.expander("💾"):
-            export_json = json.dumps(st.session_state.chats, ensure_ascii=False, indent=2, default=str)
-            st.download_button(
-                label="📥 Tải file Backup JSON",
-                data=export_json,
-                file_name="laroha_chat_backup.json",
-                mime="application/json",
-                use_container_width=True
-            )
-            uploaded_backup = st.file_uploader("📂 Khôi phục từ file JSON:", type=["json"], key="top_icon_json_restore_fb")
-            _handle_json_backup_restore(uploaded_backup)
+    with st.popover("💾", help="Sao lưu & Khôi phục lịch sử Chat JSON", use_container_width=True):
+        export_json = json.dumps(st.session_state.chats, ensure_ascii=False, indent=2, default=str)
+        st.download_button(
+            label="📥 Tải file Backup JSON",
+            data=export_json,
+            file_name="laroha_chat_backup.json",
+            mime="application/json",
+            use_container_width=True
+        )
+        uploaded_backup = st.file_uploader("📂 Khôi phục từ file JSON:", type=["json"], key="top_icon_json_restore")
+        if uploaded_backup is not None:
+            try:
+                loaded_data = json.loads(uploaded_backup.getvalue().decode("utf-8"))
+                if isinstance(loaded_data, dict) and loaded_data:
+                    st.session_state.chats = loaded_data
+                    st.session_state.current_chat_id = list(loaded_data.keys())[-1]
+                    st.rerun()
+            except Exception as e:
+                st.error(f"File JSON không hợp lệ: {e}")
 
 
 # ==============================================================================
-# ---------- NẠP DỮ LIỆU VỚI GIAO DIỆN CHỜ MẶC ĐỊNH ----------------------------
+# ---------- NẠP DỮ LIỆU VỚI HIỆU ỨNG CHỜ KHUNG TRÒN LOGO + DÒNG XANH ---------
 # ==============================================================================
 if uploaded_dataset is not None:
     raw_file_bytes = uploaded_dataset.getvalue()
     dataset_sig = hashlib.sha256(raw_file_bytes).hexdigest()[:16]
     dataset_label = uploaded_dataset.name
 
+    loader_slot = st.empty()
     is_new_upload = (st.session_state.get("last_loaded_sig") != dataset_sig)
     if is_new_upload:
-        with st.spinner(f"⏳ Đang đọc & phân tích cấu trúc dữ liệu: {dataset_label}..."):
+        safe_fname = html.escape(dataset_label)
+        loader_slot.markdown(
+            f"""
+            <div class="laroha-file-loader-wrap">
+                <div class="laroha-circle-stage">
+                    <img src="{SPAIN_LOGO_URI}" alt="La Roha Processing"/>
+                </div>
+                <div class="laroha-loader-title">Agent đang xử lý file: {safe_fname}</div>
+                <div class="laroha-loader-sub">Đang phân tích cấu trúc bảng & chuẩn bị dữ liệu...</div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        try:
             active_tables = parse_uploaded_file(raw_file_bytes, dataset_label)
             st.session_state["last_loaded_sig"] = dataset_sig
+        finally:
+            loader_slot.empty()
     else:
         active_tables = parse_uploaded_file(raw_file_bytes, dataset_label)
 
-    st.caption(f"📊 Nguồn dữ liệu đang mở: **{dataset_label}** ({len(active_tables)} bảng) — Bấm biểu tượng **📂** góc trên phải để đổi file.")
+    st.caption(f"📊 Nguồn dữ liệu đang mở: **{dataset_label}** ({len(active_tables)} bảng)")
 else:
     active_tables = load_default_sqlite_tables()
     dataset_label = "Database mặc định"
     dataset_sig = "default_sqlite_db"
     if active_tables:
-        st.caption(f"🗄️ Nguồn dữ liệu mặc định ({len(active_tables)} bảng) — Bấm biểu tượng **📂** góc trên phải để tải file Excel/CSV.")
+        st.caption(f"🗄️ Nguồn dữ liệu mặc định ({len(active_tables)} bảng)")
 
 
-# ==============================================================================
-# ---------- SIDEBAR THIẾT KẾ ĐẦY ĐẶN, SANG TRỌNG -----------------------------
-# ==============================================================================
 cross_chat_ctx_str, remembered_chat_titles = build_cross_chat_memory_context(
     st.session_state.chats,
     st.session_state.current_chat_id,
@@ -3166,132 +1894,27 @@ with st.sidebar:
         """,
         unsafe_allow_html=True
     )
+    if st.button("➕ Chat mới", type="primary", use_container_width=True):
+        create_chat()
+        st.rerun()
 
-    col_btn_new, col_btn_theme = st.columns([1.08, 1.0], gap="small")
-    with col_btn_new:
-        if st.button("➕ Chat mới", type="primary", use_container_width=True, key="sb_btn_new_chat"):
-            create_chat()
-            st.rerun()
-
-    with col_btn_theme:
-        if hasattr(st, "popover"):
-            with st.popover("🎨 Giao diện", use_container_width=True):
-                st.markdown("🎨 **Tùy chỉnh màu giao diện**")
-                picked_hex = st.color_picker(
-                    "Chọn mã màu chủ đạo:",
-                    value=st.session_state["theme_primary_hex"],
-                    key="sb_color_picker_popover"
-                )
-                if picked_hex.lower() != st.session_state["theme_primary_hex"].lower():
-                    st.session_state["theme_primary_hex"] = picked_hex
-                    st.rerun()
-        else:
-            if st.button("🎨 Giao diện", use_container_width=True, key="sb_btn_toggle_theme"):
-                st.session_state["show_sidebar_color_box"] = not st.session_state["show_sidebar_color_box"]
-                st.rerun()
-
-    if not hasattr(st, "popover") and st.session_state.get("show_sidebar_color_box"):
-        picked_hex = st.color_picker(
-            "Chọn mã màu tùy chỉnh:",
-            value=st.session_state["theme_primary_hex"],
-            key="sb_color_picker_fallback"
-        )
-        if picked_hex.lower() != st.session_state["theme_primary_hex"].lower():
-            st.session_state["theme_primary_hex"] = picked_hex
-            st.rerun()
-
-    tbl_cnt_sb = len(active_tables) if active_tables else 0
-    row_cnt_sb = sum(len(df) for df in active_tables.values()) if active_tables else 0
-    mem_cnt_sb = len(remembered_chat_titles)
-    safe_ds_lbl = html.escape(dataset_label[:22] + ("..." if len(dataset_label) > 22 else ""))
-
-    st.markdown(
-        f"""
-        <div class="sb-pulse-card">
-            <div style="font-size:0.75rem; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:5px;">
-                📌 Trạng thái phiên làm việc
-            </div>
-            <div class="sb-pulse-row">
-                <span>📂 Dữ liệu:</span>
-                <span class="sb-pulse-badge">{safe_ds_lbl}</span>
-            </div>
-            <div class="sb-pulse-row">
-                <span>📊 Quy mô:</span>
-                <span class="sb-pulse-badge">{tbl_cnt_sb} bảng • {row_cnt_sb:,} dòng</span>
-            </div>
-            <div class="sb-pulse-row">
-                <span>🧠 Trí nhớ chéo:</span>
-                <span class="sb-pulse-badge">{mem_cnt_sb}/2 chat gần nhất</span>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    st.markdown("💬 **Lịch sử & Phiên trò chuyện**")
     for cid, chat in reversed(list(st.session_state.chats.items())):
-        is_current = (cid == st.session_state.current_chat_id)
-        is_renaming = (st.session_state.get("renaming_chat_id") == cid)
-        msg_count = len(chat.get("messages") or [])
-
-        if is_renaming:
-            c_in, c_ok, c_cancel = st.columns([0.68, 0.16, 0.16], gap="small")
-            with c_in:
-                new_title_val = st.text_input(
-                    "Tên đoạn chat",
-                    value=chat["title"],
-                    label_visibility="collapsed",
-                    key=f"rename_input_{cid}"
-                )
-            with c_ok:
-                if st.button("✅", key=f"save_rename_{cid}", help="Lưu tên mới", use_container_width=True):
-                    cleaned_t = str(new_title_val or "").strip()
-                    if cleaned_t:
-                        st.session_state.chats[cid]["title"] = cleaned_t
-                    st.session_state["renaming_chat_id"] = None
-                    st.rerun()
-            with c_cancel:
-                if st.button("✖️", key=f"cancel_rename_{cid}", help="Hủy đổi tên", use_container_width=True):
-                    st.session_state["renaming_chat_id"] = None
-                    st.rerun()
-        else:
-            c_open, c_edit, c_del = st.columns([0.68, 0.16, 0.16], gap="small")
-            with c_open:
-                prefix = "🔴 " if is_current else "💬 "
-                badge_txt = f" ({msg_count})" if msg_count > 0 else ""
-                if st.button(
-                    f"{prefix}{chat['title']}{badge_txt}",
-                    key=f"open_chat_{cid}",
-                    use_container_width=True
-                ):
-                    st.session_state.current_chat_id = cid
-                    st.rerun()
-            with c_edit:
-                if st.button("✏️", key=f"edit_chat_{cid}", help="Đổi tên đoạn chat", use_container_width=True):
-                    st.session_state["renaming_chat_id"] = cid
-                    st.rerun()
-            with c_del:
-                if st.button("🗑️", key=f"del_chat_{cid}", help="Xóa đoạn chat", use_container_width=True):
-                    delete_chat(cid)
-                    st.rerun()
-
-    st.markdown(
-        f"""
-        <div class="sb-footer-card">
-            🇪🇸 La Roja Company • La Roha Agent<br>
-            <span style="font-weight:500; font-size:0.69rem; opacity:0.9;">
-                Giờ hệ thống: {get_vn_now().strftime("%H:%M • %d/%m/%Y (GMT+7)")}
-            </span>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+        c_open, c_del = st.columns([0.82, 0.18])
+        with c_open:
+            prefix = "🔴 " if cid == st.session_state.current_chat_id else "💬 "
+            if st.button(f"{prefix}{chat['title']}", key=f"open_{cid}", use_container_width=True):
+                st.session_state.current_chat_id = cid
+                st.rerun()
+        with c_del:
+            if st.button("🗑️", key=f"del_{cid}", use_container_width=True):
+                delete_chat(cid)
+                st.rerun()
 
 current_chat = st.session_state.chats[st.session_state.current_chat_id]
 history = current_chat["messages"]
 
 if not active_tables:
-    st.info("⬆️ Hãy bấm vào biểu tượng **📂** ở góc trên bên phải giao diện để tải lên file **Excel (.xlsx, .xls)** hoặc **CSV**.")
+    st.info("⬆️ Hãy bấm biểu tượng **📂** góc trên phải để tải file Excel hoặc CSV.")
     st.stop()
 
 charts_store_key = f"saved_charts_{dataset_sig}"
@@ -3304,9 +1927,6 @@ if pivots_store_key not in st.session_state:
 detective_report = run_data_detective_python(active_tables, dataset_label)
 primary_color = PALETTE["primary"]
 
-# ==============================================================================
-# ---------- 8 TABS NGHIỆP VỤ HOÀN CHỈNH ---------------------------------------
-# ==============================================================================
 tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
     "📋 1. Dữ liệu & Sơ bộ",
     "📊 2. Power BI Visuals",
@@ -3318,957 +1938,119 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
     "🤖 8. Trợ lý AI Chat"
 ])
 
-# ==============================================================================
-# TAB 1: ĐỌC DỮ LIỆU & SUY LUẬN DATA DETECTIVE (PYTHON THUẦN 0 API)
-# ==============================================================================
 with tab1:
-    st.markdown('<div class="section-banner">📋 ĐỌC DỮ LIỆU & SUY LUẬN NGHIỆP VỤ (DATA DETECTIVE — 0 API)</div>', unsafe_allow_html=True)
-
-    file_overview_cards = [
-        {"title": "📁 Tên nguồn dữ liệu", "value": dataset_label, "sub": f"{len(active_tables)} bảng / sheet"},
-        {"title": "📏 Tổng số hàng (Rows)", "value": f"{detective_report['total_rows']:,}", "sub": "Tổng số bản ghi dữ liệu"},
-        {"title": "📐 Tổng số cột (Columns)", "value": f"{detective_report['total_cols']}", "sub": f"{detective_report['missing_total']:,} ô trống"},
-        {"title": "🕵️ Ngành suy luận", "value": detective_report["industry"].split("(")[0].strip()[:24], "sub": detective_report["confidence"]}
-    ]
-    render_powerbi_kpi_cards(file_overview_cards)
-    st.markdown("")
-
+    st.markdown('<div class="section-banner">📋 ĐỌC DỮ LIỆU & SUY LUẬN NGHIỆP VỤ (DATA DETECTIVE)</div>', unsafe_allow_html=True)
+    render_powerbi_kpi_cards([
+        {"title": "📁 Nguồn dữ liệu", "value": dataset_label, "sub": f"{len(active_tables)} bảng"},
+        {"title": "📏 Tổng số dòng", "value": f"{detective_report['total_rows']:,}", "sub": "Bản ghi"},
+        {"title": "📐 Tổng số cột", "value": f"{detective_report['total_cols']}", "sub": f"{detective_report['missing_total']:,} ô trống"},
+        {"title": "🕵️ Ngành suy luận", "value": detective_report["industry"].split("(")[0].strip()[:22], "sub": detective_report["confidence"]}
+    ])
     render_data_detective_ui(detective_report, dataset_label)
-
-    st.markdown("---")
-    st.markdown("### 🔍 Chi tiết từng bảng & Cấu trúc các cột")
     for tname, df_t in active_tables.items():
-        cls_t = classify_table_columns(df_t)
-        col_rows = []
-        for col in df_t.columns:
-            role = (
-                "Chỉ số đo lường (Metric)" if col in cls_t["metrics"]
-                else "Thời gian (Date/Time)" if col in cls_t["dates"]
-                else "Định danh (ID/Code)" if col in cls_t["ids"]
-                else "Phân nhóm (Dimension)"
-            )
-            col_rows.append({
-                "Tên cột": col,
-                "Vai trò": role,
-                "Kiểu dữ liệu": str(df_t[col].dtype),
-                "Giá trị duy nhất": int(df_t[col].nunique(dropna=True)),
-                "Ô trống": int(df_t[col].isna().sum())
-            })
-        with st.expander(f"Bảng `{tname}` — {len(df_t):,} hàng × {len(df_t.columns)} cột", expanded=False):
-            c_left, c_right = st.columns([1.1, 1.4])
-            with c_left:
-                st.dataframe(pd.DataFrame(col_rows), use_container_width=True, hide_index=True)
-            with c_right:
-                st.dataframe(df_t.head(20), use_container_width=True, hide_index=True)
+        with st.expander(f"Bảng `{tname}` ({len(df_t):,} dòng × {len(df_t.columns)} cột)"):
+            st.dataframe(df_t.head(25), use_container_width=True, hide_index=True)
 
-# ==============================================================================
-# TAB 2: POWER BI VISUALS
-# ==============================================================================
 with tab2:
-    st.markdown('<div class="section-banner">📊 POWER BI VISUALS & KPI CARDS (TÁCH RIÊNG)</div>', unsafe_allow_html=True)
-    raw_sources = {tbl_name: df_raw for tbl_name, df_raw in active_tables.items() if not df_raw.empty}
-
-    top_bar_c1, top_bar_c2 = st.columns([2, 1])
-    with top_bar_c1:
-        pbi_tbl_name = st.selectbox("Nguồn dữ liệu cho Power BI:", list(raw_sources.keys()), key=f"pbi_tbl_{dataset_sig}")
-    with top_bar_c2:
-        num_pbi_charts = st.selectbox("Số khung thiết kế biểu đồ hiển thị cùng lúc:", [1, 2, 3, 4], index=1, key=f"pbi_cnt_{dataset_sig}")
-
-    df_pbi_base = raw_sources[pbi_tbl_name].loc[:, ~raw_sources[pbi_tbl_name].columns.duplicated()].copy()
-    kpi_cards_now = compute_powerbi_kpi_cards(df_pbi_base)
-    st.session_state["latest_kpi_cards"] = kpi_cards_now
-    render_powerbi_kpi_cards(kpi_cards_now)
-    st.markdown("")
-
-    num_cols = df_pbi_base.select_dtypes(include="number").columns.tolist()
-    all_cols = df_pbi_base.columns.tolist()
-    cat_cols = [c for c in all_cols if c not in num_cols]
-
-    for c_idx in range(int(num_pbi_charts)):
-        with st.container(border=True):
-            st.markdown(f"#### 📈 Khung thiết kế Biểu đồ Power BI #{c_idx + 1}")
-            if not num_cols:
-                st.warning("Bảng này không có cột số để vẽ biểu đồ Power BI.")
-                continue
-
-            col_g, col_ctrl = st.columns([3, 1.15])
-            with col_ctrl:
-                default_x_idx = (c_idx % len(cat_cols)) if cat_cols else 0
-                default_x_col = cat_cols[default_x_idx] if cat_cols else all_cols[0]
-                default_y_idx = c_idx % len(num_cols)
-
-                chart_type = st.selectbox(
-                    "Loại biểu đồ",
-                    ["Bar", "Line", "Area", "Pie / Donut", "Scatter"],
-                    index=0 if c_idx == 0 else (1 if any(k in default_x_col.lower() for k in ["date", "month", "ngay", "thang"]) else 0),
-                    key=f"pbi_type_{dataset_sig}_{c_idx}"
-                )
-                x_col = st.selectbox(
-                    "Trục X / Nhóm",
-                    all_cols,
-                    index=all_cols.index(default_x_col),
-                    key=f"pbi_x_{dataset_sig}_{c_idx}"
-                )
-                y_col = st.selectbox(
-                    "Trục Y / Giá trị",
-                    num_cols,
-                    index=default_y_idx,
-                    key=f"pbi_y_{dataset_sig}_{c_idx}"
-                )
-                color_opts = ["(Không chia màu)"] + [c for c in cat_cols if c != x_col]
-                color_choice = st.selectbox("Phân màu (Legend)", color_opts, key=f"pbi_col_{dataset_sig}_{c_idx}")
-                color_col = None if color_choice == "(Không chia màu)" else color_choice
-
-                top_n = st.number_input(
-                    "Top N",
-                    min_value=3,
-                    max_value=max(3, min(100, len(df_pbi_base))),
-                    value=min(12, max(3, len(df_pbi_base))),
-                    step=1,
-                    key=f"pbi_topn_{dataset_sig}_{c_idx}"
-                )
-                sort_mode = st.selectbox(
-                    "Sắp xếp",
-                    ["Cao → thấp", "Thấp → cao", "Không sắp xếp"],
-                    key=f"pbi_sort_{dataset_sig}_{c_idx}"
-                )
-
-            work_df = df_pbi_base.loc[:, ~df_pbi_base.columns.duplicated()].copy()
-            if x_col == y_col:
-                cols_take = list(dict.fromkeys([x_col] + ([color_col] if color_col else [])))
-                agg_df = work_df[cols_take].dropna().copy()
-            elif x_col in cat_cols:
-                group_keys = list(dict.fromkeys([x_col] + ([color_col] if color_col else [])))
-                agg_df = work_df.groupby(group_keys, as_index=False, dropna=False)[y_col].sum()
-            else:
-                cols_take = list(dict.fromkeys([x_col, y_col] + ([color_col] if color_col else [])))
-                agg_df = work_df[cols_take].dropna().copy()
-
-            agg_df = agg_df.loc[:, ~agg_df.columns.duplicated()]
-            if sort_mode == "Cao → thấp":
-                agg_df = agg_df.sort_values(y_col, ascending=False)
-            elif sort_mode == "Thấp → cao":
-                agg_df = agg_df.sort_values(y_col, ascending=True)
-
-            plot_df = agg_df.head(int(top_n)).round(2)
-            chart_title = f"[{pbi_tbl_name}] {y_col} theo {x_col}" + (f" (chia theo {color_col})" if color_col else "") + f" [{chart_type}]"
-
-            cfg_raw = f"PBI|{pbi_tbl_name}|{chart_type}|{x_col}|{y_col}|{color_col}|{top_n}|{sort_mode}"
-            cfg_sig = hashlib.md5(cfg_raw.encode("utf-8")).hexdigest()[:10]
-            chart_uid = f"pbi_{cfg_sig}"
-
-            with col_g:
-                if plot_df.empty:
-                    st.warning("Không có dữ liệu hợp lệ để vẽ biểu đồ này.")
-                else:
-                    color_seq = [primary_color, "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"]
-                    if chart_type == "Bar":
-                        fig = px.bar(plot_df, x=x_col, y=y_col, color=color_col, barmode="group", title=chart_title, color_discrete_sequence=color_seq)
-                    elif chart_type == "Line":
-                        fig = px.line(plot_df, x=x_col, y=y_col, color=color_col, markers=True, title=chart_title, color_discrete_sequence=color_seq)
-                    elif chart_type == "Scatter":
-                        fig = px.scatter(plot_df, x=x_col, y=y_col, color=color_col, title=chart_title, color_discrete_sequence=color_seq)
-                    elif chart_type == "Area":
-                        fig = px.area(plot_df, x=x_col, y=y_col, color=color_col, title=chart_title, color_discrete_sequence=color_seq)
-                    else:
-                        fig = px.pie(plot_df, names=x_col, values=y_col, hole=0.35, title=chart_title, color_discrete_sequence=color_seq)
-
-                    fig.update_layout(
-                        hovermode="closest",
-                        margin=dict(l=20, r=20, t=50, b=20),
-                        paper_bgcolor="rgba(0,0,0,0)",
-                        plot_bgcolor="rgba(255,255,255,0.55)"
-                    )
-                    st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False, "scrollZoom": True})
-
-            if not plot_df.empty:
-                is_already_saved = chart_uid in st.session_state[charts_store_key]
-                tick_val = st.checkbox(
-                    f"📌 Tick đưa biểu đồ [{chart_title}] vào báo cáo & quét Issue (Mã: {cfg_sig})",
-                    value=is_already_saved,
-                    key=f"chk_pbi_{dataset_sig}_{c_idx}_{cfg_sig}"
-                )
-                if tick_val:
-                    st.session_state[charts_store_key][chart_uid] = {
-                        "uid": chart_uid,
-                        "title": chart_title,
-                        "section": "Power BI",
-                        "chart_type": chart_type,
-                        "x_col": x_col,
-                        "y_col": y_col,
-                        "color_col": color_col,
-                        "records": plot_df.to_dict(orient="records")
-                    }
-                else:
-                    st.session_state[charts_store_key].pop(chart_uid, None)
-
-# ==============================================================================
-# TAB 3: INTERACTIVE PIVOT TABLE + BỘ LỌC DỮ LIỆU CHUẨN EXCEL
-# ==============================================================================
-with tab3:
-    st.markdown('<div class="section-banner">🧮 INTERACTIVE PIVOT TABLE & BỘ LỌC SLICERS CHUẨN EXCEL</div>', unsafe_allow_html=True)
-
-    with st.container(border=True):
-        st.markdown("#### 🎛️ Cấu hình Xoay Pivot & Bộ lọc dữ liệu (Filters)")
-        p_col_left, p_col_right = st.columns([2.7, 1.3])
-
-        with p_col_right:
-            p_src_name = st.selectbox("Chọn bảng xoay Pivot:", list(raw_sources.keys()), key=f"pv_src_{dataset_sig}")
-            df_pv_orig = raw_sources[p_src_name].copy()
-            all_pv_cols = df_pv_orig.columns.tolist()
-            col_cls = classify_table_columns(df_pv_orig)
-            num_pv_cols = col_cls["metrics"]
-            cat_pv_cols = col_cls["categories"]
-
-            st.markdown("🔍 **1. Bộ lọc dữ liệu (Filters):**")
-            filter_fields = st.multiselect(
-                "Chọn cột muốn lọc trước khi xoay:",
-                all_pv_cols,
-                default=[],
-                key=f"pv_filter_cols_{dataset_sig}",
-                help="Hoạt động như vùng Filters trong Pivot Table của Excel"
-            )
-
-            df_pv = df_pv_orig.copy()
-            active_filter_notes = []
-
-            for f_col in filter_fields:
-                if pd.api.types.is_numeric_dtype(df_pv[f_col]) and df_pv[f_col].nunique(dropna=True) > 25:
-                    s_num = pd.to_numeric(df_pv[f_col], errors="coerce").dropna()
-                    if not s_num.empty and float(s_num.min()) < float(s_num.max()):
-                        min_f, max_f = float(s_num.min()), float(s_num.max())
-                        rng = st.slider(
-                            f"Khoảng giá trị `{f_col}`:",
-                            min_value=min_f,
-                            max_value=max_f,
-                            value=(min_f, max_f),
-                            key=f"pv_fslider_{dataset_sig}_{p_src_name}_{f_col}"
-                        )
-                        df_pv = df_pv[(df_pv[f_col] >= rng[0]) & (df_pv[f_col] <= rng[1])]
-                        if rng != (min_f, max_f):
-                            active_filter_notes.append(f"{f_col}: {rng[0]:,.1f}→{rng[1]:,.1f}")
-                else:
-                    uniq_vals = df_pv[f_col].dropna().astype(str).unique().tolist()
-                    if len(uniq_vals) > 200:
-                        kw_f = st.text_input(
-                            f"Lọc từ khóa trong `{f_col}`:",
-                            value="",
-                            key=f"pv_ftext_{dataset_sig}_{p_src_name}_{f_col}"
-                        )
-                        if kw_f.strip():
-                            df_pv = df_pv[df_pv[f_col].astype(str).str.contains(kw_f.strip(), case=False, na=False)]
-                            active_filter_notes.append(f"{f_col}~'{kw_f.strip()}'")
-                    else:
-                        chosen_vals = st.multiselect(
-                            f"Giá trị giữ lại `{f_col}`:",
-                            uniq_vals,
-                            default=uniq_vals,
-                            key=f"pv_fmulti_{dataset_sig}_{p_src_name}_{f_col}"
-                        )
-                        df_pv = df_pv[df_pv[f_col].astype(str).isin(chosen_vals)]
-                        if len(chosen_vals) < len(uniq_vals):
-                            active_filter_notes.append(f"{f_col}({len(chosen_vals)}/{len(uniq_vals)})")
-
-            st.markdown("---")
-            st.markdown("📐 **2. Chiều xoay & Phép tính:**")
-            pivot_suggestions = suggest_pivot_configurations(df_pv_orig)
-            if pivot_suggestions:
-                for idx_s, sug in enumerate(pivot_suggestions):
-                    if st.button(sug["label"], key=f"pv_sug_{dataset_sig}_{idx_s}", use_container_width=True):
-                        st.session_state[f"pv_rows_{dataset_sig}"] = [c for c in sug["rows"] if c in all_pv_cols]
-                        st.session_state[f"pv_cols_{dataset_sig}"] = [c for c in sug["cols"] if c in all_pv_cols and c not in sug["rows"]]
-                        if sug["val"] in all_pv_cols:
-                            st.session_state[f"pv_val_{dataset_sig}"] = sug["val"]
-                        st.session_state[f"pv_agg_{dataset_sig}"] = sug["agg"]
-                        st.rerun()
-
-            default_rows = [cat_pv_cols[0]] if cat_pv_cols else ([all_pv_cols[0]] if all_pv_cols else [])
-            row_fields = st.multiselect("Hàng (Rows)", all_pv_cols, default=default_rows, key=f"pv_rows_{dataset_sig}")
-            col_candidates = [c for c in all_pv_cols if c not in row_fields]
-            col_fields = st.multiselect("Cột (Columns - Tùy chọn)", col_candidates, default=[], key=f"pv_cols_{dataset_sig}")
-            val_candidates = num_pv_cols if num_pv_cols else all_pv_cols
-            val_field = st.selectbox("Giá trị (Values)", val_candidates, key=f"pv_val_{dataset_sig}")
-
-            agg_options = {
-                "Tổng (Sum)": "sum",
-                "Đếm (Count)": "count",
-                "Trung bình (Average)": "mean",
-                "Lớn nhất (Max)": "max",
-                "Nhỏ nhất (Min)": "min"
+    st.markdown('<div class="section-banner">📊 POWER BI VISUALS</div>', unsafe_allow_html=True)
+    raw_sources = {k: v for k, v in active_tables.items() if not v.empty}
+    pbi_tbl = st.selectbox("Chọn bảng:", list(raw_sources.keys()), key=f"pbi_tbl_{dataset_sig}")
+    df_pbi = raw_sources[pbi_tbl]
+    num_cols = df_pbi.select_dtypes(include="number").columns.tolist()
+    all_cols = df_pbi.columns.tolist()
+    if num_cols:
+        x_c = st.selectbox("Trục X:", all_cols, key=f"pbi_x_{dataset_sig}")
+        y_c = st.selectbox("Trục Y:", num_cols, key=f"pbi_y_{dataset_sig}")
+        agg_df = df_pbi.groupby(x_c, as_index=False, dropna=False)[y_c].sum().head(15)
+        fig = px.bar(agg_df, x=x_c, y=y_c, title=f"{y_c} theo {x_c}", color_discrete_sequence=[primary_color])
+        st.plotly_chart(fig, use_container_width=True)
+        uid = f"pbi_{hashlib.md5(f'{pbi_tbl}|{x_c}|{y_c}'.encode()).hexdigest()[:10]}"
+        if st.checkbox("📌 Đưa biểu đồ vào báo cáo & quét Issue", value=(uid in st.session_state[charts_store_key]), key=f"chk_{uid}"):
+            st.session_state[charts_store_key][uid] = {
+                "uid": uid, "title": f"{y_c} theo {x_c}", "section": "Power BI",
+                "chart_type": "Bar", "x_col": x_c, "y_col": y_c, "records": agg_df.to_dict(orient="records")
             }
-            agg_label = "Đếm (Count)" if val_field not in num_pv_cols else st.selectbox("Phép tính", list(agg_options.keys()), key=f"pv_agg_{dataset_sig}")
-            agg_func = agg_options[agg_label]
-            show_margins = st.checkbox("Hiện dòng Tổng cộng", value=True, key=f"pv_margins_{dataset_sig}")
+        else:
+            st.session_state[charts_store_key].pop(uid, None)
 
-        with p_col_left:
-            filter_badge = f" | 🔍 Đang lọc: {', '.join(active_filter_notes)}" if active_filter_notes else " | 🔍 Bộ lọc: Tất cả dữ liệu"
-            st.info(
-                f"**Dữ liệu Pivot (`{p_src_name}`):** Hiển thị **{len(df_pv):,} / {len(df_pv_orig):,} dòng**{filter_badge}"
-            )
+with tab3:
+    st.markdown('<div class="section-banner">🧮 INTERACTIVE PIVOT TABLE</div>', unsafe_allow_html=True)
+    pv_tbl = st.selectbox("Chọn bảng Pivot:", list(active_tables.keys()), key=f"pv_tbl_{dataset_sig}")
+    df_pv = active_tables[pv_tbl]
+    cls_pv = classify_table_columns(df_pv)
+    r_cols = st.multiselect("Hàng (Rows):", df_pv.columns.tolist(), default=cls_pv["categories"][:1] or df_pv.columns.tolist()[:1], key=f"pv_r_{dataset_sig}")
+    v_col = st.selectbox("Giá trị (Values):", cls_pv["metrics"] or df_pv.columns.tolist(), key=f"pv_v_{dataset_sig}")
+    if r_cols and v_col:
+        pv_df = pd.pivot_table(df_pv, index=r_cols, values=v_col, aggfunc="sum" if v_col in cls_pv["metrics"] else "count", fill_value=0).reset_index()
+        st.dataframe(pv_df, use_container_width=True, hide_index=True)
 
-            if df_pv.empty:
-                st.warning("⚠️ Bộ lọc hiện tại không khớp dòng dữ liệu nào. Hãy nới rộng điều kiện lọc bên phải!")
-            elif not row_fields:
-                st.warning("👈 Hãy chọn ít nhất 1 trường ở mục **Hàng (Rows)** bên phải.")
-            else:
-                try:
-                    pv_result = pd.pivot_table(
-                        df_pv,
-                        index=row_fields,
-                        columns=col_fields if col_fields else None,
-                        values=val_field,
-                        aggfunc=agg_func,
-                        fill_value=0,
-                        margins=show_margins,
-                        margins_name="Tổng cộng"
-                    )
-                    if isinstance(pv_result.columns, pd.MultiIndex):
-                        pv_result.columns = [" | ".join(str(c) for c in col if str(c) != "") for col in pv_result.columns]
-                    pv_display = pv_result.reset_index().round(2)
-
-                    filter_suffix = f" [Lọc: {', '.join(active_filter_notes)}]" if active_filter_notes else ""
-                    pv_title_desc = (
-                        f"[{p_src_name}] Pivot {agg_label} của {val_field} theo {', '.join(row_fields)}"
-                        + (f" x {', '.join(col_fields)}" if col_fields else "")
-                        + filter_suffix
-                    )
-
-                    pv_raw_sig = f"PV|{p_src_name}|{row_fields}|{col_fields}|{val_field}|{agg_func}|{show_margins}|{active_filter_notes}"
-                    pv_sig = hashlib.md5(pv_raw_sig.encode("utf-8")).hexdigest()[:10]
-                    pv_uid = f"pv_tbl_{pv_sig}"
-                    pv_chart_uid = f"pv_chart_{pv_sig}"
-
-                    st.markdown(f"**📋 Bảng kết quả: {pv_title_desc}**")
-                    inc_custom_pv_tbl = st.checkbox(
-                        f"📌 Tick đưa bảng Pivot [{pv_title_desc}] vào báo cáo (Mã: {pv_sig})",
-                        value=(pv_uid in st.session_state[pivots_store_key]),
-                        key=f"chk_pv_tbl_{dataset_sig}_{pv_sig}"
-                    )
-                    if inc_custom_pv_tbl:
-                        st.session_state[pivots_store_key][pv_uid] = {
-                            "uid": pv_uid,
-                            "id": f"PV_{pv_sig[:4].upper()}",
-                            "title": pv_title_desc,
-                            "records": pv_display.to_dict(orient="records"),
-                            "columns": pv_display.columns.tolist()
-                        }
-                    else:
-                        st.session_state[pivots_store_key].pop(pv_uid, None)
-
-                    st.dataframe(pv_display, use_container_width=True, hide_index=True)
-
-                    pv_chart_spec = build_chart_spec_from_df(pv_display, f"Biểu đồ từ {pv_title_desc}", section="Pivot Chart")
-                    if pv_chart_spec:
-                        st.markdown("---")
-                        inc_pv_chart = st.checkbox(
-                            f"📌 Tick đưa biểu đồ Pivot [{pv_chart_spec['title']}] vào báo cáo & quét Issue (Mã: {pv_sig})",
-                            value=(pv_chart_uid in st.session_state[charts_store_key]),
-                            key=f"chk_pv_chart_{dataset_sig}_{pv_sig}"
-                        )
-                        if inc_pv_chart:
-                            st.session_state[charts_store_key][pv_chart_uid] = {**pv_chart_spec, "uid": pv_chart_uid}
-                        else:
-                            st.session_state[charts_store_key].pop(pv_chart_uid, None)
-
-                        df_pv_plot = pd.DataFrame(pv_chart_spec["records"])
-                        df_pv_plot = df_pv_plot[df_pv_plot[pv_chart_spec["x_col"]].astype(str).str.lower() != "tổng cộng"]
-                        if not df_pv_plot.empty:
-                            fig_pv = px.bar(
-                                df_pv_plot,
-                                x=pv_chart_spec["x_col"],
-                                y=pv_chart_spec["y_col"],
-                                title=pv_chart_spec["title"],
-                                color_discrete_sequence=[primary_color]
-                            )
-                            fig_pv.update_layout(
-                                margin=dict(l=20, r=20, t=45, b=20),
-                                paper_bgcolor="rgba(0,0,0,0)",
-                                plot_bgcolor="rgba(255,255,255,0.55)"
-                            )
-                            st.plotly_chart(fig_pv, use_container_width=True, config={"displaylogo": False})
-                except Exception as e:
-                    st.warning(f"Không thể xoay Pivot với tổ hợp cột hiện tại: {e}")
-
-# ==============================================================================
-# TAB 4: VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON THUẦN 0 API)
-# ==============================================================================
 selected_charts_final = list(st.session_state[charts_store_key].values())
 forensic_result = detect_issues_forensic_python(selected_charts_final)
 
 with tab4:
-    st.markdown('<div class="section-banner">⚠️ VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON THUẦN — 0 API CALL)</div>', unsafe_allow_html=True)
-    st.caption(
-        "Quy trình pháp y dữ liệu 5 bước: (1) Giải phẫu thang đo → (2) Bẫy trực quan & False-Positive → "
-        "(3) Quét 6 dạng Issue đặc trưng → (4) Khóa bằng chứng Fact vs Hypothesis → (5) Xếp hạng & Kiểm chứng."
-    )
-
+    st.markdown('<div class="section-banner">⚠️ VISUAL DATA FORENSICS & ISSUES (0 API)</div>', unsafe_allow_html=True)
     if not selected_charts_final:
-        st.warning("⚠️ Bạn chưa tick chọn biểu đồ nào ở Tab 2 hoặc Tab 3. Hãy tick chọn ít nhất 1 biểu đồ để hệ thống quét Issues.")
+        st.info("Tick chọn biểu đồ ở Tab 2 để quét Issue.")
     else:
-        all_iss_list = forensic_result.get("all_issues") or []
-        crit_cnt = sum(1 for x in all_iss_list if x["severity"] == "Critical")
-        high_cnt = sum(1 for x in all_iss_list if x["severity"] == "High")
-        med_cnt = sum(1 for x in all_iss_list if x["severity"] == "Medium")
-        fp_cnt = forensic_result.get("total_fp_count", 0)
-
-        issue_kpi_cards = [
-            {"title": "📊 Biểu đồ đang kiểm toán", "value": f"{len(selected_charts_final)}", "sub": "Từ Tab 2 & Tab 3"},
-            {"title": "🔴 Mức độ Critical", "value": f"{crit_cnt}", "sub": "Rủi ro nghiêm trọng / Âm sâu"},
-            {"title": "🟠 Mức độ High", "value": f"{high_cnt}", "sub": "Đột biến / Đứt gãy / Phân kỳ"},
-            {"title": "🟡 Mức độ Medium", "value": f"{med_cnt}", "sub": "Dao động giật cục / Biến thiên"},
-            {"title": "🛡️ False-Positive Watchlist", "value": f"{fp_cnt}", "sub": "Cảnh báo bẫy trực quan"}
-        ]
-        render_powerbi_kpi_cards(issue_kpi_cards)
-        st.markdown("")
-
-        per_chart_map = forensic_result.get("per_chart") or {}
         for idx_c, c_spec in enumerate(selected_charts_final):
-            f_data = per_chart_map.get(idx_c) or {}
-            with st.container(border=True):
-                st.markdown(f"#### 🔬 Hồ sơ Pháp y Biểu đồ #{idx_c + 1} [{c_spec.get('section', 'Power BI')}]: {c_spec.get('title', '')}")
+            f_data = (forensic_result.get("per_chart") or {}).get(idx_c) or {}
+            st.markdown(f"#### {c_spec.get('title')}")
+            render_forensic_issue_cards_ui(f_data.get("issues") or [])
 
-                caveats_html = "".join(f"<li>{html.escape(cv)}</li>" for cv in (f_data.get("caveats") or []))
-                st.markdown(
-                    f"""
-                    <div class="forensic-audit-bar">
-                        <strong>1️⃣ Xác thực Biểu đồ & Cảnh báo Hiển thị (Chart Audit):</strong><br>
-                        {f_data.get('chart_audit', '')}
-                        <ul style="margin: 5px 0 0 18px; padding: 0;">{caveats_html}</ul>
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
-
-                st.markdown("**2️⃣ Danh sách Issue Phát hiện được (Detected Issues):**")
-                render_forensic_issue_cards_ui(f_data.get("issues") or [])
-
-                fp_list = f_data.get("false_positives") or []
-                if fp_list:
-                    fp_items_html = "".join(f"<li>{html.escape(fp)}</li>" for fp in fp_list)
-                    st.markdown(
-                        f"""
-                        <div class="forensic-fp-box">
-                            <strong>3️⃣ Những Điểm Nhìn Có Vẻ Bất Thường Nhưng Cần Thận Trọng (False-Positive Watchlist):</strong>
-                            <ul style="margin: 5px 0 0 18px; padding: 0;">{fp_items_html}</ul>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
-
-                st.markdown(
-                    f"""
-                    <div class="forensic-takeaway-box">
-                        <strong>4️⃣ Tóm tắt Ưu tiên Xử lý (Top Priority Takeaway):</strong> {html.escape(f_data.get('top_takeaway', ''))}
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
-
-        div_iss = forensic_result.get("divergence_issues") or []
-        if div_iss:
-            st.markdown("### 🔀 Cảnh báo Phân kỳ Bất lợi Chéo giữa các Biểu đồ (Cross-Graph Negative Divergence)")
-            render_forensic_issue_cards_ui(div_iss)
-
-# ==============================================================================
-# TAB 5: CUSTOMER INSIGHTS (MỤC 12 — CHỈ THÊM INSTRUCTIONS, BỎ KHOANH ĐỎ)
-# ==============================================================================
-insights_store_key = f"customer_insights_md_{dataset_sig}"
-if insights_store_key not in st.session_state:
-    st.session_state[insights_store_key] = build_python_customer_insights_fallback(selected_charts_final, forensic_result)
+insights_key = f"ci_{dataset_sig}"
+if insights_key not in st.session_state:
+    st.session_state[insights_key] = build_python_customer_insights_fallback(selected_charts_final, forensic_result)
 
 with tab5:
-    st.markdown('<div class="section-banner">🧠 VISUAL CUSTOMER INSIGHTS SPECIALIST (SELF-DIRECTED ANOMALY & INSIGHT)</div>', unsafe_allow_html=True)
-    st.caption("Áp dụng khung phân tích Senior Visual Customer Insights Specialist (Quy trình 5 bước quét điểm bất thường & giải mã tâm lý/hành vi khách hàng).")
+    st.markdown('<div class="section-banner">🧠 CUSTOMER INSIGHTS</div>', unsafe_allow_html=True)
+    if st.button("✨ Đào sâu Customer Insights (AI)", key=f"btn_ci_{dataset_sig}") and has_any_api_key():
+        ans, _ = ask_llm(f"{CUSTOMER_INSIGHTS_INSTRUCTIONS}\nDữ liệu biểu đồ: {selected_charts_final}")
+        st.session_state[insights_key] = ans
+    st.markdown(st.session_state[insights_key])
 
-    if not selected_charts_final:
-        st.warning("⚠️ Bạn chưa tick chọn biểu đồ nào ở Tab 2 hoặc Tab 3. Hãy tick chọn biểu đồ để hệ thống đào sâu Customer Insights.")
-    else:
-        col_ins_btn1, col_ins_btn2 = st.columns([1.4, 2.6])
-        with col_ins_btn1:
-            run_ai_insights = st.button("✨ Đào sâu Customer Insights bằng Gemini AI", type="primary", use_container_width=True, key=f"btn_ai_ins_{dataset_sig}")
-        with col_ins_btn2:
-            if st.button("🔄 Tạo lại bản phân tích Python thuần (0 API)", use_container_width=True, key=f"btn_py_ins_{dataset_sig}"):
-                st.session_state[insights_store_key] = build_python_customer_insights_fallback(selected_charts_final, forensic_result)
-                st.rerun()
-
-        if run_ai_insights:
-            if not has_any_api_key():
-                st.warning("🔑 Chưa có Google AI Studio API Key (hãy nhập ở Tab 8). Hệ thống đang hiển thị bản Python thuần bên dưới.")
-            else:
-                charts_digest = []
-                for c_s in selected_charts_final:
-                    charts_digest.append({
-                        "title": c_s.get("title"),
-                        "chart_type": c_s.get("chart_type"),
-                        "x_col": c_s.get("x_col"),
-                        "y_col": c_s.get("y_col"),
-                        "data_points": (c_s.get("records") or [])[:20]
-                    })
-                prompt_ci = f"""
-{CUSTOMER_INSIGHTS_INSTRUCTIONS}
-
-DỮ LIỆU CÁC BIỂU ĐỒ ĐÃ CHỌN:
-{json.dumps(charts_digest, ensure_ascii=False, default=str)}
-
-BỐI CẢNH NGHIỆP VỤ (DATA DETECTIVE):
-Ngành: {detective_report['industry']} | Mô hình: {detective_report['owner_model']}
-"""
-                with st.spinner("🧠 Senior Visual Customer Insights Specialist đang phân tích hành vi khách hàng..."):
-                    try:
-                        ci_resp, used_k = ask_llm(prompt_ci)
-                        st.session_state[insights_store_key] = ci_resp
-                        st.success(f"✅ Đã cập nhật Customer Insights chuyên sâu ({used_k}).")
-                    except Exception as e:
-                        st.error(friendly_error(e, "Customer Insights"))
-
-        with st.container(border=True):
-            st.markdown(st.session_state[insights_store_key])
-
-# ==============================================================================
-# TAB 6: CHIẾN LƯỢC BÁM SÁT CUSTOMER INSIGHTS & THẨM ĐỊNH COO (GIỮ NHƯ CŨ)
-# ==============================================================================
-strategy_store_key = f"strategy_coo_md_{dataset_sig}"
-if strategy_store_key not in st.session_state:
-    st.session_state[strategy_store_key] = build_insight_anchored_strategy_python(
-        st.session_state[insights_store_key],
-        forensic_result,
-        detective_report
-    )
+strategy_key = f"st_{dataset_sig}"
+if strategy_key not in st.session_state:
+    st.session_state[strategy_key] = build_insight_anchored_strategy_python(st.session_state[insights_key], forensic_result, detective_report)
 
 with tab6:
-    st.markdown('<div class="section-banner">🎯 HOẠCH ĐỊNH CHIẾN LƯỢC (BÁM SÁT INSIGHTS) & THẨM ĐỊNH COO</div>', unsafe_allow_html=True)
-    st.caption("Mỗi trụ cột chiến lược được xây dựng trực tiếp từ từng Customer Insight đã tìm được ở Tab 5, sau đó thẩm định tính khả thi vận hành dưới góc nhìn COO.")
+    st.markdown('<div class="section-banner">🎯 CHIẾN LƯỢC & THẨM ĐỊNH COO</div>', unsafe_allow_html=True)
+    if st.button("🚀 Sinh Chiến lược & COO (AI)", key=f"btn_st_{dataset_sig}") and has_any_api_key():
+        ans, _ = ask_llm(f"{STRATEGY_AND_COO_INSTRUCTIONS}\nInsights:\n{st.session_state[insights_key]}")
+        st.session_state[strategy_key] = ans
+    st.markdown(st.session_state[strategy_key])
 
-    c_st_b1, c_st_b2 = st.columns([1.6, 2.4])
-    with c_st_b1:
-        run_ai_strategy = st.button("🚀 Tìm Chiến lược từ Insights & Thẩm định COO (AI)", type="primary", use_container_width=True, key=f"btn_coo_{dataset_sig}")
-    with c_st_b2:
-        if st.button("🔄 Đồng bộ lại Chiến lược từ Insights hiện tại (Python 0 API)", use_container_width=True, key=f"btn_sync_st_{dataset_sig}"):
-            st.session_state[strategy_store_key] = build_insight_anchored_strategy_python(
-                st.session_state[insights_store_key],
-                forensic_result,
-                detective_report
-            )
-            st.rerun()
-
-    if run_ai_strategy:
-        if not has_any_api_key():
-            st.warning("🔑 Vui lòng nhập Google AI Studio API Key ở Tab 8 để chạy AI Chiến lược & COO. Hệ thống đang hiển thị bản tổng hợp từ Insights bên dưới.")
-        else:
-            prompt_coo = f"""
-{STRATEGY_AND_COO_INSTRUCTIONS}
-
-1. BỐI CẢNH NGHIỆP VỤ:
-- Ngành: {detective_report['industry']}
-- Mô hình hoạt động: {detective_report['owner_model']}
-
-2. CUSTOMER INSIGHTS TỪ TAB 5 (BẮT BUỘC PHẢI BÁM SÁT TỪNG INSIGHT NÀY ĐỂ ĐỀ XUẤT CHIẾN LƯỢC):
-{st.session_state[insights_store_key]}
-
-3. BẰNG CHỨNG ISSUES TỪ TAB 4:
-{json.dumps(forensic_result.get('all_issues') or [], ensure_ascii=False)}
-"""
-            with st.spinner("🎯 Đang xây dựng Chiến lược bám sát Customer Insights & Thẩm định COO..."):
-                try:
-                    coo_resp, used_k = ask_llm(prompt_coo)
-                    st.session_state[strategy_store_key] = coo_resp
-                    st.success(f"✅ Đã cập nhật Chiến lược bám sát Insights & Thẩm định COO ({used_k}).")
-                except Exception as e:
-                    st.error(friendly_error(e, "Chiến lược & COO"))
-
-    with st.container(border=True):
-        st.markdown(st.session_state[strategy_store_key])
-
-# ==============================================================================
-# TAB 7: XUẤT BÁO CÁO WORD / PDF (ISSUES + INSIGHTS + CHIẾN LƯỢC DƯỚI TỪNG GRAPH)
-# ==============================================================================
 with tab7:
-    st.markdown('<div class="section-banner">📄 XUẤT BÁO CÁO QUẢN TRỊ (WORD .DOCX & PDF .PDF — MẶC ĐỊNH LOGO & ẢNH CHÌM)</div>', unsafe_allow_html=True)
-
-    c_meta1, c_meta2 = st.columns([2.2, 1.3])
-    with c_meta1:
-        report_title_val = st.text_input(
-            "Tiêu đề báo cáo:",
-            value=f"BÁO CÁO PHÂN TÍCH DỮ LIỆU — {dataset_label.upper()}",
-            key=f"rep_title_{dataset_sig}"
-        )
-    with c_meta2:
-        reporter_name_val = st.text_input(
-            "Người lập báo cáo:",
-            value="Chuyên viên Phân tích Dữ liệu — La Roja Company",
-            placeholder="Nhập họ tên & chức danh người lập báo cáo...",
-            key=f"rep_author_{dataset_sig}"
-        )
-
-    selected_pivots_list = list(st.session_state[pivots_store_key].values())
-
-    c_opt1, c_opt2, c_opt3, c_opt4, c_opt5, c_opt6 = st.columns(6)
-    with c_opt1:
-        inc_sec1 = st.checkbox("1. Data Detective", value=True, key=f"rep_s1_{dataset_sig}")
-    with c_opt2:
-        inc_sec2 = st.checkbox(f"2. Bảng Pivot ({len(selected_pivots_list)})", value=True, key=f"rep_s2_{dataset_sig}")
-    with c_opt3:
-        inc_sec3 = st.checkbox(f"3. Biểu đồ ({len(selected_charts_final)})", value=True, key=f"rep_s3_charts_{dataset_sig}")
-    with c_opt4:
-        inc_sec4 = st.checkbox("4. Issues & Pháp y", value=True, key=f"rep_s4_iss_{dataset_sig}")
-    with c_opt5:
-        inc_sec5 = st.checkbox("5. Customer Insights", value=True, key=f"rep_s5_ci_{dataset_sig}")
-    with c_opt6:
-        inc_sec6 = st.checkbox("6. Chiến lược & COO", value=True, key=f"rep_s6_coo_{dataset_sig}")
-
-    if selected_charts_final:
-        with st.expander(f"📊 Danh sách {len(selected_charts_final)} Biểu đồ sẽ chèn vào báo cáo (Tick tại Tab 2 & Tab 3)", expanded=False):
-            for idx_ch, ch_item in enumerate(selected_charts_final, 1):
-                st.markdown(f"- **Biểu đồ {idx_ch}:** `{ch_item.get('title', '')}` *(Nguồn: {ch_item.get('section', 'Power BI')})*")
-    else:
-        st.info("💡 Mẹo: Bạn có thể tick chọn các biểu đồ ở **Tab 2 (Power BI)** hoặc **Tab 3 (Pivot Table)** để tự động nhúng hình ảnh biểu đồ kèm Issues, Insights và Chiến lược ngay bên dưới.")
-
-    report_sections = []
-    sec_num_roman = ["I", "II", "III", "IV", "V", "VI"]
-
-    def next_roman() -> str:
-        roman_count = sum(1 for s in report_sections if s.get("heading", "").split(".")[0] in sec_num_roman)
-        return sec_num_roman[roman_count] if roman_count < len(sec_num_roman) else str(roman_count + 1)
-
-    if inc_sec1:
-        report_sections.append({
-            "heading": f"{next_roman()}. TÓM TẮT NGHIỆP VỤ & SUY LUẬN MÔ HÌNH KINH DOANH (DATA DETECTIVE)",
-            "body": format_detective_markdown(detective_report),
-            "tables": [],
-            "charts": []
-        })
-
-    if inc_sec2:
-        pv_tables_payload = [
-            {"title": pv_it.get("title", ""), "df": pd.DataFrame(pv_it.get("records") or [])}
-            for pv_it in selected_pivots_list
-            if pv_it.get("records")
-        ]
-        report_sections.append({
-            "heading": f"{next_roman()}. TỔNG HỢP BẢNG PIVOT & SỐ LIỆU TRỌNG TÂM",
-            "body": (
-                f"Đã tổng hợp {len(pv_tables_payload)} bảng Pivot từ nguồn dữ liệu {dataset_label}."
-                if pv_tables_payload
-                else "Chưa có bảng Pivot nào được tick chọn ở Tab 3."
-            ),
-            "tables": pv_tables_payload,
-            "charts": []
-        })
-
-    raw_insights_text = str(st.session_state.get(insights_store_key, "") or "")
-    raw_strategy_text = str(st.session_state.get(strategy_store_key, "") or "")
-    insight_blocks = re.split(r"(?=####\s*🔴\s*Vùng Phát hiện #)", raw_insights_text)
-    insight_zones = [b.strip() for b in insight_blocks if b.strip().startswith("####")]
-    strategy_blocks = re.split(r"(?=####\s*🎯\s*Trụ cột Chiến lược #)", raw_strategy_text)
-    strategy_pillars = [b.strip() for b in strategy_blocks if b.strip().startswith("####")]
-
-    per_chart_map = forensic_result.get("per_chart") or {}
-
-    if inc_sec3 and selected_charts_final:
-        report_sections.append({
-            "heading": f"{next_roman()}. PHÂN TÍCH TRỰC QUAN THEO TỪNG BIỂU ĐỒ (BIỂU ĐỒ → ISSUES → INSIGHTS → CHIẾN LƯỢC & COO)",
-            "body": f"Dưới đây là phân tích chi tiết {len(selected_charts_final)} biểu đồ trọng điểm; ngay bên dưới mỗi biểu đồ là bộ Issues, Customer Insights và Chiến lược COO tương ứng:",
-            "tables": [],
-            "charts": []
-        })
-
-        for idx_c, c_spec in enumerate(selected_charts_final):
-            c_title = c_spec.get("title", f"Biểu đồ #{idx_c + 1}")
-            report_sections.append({
-                "heading": f"Biểu đồ {idx_c + 1}: {c_title}",
-                "body": "",
-                "tables": [],
-                "charts": [c_spec]
-            })
-
-            under_chart_lines = []
-            f_data = per_chart_map.get(idx_c) or {}
-            c_issues = f_data.get("issues") or []
-
-            if inc_sec4:
-                under_chart_lines.append(f"#### 1. Phát hiện Vấn đề & Rủi ro (Issues) — Biểu đồ {idx_c + 1}")
-                if c_issues:
-                    for i_sub, iss in enumerate(c_issues, 1):
-                        under_chart_lines.append(
-                            f"- **Issue {idx_c + 1}.{i_sub} [{iss['severity']}] — {iss['title']} ({iss['pattern']}):** "
-                            f"{iss['exact_evidence']} *Giả thuyết:* {iss['hypothesis']} *Kiểm chứng:* {iss['verification_step']}"
-                        )
-                else:
-                    under_chart_lines.append("- Không phát hiện Issue bất thường vượt ngưỡng trên biểu đồ này.")
-                if f_data.get("top_takeaway"):
-                    under_chart_lines.append(f"- **Ưu tiên xử lý:** {f_data['top_takeaway']}")
-                under_chart_lines.append("")
-
-            if inc_sec5:
-                under_chart_lines.append(f"#### 2. Customer Insights Chuyên sâu — Biểu đồ {idx_c + 1}")
-                matched_ins = next((z for z in insight_zones if c_title[:28] in z), None)
-                if matched_ins is None and idx_c < len(insight_zones):
-                    matched_ins = insight_zones[idx_c]
-
-                if matched_ins:
-                    clean_ins = re.sub(r"^####\s*🔴\s*[^\n]+\n?", "", matched_ins).strip()
-                    under_chart_lines.append(clean_ins)
-                elif c_issues:
-                    top_i = c_issues[0]
-                    under_chart_lines.append(
-                        f"- **Hành vi & điểm ma sát:** Khách hàng phát sinh biến động hành vi rõ rệt tại vùng `{top_i['title']}` ({top_i['hypothesis']}).\n"
-                        f"- **Lệch kỳ vọng & nhu cầu ẩn:** Khách hàng kỳ vọng trải nghiệm và giá trị đồng nhất nhưng gặp rào cản cục bộ tại điểm chạm này.\n"
-                        f"- **Tác động giữ chân:** Cần xử lý dứt điểm ma sát để ngăn nguy cơ rời bỏ (churn) và tối ưu tỷ lệ chuyển đổi."
-                    )
-                else:
-                    under_chart_lines.append("- Hành vi khách hàng trên biểu đồ này duy trì ổn định, chưa ghi nhận điểm nghẽn trải nghiệm bất thường.")
-                under_chart_lines.append("")
-
-            if inc_sec6:
-                under_chart_lines.append(f"#### 3. Chiến lược Hành động & Thẩm định COO — Biểu đồ {idx_c + 1}")
-                matched_st = next((p for p in strategy_pillars if c_title[:28] in p), None)
-                if matched_st is None and idx_c < len(strategy_pillars):
-                    matched_st = strategy_pillars[idx_c]
-
-                if matched_st:
-                    clean_st = re.sub(r"^####\s*🎯\s*[^\n]+\n?", "", matched_st).strip()
-                    under_chart_lines.append(clean_st)
-                elif c_issues:
-                    top_i = c_issues[0]
-                    under_chart_lines.append(
-                        f"- **Quick-win (0–30 ngày):** Tháo gỡ ngay điểm nghẽn tại `{top_i['title']}`, đồng bộ kịch bản CSKH và rà soát lại dữ liệu gốc.\n"
-                        f"- **Trung/Dài hạn (1–6 tháng):** Chuẩn hóa chính sách phân tầng khách hàng và thiết lập cảnh báo tự động khi chỉ số chạm ngưỡng rủi ro.\n"
-                        f"- **Thẩm định COO & KPI:** Kiểm soát biên lợi nhuận tối thiểu (Floor Margin) khi áp dụng ưu đãi; nghiệm thu qua: *{top_i['verification_step']}*"
-                    )
-                else:
-                    under_chart_lines.append("- **Duy trì & Tối ưu COO:** Tiếp tục giữ chuẩn vận hành hiện tại, theo dõi định kỳ KPI và nhân rộng mô hình từ nhóm dẫn đầu.")
-
-            if under_chart_lines:
-                report_sections.append({
-                    "heading": "",
-                    "body": "\n".join(under_chart_lines),
-                    "tables": [],
-                    "charts": []
-                })
-
-        div_list = forensic_result.get("divergence_issues") or []
-        if inc_sec4 and div_list:
-            div_lines = [
-                f"- **[{d['severity']}] {d['title']}:** {d['exact_evidence']} *Kiểm chứng:* {d['verification_step']}"
-                for d in div_list
-            ]
-            report_sections.append({
-                "heading": "Cảnh báo Phân kỳ Bất lợi Chéo giữa các Biểu đồ",
-                "body": "\n".join(div_lines),
-                "tables": [],
-                "charts": []
-            })
-    else:
-        if inc_sec4:
-            iss_lines = [
-                f"{idx_i}. [{iss['severity']}] {iss['title']}: {iss['exact_evidence']}"
-                for idx_i, iss in enumerate(forensic_result.get("all_issues") or [], 1)
-            ] or ["Không phát hiện Issue bất thường."]
-            report_sections.append({
-                "heading": f"{next_roman()}. PHÁT HIỆN VẤN ĐỀ & RỦI RO VẬN HÀNH",
-                "body": "\n".join(iss_lines),
-                "tables": [],
-                "charts": []
-            })
-        if inc_sec5:
-            report_sections.append({
-                "heading": f"{next_roman()}. PHÂN TÍCH CUSTOMER INSIGHTS CHUYÊN SÂU",
-                "body": raw_insights_text,
-                "tables": [],
-                "charts": []
-            })
-        if inc_sec6:
-            report_sections.append({
-                "heading": f"{next_roman()}. HOẠCH ĐỊNH CHIẾN LƯỢC & THẨM ĐỊNH COO",
-                "body": raw_strategy_text,
-                "tables": [],
-                "charts": []
-            })
-
-    col_dl1, col_dl2 = st.columns(2)
-    with col_dl1:
+    st.markdown('<div class="section-banner">📄 XUẤT BÁO CÁO WORD / PDF</div>', unsafe_allow_html=True)
+    r_title = st.text_input("Tiêu đề báo cáo:", value=f"BÁO CÁO PHÂN TÍCH — {dataset_label}", key=f"rt_{dataset_sig}")
+    r_author = st.text_input("Người lập:", value="Chuyên viên Phân tích — La Roja Company", key=f"ra_{dataset_sig}")
+    secs = [
+        {"heading": "I. Nghiệp vụ", "body": format_detective_markdown(detective_report), "charts": []},
+        {"heading": "II. Biểu đồ", "body": "", "charts": selected_charts_final},
+        {"heading": "III. Customer Insights", "body": st.session_state[insights_key], "charts": []},
+        {"heading": "IV. Chiến lược & COO", "body": st.session_state[strategy_key], "charts": []},
+    ]
+    c_d1, c_d2 = st.columns(2)
+    with c_d1:
         if HAS_DOCX:
-            docx_bytes = export_report_to_docx(
-                report_title=report_title_val,
-                reporter_name=reporter_name_val,
-                dataset_label=dataset_label,
-                sections=report_sections,
-                include_logo=True,
-                include_watermark=True
-            )
-            st.download_button(
-                label="📘 Tải xuống Báo cáo Word (.docx)",
-                data=docx_bytes,
-                file_name="Bao_Cao_La_Roha_Agent.docx",
-                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                type="primary",
-                use_container_width=True
-            )
-        else:
-            st.warning("Chưa cài đặt `python-docx` trong môi trường.")
+            st.download_button("📘 Tải Word (.docx)", export_report_to_docx(r_title, r_author, dataset_label, secs), "Bao_Cao_La_Roha.docx", use_container_width=True)
+    with c_d2:
+        pdf_b = export_report_to_pdf(r_title, r_author, dataset_label, secs)
+        if pdf_b:
+            st.download_button("📕 Tải PDF (.pdf)", pdf_b, "Bao_Cao_La_Roha.pdf", use_container_width=True)
 
-    with col_dl2:
-        pdf_bytes = export_report_to_pdf(
-            report_title=report_title_val,
-            reporter_name=reporter_name_val,
-            dataset_label=dataset_label,
-            sections=report_sections,
-            include_logo=True,
-            include_watermark=True
-        )
-        if pdf_bytes:
-            st.download_button(
-                label="📕 Tải xuống Báo cáo PDF (.pdf)",
-                data=pdf_bytes,
-                file_name="Bao_Cao_La_Roha_Agent.pdf",
-                mime="application/pdf",
-                use_container_width=True
-            )
-        else:
-            st.warning("Không thể khởi tạo bộ kết xuất PDF trong môi trường hiện tại.")
-
-    st.markdown("---")
-    with st.expander("👁️ Xem trước nội dung báo cáo sẽ xuất (Kèm Logo công ty & Ảnh chìm)", expanded=True):
-        rep_preview_clean = html.escape(str(reporter_name_val or "").strip() or "Chuyên viên Phân tích Dữ liệu")
-        title_preview_clean = html.escape(str(report_title_val or "").upper())
-        ds_preview_clean = html.escape(str(dataset_label))
-
-        st.markdown(
-            f"""
-            <div class="report-preview-sheet">
-                <img class="report-preview-watermark" src="{SPAIN_LOGO_URI}" alt="Watermark La Roja"/>
-                <div style="position:relative; z-index:1; text-align:center;">
-                    <img src="{SPAIN_LOGO_URI}" style="width:68px; height:76px; object-fit:contain; margin-bottom:4px;" alt="Logo La Roja"/>
-                    <div style="font-size:0.82rem; font-weight:800; color:#92400E; letter-spacing:0.8px;">
-                        LA ROJA COMPANY — HỆ THỐNG PHÂN TÍCH DỮ LIỆU LA ROHA AGENT
-                    </div>
-                    <h2 style="margin:6px 0 10px 0; color:{PALETTE['accent_text']}; font-size:1.45rem;">
-                        {title_preview_clean}
-                    </h2>
-                    <div style="display:inline-block; background:{PALETTE['light']}; border:1px solid {PALETTE['border_tint']}; border-radius:8px; padding:7px 16px; font-size:0.86rem; color:#1E293B;">
-                        <strong>Người lập báo cáo:</strong> {rep_preview_clean}  | 
-                        <strong>Nguồn dữ liệu:</strong> {ds_preview_clean}  | 
-                        <strong>Ngày xuất:</strong> {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}
-                    </div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-        st.markdown("")
-
-        for sec in report_sections:
-            if sec.get("heading"):
-                st.markdown(f"### {sec['heading']}")
-            if sec.get("body"):
-                st.markdown(sec["body"])
-            for tbl_it in sec.get("tables") or []:
-                df_t_prev = tbl_it.get("df") if isinstance(tbl_it, dict) else tbl_it
-                if isinstance(df_t_prev, pd.DataFrame) and not df_t_prev.empty:
-                    if isinstance(tbl_it, dict) and tbl_it.get("title"):
-                        st.caption(f"Bảng số liệu: {tbl_it['title']}")
-                    st.dataframe(df_t_prev, use_container_width=True, hide_index=True)
-            for ch_it in sec.get("charts") or []:
-                ch_png_prev = render_chart_spec_to_png_bytes(ch_it)
-                if ch_png_prev:
-                    st.image(ch_png_prev, caption=f"Biểu đồ minh họa: {ch_it.get('title', '')}", use_container_width=True)
-
-        st.markdown(
-            f"""
-            <div style="text-align:right; margin-top:16px; padding-right:12px; color:#1E293B;">
-                <em>Ngày {get_vn_now().strftime('%d/%m/%Y')}</em><br>
-                <strong>NGƯỜI LẬP BÁO CÁO</strong><br><br>
-                <strong style="color:{PALETTE['accent_text']};">{rep_preview_clean}</strong>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-# ==============================================================================
-# TAB 8: TRỢ LÝ AI CHAT (GHI NHỚ 2 ĐOẠN CHAT GẦN NHẤT + TIẾP TỤC BACKUP JSON)
-# ==============================================================================
 with tab8:
-    st.subheader(f"🤖 Trợ lý AI Chat — Phiên: {current_chat['title']}")
-
-    if st.session_state.pop("just_restored_notice", False):
-        st.success(f"✅ Đã khôi phục nguyên vẹn lịch sử **{current_chat['title']}** ({len(history)} tin nhắn) từ file Backup JSON. Bạn có thể nhập câu hỏi tiếp nối ngay bên dưới!")
-
-    if remembered_chat_titles:
-        mem_badges = "  |  ".join(f"`{t}`" for t in remembered_chat_titles)
-        st.info(f"🧠 **Trí nhớ xuyên phiên đang bật:** Agent đang ghi nhớ ngữ cảnh từ 2 đoạn chat gần nhất: {mem_badges}")
-
-    with st.expander("🔑 Cấu hình Google AI Studio API Key", expanded=(not has_any_api_key())):
-        col_k1, col_k2, col_k3 = st.columns(3)
-        with col_k1:
-            k1_in = st.text_input("API Key chính:", value=st.session_state["api_key_query"], type="password", placeholder="AIzaSy...")
-        with col_k2:
-            k2_in = st.text_input("Key 2 (Insights):", value=st.session_state["api_key_insight"], type="password", placeholder="AIzaSy...")
-        with col_k3:
-            k3_in = st.text_input("Key 3 (Chiến lược):", value=st.session_state["api_key_strategy"], type="password", placeholder="AIzaSy...")
-
-        c_save, c_stat = st.columns([1.2, 2.8])
-        with c_save:
-            if st.button("✅ Lưu API Key", use_container_width=True, key="save_keys_tab8"):
-                st.session_state["api_key_query"] = k1_in.strip()
-                st.session_state["api_key_insight"] = k2_in.strip()
-                st.session_state["api_key_strategy"] = k3_in.strip()
-                st.rerun()
-        with c_stat:
-            if has_any_api_key():
-                st.success("🟢 Đã kích hoạt Google AI Studio API Key.")
-            else:
-                st.info("🟡 Chưa nhập Key: Tab 1, 2, 3, 4, 5, 6, 7 vẫn chạy 100% bằng Python thuần!")
-
-    st.markdown("---")
-
+    st.subheader(f"🤖 Trợ lý AI Chat — {current_chat['title']}")
+    with st.expander("🔑 API Key", expanded=(not has_any_api_key())):
+        k1 = st.text_input("Google AI Studio API Key:", value=st.session_state["api_key_query"], type="password")
+        if st.button("Lưu Key"):
+            st.session_state["api_key_query"] = k1.strip()
+            st.rerun()
     for m in history:
         with st.chat_message(m["role"]):
-            if m.get("image"):
-                try:
-                    st.image(base64.b64decode(m["image"]), width=380)
-                except Exception:
-                    pass
             st.markdown(m.get("content", ""))
-            res_obj = m.get("result")
-            if isinstance(res_obj, dict):
-                for item in res_obj.get("primary_analyses") or []:
-                    df_item = pd.DataFrame(item.get("records") or [])
-                    if not df_item.empty:
-                        st.markdown(f"**{item.get('id', '')} — {item.get('title', '')}**")
-                        st.dataframe(df_item, use_container_width=True, hide_index=True)
-
-    uploaded_chart_img = st.file_uploader("🖼️ Kéo thả ảnh biểu đồ vào đây để AI phân tích:", type=["png", "jpg", "jpeg"], key="tab8_chart_img")
-    question = st.chat_input("Nhập câu hỏi tiếp nối đoạn chat hiện tại hoặc liên hệ 2 đoạn chat trước...")
-
-    if question:
-        if not has_any_api_key():
-            st.warning("🔑 Vui lòng nhập Google AI Studio API Key ở khung cấu hình phía trên để chat với AI.")
-            st.stop()
-
-        with st.chat_message("user"):
-            img_b64 = None
-            if uploaded_chart_img is not None:
-                img_bytes = uploaded_chart_img.getvalue()
-                img_b64 = base64.b64encode(img_bytes).decode("utf-8")
-                st.image(img_bytes, width=380)
-            st.markdown(question)
-
-        with st.spinner("La Roha Agent đang tổng hợp ngữ cảnh & phân tích..."):
-            if img_b64:
-                try:
-                    vis_ans, used_k = ask_vision(question, img_b64, history, cross_chat_ctx_str)
-                    result = {"answer": vis_ans, "error": False, "is_vision": True, "used_key": used_k}
-                except Exception as e:
-                    result = {"answer": friendly_error(e, "Đọc ảnh biểu đồ"), "error": True, "is_vision": True}
-            else:
-                result = ask_agent_with_memory(question, history, cross_chat_ctx_str, active_tables)
-
-        history.append({"role": "user", "content": question, "image": img_b64})
-        history.append({"role": "assistant", "content": result["answer"], "result": result})
-        current_chat["updated_at"] = get_vn_now().strftime("%H:%M %d/%m")
-
-        if current_chat["title"].startswith("Đoạn chat #"):
-            clean_q = " ".join(question.split())
-            current_chat["title"] = clean_q[:30] + ("..." if len(clean_q) > 30 else "")
-
+    q_in = st.chat_input("Nhập câu hỏi phân tích dữ liệu...")
+    if q_in and has_any_api_key():
+        res = ask_agent_with_memory(q_in, history, cross_chat_ctx_str, active_tables)
+        history.append({"role": "user", "content": q_in})
+        history.append({"role": "assistant", "content": res["answer"], "result": res})
         st.rerun()
