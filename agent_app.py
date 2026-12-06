@@ -915,6 +915,104 @@ def suggest_pivot_configurations(df: pd.DataFrame) -> list:
 
     return suggestions[:4]
 
+def render_plotly_from_chart_spec(spec: dict, primary_color: str = "#2563eb", height: int = 360):
+    records = spec.get("records", [])
+    if not records:
+        return None
+    df_plot = pd.DataFrame(records)
+    if df_plot.empty:
+        return None
+
+    x_col = spec.get("x_col")
+    y_col = spec.get("y_col")
+    color_col = spec.get("color_col")
+    chart_type = spec.get("chart_type", "Bar")
+    title = spec.get("title", "Biểu đồ")
+
+    if x_col not in df_plot.columns or y_col not in df_plot.columns:
+        return None
+    if color_col and color_col not in df_plot.columns:
+        color_col = None
+
+    df_plot = df_plot[df_plot[x_col].astype(str).str.lower() != "tổng cộng"].copy()
+    df_plot[y_col] = pd.to_numeric(df_plot[y_col], errors="coerce")
+    df_plot = df_plot.dropna(subset=[y_col])
+    if df_plot.empty:
+        return None
+
+    color_seq = [primary_color, "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"]
+    if chart_type == "Line":
+        fig = px.line(df_plot, x=x_col, y=y_col, color=color_col, markers=True, title=title, color_discrete_sequence=color_seq)
+    elif chart_type == "Scatter":
+        fig = px.scatter(df_plot, x=x_col, y=y_col, color=color_col, title=title, color_discrete_sequence=color_seq)
+    elif chart_type == "Area":
+        fig = px.area(df_plot, x=x_col, y=y_col, color=color_col, title=title, color_discrete_sequence=color_seq)
+    elif chart_type == "Pie / Donut":
+        pie_df = df_plot[df_plot[y_col] > 0]
+        if pie_df.empty:
+            return None
+        fig = px.pie(pie_df, names=x_col, values=y_col, hole=0.38, title=title, color_discrete_sequence=color_seq)
+    else:
+        fig = px.bar(df_plot, x=x_col, y=y_col, color=color_col, barmode="group", title=title, color_discrete_sequence=color_seq)
+
+    fig.update_layout(
+        height=height,
+        hovermode="closest",
+        margin=dict(l=16, r=16, t=46, b=18),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(255,255,255,0.65)",
+        title_font=dict(size=14),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+    )
+    return fig
+
+
+def synthesize_dashboard_executive_brief(charts_list: list, kpi_cards: list, dataset_label: str) -> dict:
+    highlights = []
+    chart_notes = []
+
+    for c in charts_list:
+        recs = c.get("records", [])
+        x_col = c.get("x_col", "")
+        y_col = c.get("y_col", "")
+        title = c.get("title", "Biểu đồ")
+        if not recs or not x_col or not y_col:
+            continue
+        df_c = pd.DataFrame(recs)
+        if x_col not in df_c.columns or y_col not in df_c.columns:
+            continue
+        df_c = df_c[df_c[x_col].astype(str).str.lower() != "tổng cộng"].copy()
+        df_c[y_col] = pd.to_numeric(df_c[y_col], errors="coerce")
+        df_c = df_c.dropna(subset=[y_col])
+        if df_c.empty:
+            continue
+
+        total_val = float(df_c[y_col].sum())
+        max_row = df_c.loc[df_c[y_col].idxmax()]
+        min_row = df_c.loc[df_c[y_col].idxmin()]
+        top_share = (float(max_row[y_col]) / total_val * 100.0) if total_val != 0 else 0.0
+
+        note = (
+            f"**{title}**: Dẫn đầu là `{max_row[x_col]}` ({float(max_row[y_col]):,.2f}, chiếm {top_share:.1f}%), "
+            f"thấp nhất là `{min_row[x_col]}` ({float(min_row[y_col]):,.2f})."
+        )
+        chart_notes.append(note)
+        if top_share >= 40.0:
+            highlights.append(f"⚠️ Tập trung cao ở `{max_row[x_col]}` ({top_share:.1f}% tổng `{y_col}` trong biểu đồ *{title}*).")
+
+    if not highlights and chart_notes:
+        highlights.append("✅ Phân bổ dữ liệu giữa các nhóm tương đối cân bằng, không ghi nhận điểm nghẽn đơn lẻ quá 40%.")
+
+    headline = (
+        f"Dashboard tổng hợp **{len(charts_list)} biểu đồ trực quan** từ bộ dữ liệu **{dataset_label}**, "
+        f"theo dõi đồng thời {len(kpi_cards)} chỉ số KPI cốt lõi."
+    )
+    return {
+        "headline": headline,
+        "highlights": highlights,
+        "chart_notes": chart_notes
+    }
+
 def build_chart_spec_from_df(df: pd.DataFrame, title: str, section: str = "Pivot Table") -> dict:
     if df is None or df.empty or len(df.columns) < 2:
         return {}
@@ -3389,14 +3487,16 @@ primary_color = PALETTE["primary"]
 # ==============================================================================
 # ---------- 8 TABS NGHIỆP VỤ HOÀN CHỈNH ---------------------------------------
 # ==============================================================================
-tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
     "📋 1. Dữ liệu & Sơ bộ",
     "📊 2. Visualize graph",
-    "⚠️ 3. Issues",
-    "🧠 4. Customer Insights",
-    "🎯 5. Chiến lược",
-    "📄 6. Xuất Word / PDF",
-    "🤖 7. Chat với La Roha Agent"
+    "🎛️ 3. Dashboard",
+    "⚠️ 4. Issues",
+    "🧠 5. Customer Insights",
+    "🎯 6. Chiến lược",
+    "📄 7. Xuất Word / PDF",
+    "🤖 8. Chat với La Roha Agent"
+])
 ])
 
 # ==============================================================================
@@ -3909,6 +4009,160 @@ with tab2:
                 if r_cols[5].button("🗑️ Gỡ", key=f"rm_saved_chart_{dataset_sig}_{c_uid}", use_container_width=True):
                     st.session_state[charts_store_key].pop(c_uid, None)
                     st.rerun()
+# ==============================================================================
+# TAB 3: EXECUTIVE DASHBOARD (AGENT TỔNG HỢP CÁC GRAPH THÀNH DASHBOARD)
+# ==============================================================================
+with tab3:
+    st.markdown('<div class="section-banner">🎛️ EXECUTIVE DASHBOARD — AGENT TỔNG HỢP ĐA BIỂU ĐỒ</div>', unsafe_allow_html=True)
+
+    raw_sources_dash = {tbl_name: df_raw for tbl_name, df_raw in active_tables.items() if not df_raw.empty}
+    saved_charts_dict = st.session_state.get(charts_store_key, {})
+    saved_pivots_dict = st.session_state.get(pivots_store_key, {})
+
+    # Thanh điều khiển Dashboard & Nút Agent tự động dựng Dashboard
+    d_ctrl1, d_ctrl2, d_ctrl3, d_ctrl4 = st.columns([1.6, 1.1, 1.0, 1.3])
+    with d_ctrl1:
+        dash_kpi_tbl = st.selectbox(
+            "Nguồn KPI tổng quan:",
+            list(raw_sources_dash.keys()),
+            key=f"dash_kpi_tbl_{dataset_sig}"
+        )
+    with d_ctrl2:
+        grid_cols_num = st.selectbox(
+            "Bố cục lưới (Grid):",
+            [2, 3, 1],
+            format_func=lambda x: f"{x} cột / hàng" if x > 1 else "1 cột toàn chiều ngang",
+            key=f"dash_grid_{dataset_sig}"
+        )
+    with d_ctrl3:
+        chart_height = st.selectbox(
+            "Chiều cao biểu đồ:",
+            [320, 380, 460],
+            index=1,
+            format_func=lambda h: f"{h} px",
+            key=f"dash_height_{dataset_sig}"
+        )
+    with d_ctrl4:
+        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        auto_build_clicked = st.button(
+            "🤖 Agent tự dựng Dashboard",
+            key=f"auto_dash_btn_{dataset_sig}",
+            help="Agent tự chọn 4 biểu đồ tiêu biểu nhất từ dữ liệu và đưa lên Dashboard",
+            use_container_width=True
+        )
+
+    # Logic Agent tự động tổng hợp các graph tiêu biểu từ dữ liệu khi bấm nút
+    if auto_build_clicked:
+        added_cnt = 0
+        for tbl_k, df_k in raw_sources_dash.items():
+            df_clean = df_k.loc[:, ~df_k.columns.duplicated()].copy()
+            sugs = suggest_powerbi_charts(df_clean)
+            for sg in sugs:
+                x_c = sg["x_col"]
+                y_c = sg["y_col"]
+                c_type = sg["chart_type"]
+                if x_c not in df_clean.columns or y_c not in df_clean.columns:
+                    continue
+                w_df = df_clean[[x_c, y_c]].copy()
+                w_df[y_c] = pd.to_numeric(w_df[y_c], errors="coerce")
+                w_df = w_df.dropna(subset=[y_c])
+                if w_df.empty:
+                    continue
+                if c_type in ("Bar", "Pie / Donut"):
+                    w_df[x_c] = w_df[x_c].fillna("(Trống)").astype(str)
+                    agg_d = w_df.groupby(x_c, as_index=False)[y_c].sum().sort_values(y_c, ascending=False).head(12)
+                elif c_type in ("Line", "Area"):
+                    w_df[x_c] = w_df[x_c].fillna("(Trống)").astype(str)
+                    agg_d = w_df.groupby(x_c, as_index=False)[y_c].sum().head(24)
+                else:
+                    agg_d = w_df.head(50)
+
+                agg_d[y_c] = agg_d[y_c].round(2)
+                c_title = f"[{tbl_k}] {y_c} theo {x_c} [{c_type}]"
+                c_sig = hashlib.md5(f"AUTO_DASH|{tbl_k}|{c_type}|{x_c}|{y_c}".encode("utf-8")).hexdigest()[:10]
+                c_uid = f"dash_auto_{c_sig}"
+                st.session_state[charts_store_key][c_uid] = {
+                    "uid": c_uid,
+                    "title": c_title,
+                    "section": "Agent Auto",
+                    "chart_type": c_type,
+                    "x_col": x_c,
+                    "y_col": y_c,
+                    "color_col": None,
+                    "records": agg_d.to_dict(orient="records")
+                }
+                added_cnt += 1
+            if added_cnt >= 4:
+                break
+        st.rerun()
+
+    # 1. Hàng KPI Cards trên cùng của Dashboard
+    df_dash_kpi = raw_sources_dash[dash_kpi_tbl].loc[:, ~raw_sources_dash[dash_kpi_tbl].columns.duplicated()].copy()
+    dash_kpis = compute_powerbi_kpi_cards(df_dash_kpi)
+    render_powerbi_kpi_cards(dash_kpis)
+    st.markdown("")
+
+    charts_on_dash = list(st.session_state.get(charts_store_key, {}).values())
+
+    if not charts_on_dash:
+        st.info(
+            "📭 Dashboard hiện chưa có biểu đồ nào. Bạn có thể:\n"
+            "1. Bấm nút **🤖 Agent tự dựng Dashboard** ở góc trên bên phải để Agent tự tổng hợp ngay bộ biểu đồ chuẩn, hoặc\n"
+            "2. Sang **Tab 2 (Visualize graph)** và tick chọn các biểu đồ bạn muốn đưa lên Dashboard."
+        )
+    else:
+        # 2. Khung Tóm tắt điều hành (Agent Executive Summary)
+        brief = synthesize_dashboard_executive_brief(charts_on_dash, dash_kpis, dataset_label)
+        with st.container(border=True):
+            st.markdown("#### 🤖 La Roha Agent — Tóm tắt điều hành Dashboard (Executive Summary)")
+            st.markdown(brief["headline"])
+            for hl in brief["highlights"]:
+                st.markdown(f"- {hl}")
+            if brief["chart_notes"]:
+                with st.expander("📑 Chi tiết đọc số tự động từng biểu đồ trên Dashboard", expanded=False):
+                    for note in brief["chart_notes"]:
+                        st.markdown(f"- {note}")
+
+        st.markdown("")
+
+        # 3. Lưới biểu đồ Dashboard đa cột (2 cột / 3 cột / 1 cột)
+        for row_start in range(0, len(charts_on_dash), grid_cols_num):
+            row_items = charts_on_dash[row_start: row_start + grid_cols_num]
+            cols_grid = st.columns(grid_cols_num)
+            for col_i, c_spec in enumerate(row_items):
+                with cols_grid[col_i]:
+                    with st.container(border=True):
+                        fig_d = render_plotly_from_chart_spec(
+                            c_spec,
+                            primary_color=primary_color,
+                            height=int(chart_height)
+                        )
+                        if fig_d is not None:
+                            st.plotly_chart(fig_d, use_container_width=True, config={"displaylogo": False})
+                        else:
+                            st.warning(f"Không thể hiển thị biểu đồ: {c_spec.get('title', '')}")
+
+                        foot_l, foot_r = st.columns([3.2, 1.0])
+                        with foot_l:
+                            st.caption(
+                                f"Nguồn: **{c_spec.get('section', 'Power BI')}** | "
+                                f"`{c_spec.get('x_col', '')}` → `{c_spec.get('y_col', '')}`"
+                            )
+                        with foot_r:
+                            c_uid = c_spec.get("uid", f"idx_{row_start}_{col_i}")
+                            if st.button("🗑️ Gỡ", key=f"dash_rm_{dataset_sig}_{c_uid}", use_container_width=True):
+                                st.session_state[charts_store_key].pop(c_uid, None)
+                                st.rerun()
+
+    # 4. Hiển thị kèm các Bảng Pivot đã chọn (nếu có) ở cuối Dashboard
+    if saved_pivots_dict:
+        st.markdown("---")
+        st.markdown(f"### 📋 Bảng số liệu tổng hợp (Pivot Tables) đính kèm Dashboard ({len(saved_pivots_dict)} bảng)")
+        for pv_id, pv_item in list(saved_pivots_dict.items()):
+            with st.expander(f"📊 {pv_item.get('title', 'Bảng Pivot')}", expanded=True):
+                df_pv_show = pd.DataFrame(pv_item.get("records", []))
+                if not df_pv_show.empty:
+                    st.dataframe(df_pv_show, use_container_width=True, hide_index=True)
 # ==============================================================================
 # TAB 4: VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON THUẦN 0 API)
 # ==============================================================================
