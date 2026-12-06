@@ -1137,7 +1137,7 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
 
 def render_data_detective_ui(detective: dict, dataset_label: str):
     with st.container(border=True):
-        st.markdown("### 🕵️ Hồ sơ Giải mã Nghiệp vụ (Data Detective — Python Thuần 0 API)")
+        st.markdown("### 🕵️ Ngữ cảnh dữ liệu (Data Context)")
         st.caption(f"Suy luận tự động từ cấu trúc cột và mẫu giá trị thực tế của tệp **{dataset_label}**")
 
         st.markdown("#### 1. Chân dung Nghiệp vụ & Mô hình Hoạt động (Business Identity Deduction)")
@@ -3311,18 +3311,18 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
     "📋 1. Dữ liệu & Sơ bộ",
     "📊 2. Power BI Visuals",
     "🧮 3. Pivot Table",
-    "⚠️ 4. Issues (Python 0 API)",
+    "⚠️ 4. Issues",
     "🧠 5. Customer Insights",
-    "🎯 6. Chiến lược & COO",
+    "🎯 6. Chiến lược",
     "📄 7. Xuất Word / PDF",
-    "🤖 8. Trợ lý AI Chat"
+    "🤖 8. Chat với La Roha Agent"
 ])
 
 # ==============================================================================
-# TAB 1: ĐỌC DỮ LIỆU & SUY LUẬN DATA DETECTIVE (PYTHON THUẦN 0 API)
+# TAB 1: ĐỌC DỮ LIỆU & SUY LUẬN DATA CONTEXT 
 # ==============================================================================
 with tab1:
-    st.markdown('<div class="section-banner">📋 ĐỌC DỮ LIỆU & SUY LUẬN NGHIỆP VỤ (DATA DETECTIVE — 0 API)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-banner">📋 ĐỌC DỮ LIỆU & SUY LUẬN NGHIỆP VỤ (DATA CONTEXT)</div>', unsafe_allow_html=True)
 
     file_overview_cards = [
         {"title": "📁 Tên nguồn dữ liệu", "value": dataset_label, "sub": f"{len(active_tables)} bảng / sheet"},
