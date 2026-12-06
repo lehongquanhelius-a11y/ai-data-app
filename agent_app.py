@@ -3497,7 +3497,6 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
     "📄 7. Xuất Word / PDF",
     "🤖 8. Chat với La Roha Agent"
 ])
-])
 
 # ==============================================================================
 # TAB 1: ĐỌC DỮ LIỆU & SUY LUẬN DATA CONTEXT
