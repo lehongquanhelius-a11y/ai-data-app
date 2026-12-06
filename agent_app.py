@@ -1137,7 +1137,7 @@ def run_data_detective_python(tables: dict, dataset_label: str) -> dict:
 
 def render_data_detective_ui(detective: dict, dataset_label: str):
     with st.container(border=True):
-        st.markdown("### 🕵️ Ngữ cảnh nghiệp vụ dữ liệu (Data Context)
+        st.markdown("### 🕵️ Hồ sơ Giải mã Nghiệp vụ (Data Detective — Python Thuần 0 API)")
         st.caption(f"Suy luận tự động từ cấu trúc cột và mẫu giá trị thực tế của tệp **{dataset_label}**")
 
         st.markdown("#### 1. Chân dung Nghiệp vụ & Mô hình Hoạt động (Business Identity Deduction)")
@@ -3311,18 +3311,18 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
     "📋 1. Dữ liệu & Sơ bộ",
     "📊 2. Power BI Visuals",
     "🧮 3. Pivot Table",
-    "⚠️ 4. Issues",
+    "⚠️ 4. Issues (Python 0 API)",
     "🧠 5. Customer Insights",
-    "🎯 6. Chiến lược",
+    "🎯 6. Chiến lược & COO",
     "📄 7. Xuất Word / PDF",
-    "🤖 8. Chat với La Roha Agent"
+    "🤖 8. Trợ lý AI Chat"
 ])
 
 # ==============================================================================
-# TAB 1: ĐỌC DỮ LIỆU & SUY LUẬN DATA DETECTIVE
+# TAB 1: ĐỌC DỮ LIỆU & SUY LUẬN DATA DETECTIVE (PYTHON THUẦN 0 API)
 # ==============================================================================
 with tab1:
-    st.markdown('<div class="section-banner">📋 ĐỌC DỮ LIỆU & SUY LUẬN NGHIỆP VỤ (DATA Context)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-banner">📋 ĐỌC DỮ LIỆU & SUY LUẬN NGHIỆP VỤ (DATA DETECTIVE — 0 API)</div>', unsafe_allow_html=True)
 
     file_overview_cards = [
         {"title": "📁 Tên nguồn dữ liệu", "value": dataset_label, "sub": f"{len(active_tables)} bảng / sheet"},
@@ -3690,13 +3690,13 @@ with tab3:
                     st.warning(f"Không thể xoay Pivot với tổ hợp cột hiện tại: {e}")
 
 # ==============================================================================
-# TAB 4: VISUAL DATA FORENSICS & ISSUE DETECTION 
+# TAB 4: VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON THUẦN 0 API)
 # ==============================================================================
 selected_charts_final = list(st.session_state[charts_store_key].values())
 forensic_result = detect_issues_forensic_python(selected_charts_final)
 
 with tab4:
-    st.markdown('<div class="section-banner">⚠️ VISUAL DATA FORENSICS & ISSUE DETECTION </div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-banner">⚠️ VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON THUẦN — 0 API CALL)</div>', unsafe_allow_html=True)
     st.caption(
         "Quy trình pháp y dữ liệu 5 bước: (1) Giải phẫu thang đo → (2) Bẫy trực quan & False-Positive → "
         "(3) Quét 6 dạng Issue đặc trưng → (4) Khóa bằng chứng Fact vs Hypothesis → (5) Xếp hạng & Kiểm chứng."
