@@ -3696,7 +3696,7 @@ selected_charts_final = list(st.session_state[charts_store_key].values())
 forensic_result = detect_issues_forensic_python(selected_charts_final)
 
 with tab4:
-    st.markdown('<div class="section-banner">⚠️ VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON THUẦN — 0 API CALL)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-banner">⚠️ VISUAL DATA FORENSICS & ISSUE DETECTION</div>', unsafe_allow_html=True)
     st.caption(
         "Quy trình pháp y dữ liệu 5 bước: (1) Giải phẫu thang đo → (2) Bẫy trực quan & False-Positive → "
         "(3) Quét 6 dạng Issue đặc trưng → (4) Khóa bằng chứng Fact vs Hypothesis → (5) Xếp hạng & Kiểm chứng."
@@ -3781,13 +3781,13 @@ with tab5:
     st.caption("Áp dụng khung phân tích Senior Visual Customer Insights Specialist (Quy trình 5 bước quét điểm bất thường & giải mã tâm lý/hành vi khách hàng).")
 
     if not selected_charts_final:
-        st.warning("⚠️ Bạn chưa tick chọn biểu đồ nào ở Tab 2 hoặc Tab 3. Hãy tick chọn biểu đồ để hệ thống đào sâu Customer Insights.")
+        st.warning("⚠️ Bạn chưa tick chọn biểu đồ nào ở Tab 2 hoặc Tab 3. Hãy tick chọn biểu đồ để hệ thống tìm Customer Insights.")
     else:
         col_ins_btn1, col_ins_btn2 = st.columns([1.4, 2.6])
         with col_ins_btn1:
-            run_ai_insights = st.button("✨ Đào sâu Customer Insights bằng Gemini AI", type="primary", use_container_width=True, key=f"btn_ai_ins_{dataset_sig}")
+            run_ai_insights = st.button("✨ Customer Insights", type="primary", use_container_width=True, key=f"btn_ai_ins_{dataset_sig}")
         with col_ins_btn2:
-            if st.button("🔄 Tạo lại bản phân tích Python thuần (0 API)", use_container_width=True, key=f"btn_py_ins_{dataset_sig}"):
+            if st.button("🔄 Tạo lại bản phân tích", use_container_width=True, key=f"btn_py_ins_{dataset_sig}"):
                 st.session_state[insights_store_key] = build_python_customer_insights_fallback(selected_charts_final, forensic_result)
                 st.rerun()
 
@@ -3836,14 +3836,14 @@ if strategy_store_key not in st.session_state:
     )
 
 with tab6:
-    st.markdown('<div class="section-banner">🎯 HOẠCH ĐỊNH CHIẾN LƯỢC (BÁM SÁT INSIGHTS) & THẨM ĐỊNH COO</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-banner">🎯 HOẠCH ĐỊNH CHIẾN LƯỢC  & THẨM ĐỊNH</div>', unsafe_allow_html=True)
     st.caption("Mỗi trụ cột chiến lược được xây dựng trực tiếp từ từng Customer Insight đã tìm được ở Tab 5, sau đó thẩm định tính khả thi vận hành dưới góc nhìn COO.")
 
     c_st_b1, c_st_b2 = st.columns([1.6, 2.4])
     with c_st_b1:
-        run_ai_strategy = st.button("🚀 Tìm Chiến lược từ Insights & Thẩm định COO (AI)", type="primary", use_container_width=True, key=f"btn_coo_{dataset_sig}")
+        run_ai_strategy = st.button("🚀 Tìm Chiến lược từ Insights & Thẩm định COO", type="primary", use_container_width=True, key=f"btn_coo_{dataset_sig}")
     with c_st_b2:
-        if st.button("🔄 Đồng bộ lại Chiến lược từ Insights hiện tại (Python 0 API)", use_container_width=True, key=f"btn_sync_st_{dataset_sig}"):
+        if st.button("🔄 Đồng bộ lại Chiến lược từ Insights hiện tại", use_container_width=True, key=f"btn_sync_st_{dataset_sig}"):
             st.session_state[strategy_store_key] = build_insight_anchored_strategy_python(
                 st.session_state[insights_store_key],
                 forensic_result,
@@ -3883,7 +3883,7 @@ with tab6:
 # TAB 7: XUẤT BÁO CÁO WORD / PDF (ISSUES + INSIGHTS + CHIẾN LƯỢC DƯỚI TỪNG GRAPH)
 # ==============================================================================
 with tab7:
-    st.markdown('<div class="section-banner">📄 XUẤT BÁO CÁO QUẢN TRỊ (WORD .DOCX & PDF .PDF — MẶC ĐỊNH LOGO & ẢNH CHÌM)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-banner">📄 XUẤT BÁO CÁO QUẢN TRỊ (WORD .DOCX & PDF .PDF)</div>', unsafe_allow_html=True)
 
     c_meta1, c_meta2 = st.columns([2.2, 1.3])
     with c_meta1:
