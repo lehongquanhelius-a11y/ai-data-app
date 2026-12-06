@@ -3793,7 +3793,7 @@ with tab5:
 
         if run_ai_insights:
             if not has_any_api_key():
-                st.warning("🔑 Chưa có Google AI Studio API Key (hãy nhập ở Tab 8). Hệ thống đang hiển thị bản Python thuần bên dưới.")
+                st.warning("🔑 Các customer insights phân tích được thể hiện ở bên dưới.")
             else:
                 charts_digest = []
                 for c_s in selected_charts_final:
