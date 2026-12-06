@@ -3769,7 +3769,7 @@ with tab2:
             num_pv_cols = col_cls["metrics"]
             cat_pv_cols = col_cls["categories"]
 
-            # Khung gợi ý cấu hình xoay & vẽ phù hợp theo dữ liệu
+            # Khung gợi ý cấu hình xoay 1 chạm
             pivot_suggestions = suggest_pivot_configurations(df_pv_orig)
             if pivot_suggestions:
                 st.info("💡 **Gợi ý cấu hình Pivot phù hợp dữ liệu (1 chạm):**")
@@ -3837,7 +3837,6 @@ with tab2:
             st.markdown("---")
             st.markdown("📐 **2. Chiều xoay & Phép tính:**")
 
-            # Làm sạch trạng thái Pivot trước khi render widget
             k_pv_rows = f"{pv_prefix}_rows"
             k_pv_cols = f"{pv_prefix}_cols"
             k_pv_val = f"{pv_prefix}_val"
@@ -3859,21 +3858,31 @@ with tab2:
 
             col_fields = st.multiselect("Cột (Columns - Tùy chọn)", col_candidates, key=k_pv_cols)
 
-            val_candidates = num_pv_cols if num_pv_cols else all_pv_cols
+            # Loại trừ các cột đang dùng ở Rows/Columns khỏi Values để tránh lỗi trùng Grouper
+            used_axes = set(row_fields + col_fields)
+            num_non_axis = [c for c in num_pv_cols if c not in used_axes]
+            any_non_axis = [c for c in all_pv_cols if c not in used_axes]
+            val_candidates = num_non_axis if num_non_axis else (any_non_axis if any_non_axis else all_pv_cols)
+
             if st.session_state.get(k_pv_val) not in val_candidates:
                 st.session_state[k_pv_val] = val_candidates[0]
             val_field = st.selectbox("Giá trị (Values)", val_candidates, key=k_pv_val)
 
-            agg_options = {
-                "Tổng (Sum)": "sum",
-                "Đếm (Count)": "count",
-                "Trung bình (Average)": "mean",
-                "Lớn nhất (Max)": "max",
-                "Nhỏ nhất (Min)": "min"
-            }
+            # Giữ nguyên widget Phép tính cố định (không hủy/tạo lại khi đổi cột chữ <-> số)
+            if val_field in num_pv_cols:
+                agg_options = {
+                    "Tổng (Sum)": "sum",
+                    "Đếm (Count)": "count",
+                    "Trung bình (Average)": "mean",
+                    "Lớn nhất (Max)": "max",
+                    "Nhỏ nhất (Min)": "min"
+                }
+            else:
+                agg_options = {"Đếm (Count)": "count"}
+
             if st.session_state.get(k_pv_agg) not in agg_options:
-                st.session_state[k_pv_agg] = "Tổng (Sum)" if val_field in num_pv_cols else "Đếm (Count)"
-            agg_label = "Đếm (Count)" if val_field not in num_pv_cols else st.selectbox("Phép tính", list(agg_options.keys()), key=k_pv_agg)
+                st.session_state[k_pv_agg] = list(agg_options.keys())[0]
+            agg_label = st.selectbox("Phép tính", list(agg_options.keys()), key=k_pv_agg)
             agg_func = agg_options[agg_label]
             show_margins = st.checkbox("Hiện dòng Tổng cộng", value=True, key=f"{pv_prefix}_margins")
 
@@ -3890,14 +3899,38 @@ with tab2:
             else:
                 try:
                     df_pv_calc = df_pv.copy()
+
+                    # Bảo vệ chống tràn RAM (OOM) trên Streamlit Cloud khi cột Columns quá nhiều giá trị
+                    safe_col_fields = list(col_fields)
+                    if safe_col_fields:
+                        est_cols = 1
+                        for cf in safe_col_fields:
+                            est_cols *= max(1, int(df_pv_calc[cf].nunique(dropna=True)))
+                        if est_cols > 40:
+                            st.warning(
+                                f"⚠️ Tổ hợp **Cột (Columns)** bạn chọn tạo ra **{est_cols:,} cột con**, "
+                                "dễ gây quá tải RAM trên Streamlit Cloud. Hệ thống tự động giữ **Top 30 nhóm phổ biến nhất** "
+                                "và gộp phần còn lại thành `Khác` để chạy ổn định."
+                            )
+                            for cf in safe_col_fields:
+                                top_cats = df_pv_calc[cf].astype(str).value_counts().head(30).index.tolist()
+                                df_pv_calc[cf] = df_pv_calc[cf].astype(str).where(
+                                    df_pv_calc[cf].astype(str).isin(top_cats), other="Khác"
+                                )
+
                     if agg_func != "count":
                         df_pv_calc[val_field] = pd.to_numeric(df_pv_calc[val_field], errors="coerce").fillna(0)
+
+                    val_col_use = val_field
+                    if val_field in (row_fields + safe_col_fields):
+                        val_col_use = f"__val_{val_field}"
+                        df_pv_calc[val_col_use] = df_pv_calc[val_field]
 
                     pv_result = pd.pivot_table(
                         df_pv_calc,
                         index=row_fields,
-                        columns=col_fields if col_fields else None,
-                        values=val_field,
+                        columns=safe_col_fields if safe_col_fields else None,
+                        values=val_col_use,
                         aggfunc=agg_func,
                         fill_value=0,
                         margins=show_margins,
@@ -3907,14 +3940,27 @@ with tab2:
                         pv_result.columns = [" | ".join(str(c) for c in col if str(c) != "") for col in pv_result.columns]
                     pv_display = pv_result.reset_index().round(2)
 
+                    # Đảm bảo không trùng tên cột sau reset_index()
+                    dedup_cols = []
+                    seen_c = {}
+                    for cname in pv_display.columns:
+                        cstr = str(cname)
+                        if cstr in seen_c:
+                            seen_c[cstr] += 1
+                            dedup_cols.append(f"{cstr}_{seen_c[cstr]}")
+                        else:
+                            seen_c[cstr] = 0
+                            dedup_cols.append(cstr)
+                    pv_display.columns = dedup_cols
+
                     filter_suffix = f" [Lọc: {', '.join(active_filter_notes)}]" if active_filter_notes else ""
                     pv_title_desc = (
                         f"[{p_src_name}] Pivot {agg_label} của {val_field} theo {', '.join(row_fields)}"
-                        + (f" x {', '.join(col_fields)}" if col_fields else "")
+                        + (f" x {', '.join(safe_col_fields)}" if safe_col_fields else "")
                         + filter_suffix
                     )
 
-                    pv_raw_sig = f"PV|{p_src_name}|{row_fields}|{col_fields}|{val_field}|{agg_func}|{show_margins}|{active_filter_notes}"
+                    pv_raw_sig = f"PV|{p_src_name}|{row_fields}|{safe_col_fields}|{val_field}|{agg_func}|{show_margins}|{active_filter_notes}"
                     pv_sig = hashlib.md5(pv_raw_sig.encode("utf-8")).hexdigest()[:10]
                     pv_uid = f"pv_tbl_{pv_sig}"
                     pv_chart_uid = f"pv_chart_{pv_sig}"
@@ -3930,43 +3976,105 @@ with tab2:
                             "uid": pv_uid,
                             "id": f"PV_{pv_sig[:4].upper()}",
                             "title": pv_title_desc,
-                            "records": pv_display.to_dict(orient="records"),
+                            "records": pv_display.head(500).to_dict(orient="records"),
                             "columns": pv_display.columns.tolist()
                         }
                     else:
                         st.session_state[pivots_store_key].pop(pv_uid, None)
 
-                    st.dataframe(pv_display, use_container_width=True, hide_index=True)
+                    if len(pv_display) > 500:
+                        st.caption(f"ℹ️ Bảng có {len(pv_display):,} dòng, hiển thị trước 500 dòng đầu để giữ mượt trình duyệt.")
+                    st.dataframe(pv_display.head(500), use_container_width=True, hide_index=True)
 
-                    pv_chart_spec = build_chart_spec_from_df(pv_display, f"Biểu đồ từ {pv_title_desc}", section="Pivot Chart")
-                    if pv_chart_spec:
+                    # Biểu đồ từ bảng Pivot với bộ chọn Trục X, Trục Y & Top N riêng
+                    pv_num_cols_disp = pv_display.select_dtypes(include="number").columns.tolist()
+                    pv_all_cols_disp = pv_display.columns.tolist()
+                    if pv_num_cols_disp and pv_all_cols_disp:
                         st.markdown("---")
-                        inc_pv_chart = st.checkbox(
-                            f"📌 Tick đưa biểu đồ Pivot [{pv_chart_spec['title']}] vào báo cáo & quét Issue (Mã: {pv_sig})",
-                            value=(pv_chart_uid in st.session_state[charts_store_key]),
-                            key=f"chk_pv_chart_{dataset_sig}_{pv_tbl_hash}_{pv_sig}"
-                        )
-                        if inc_pv_chart:
-                            st.session_state[charts_store_key][pv_chart_uid] = {**pv_chart_spec, "uid": pv_chart_uid}
-                        else:
-                            st.session_state[charts_store_key].pop(pv_chart_uid, None)
+                        st.markdown("**📊 Biểu đồ từ bảng Pivot trên:**")
+                        pvc1, pvc2, pvc3, pvc4 = st.columns([1.2, 1.2, 1.0, 0.8])
+                        k_pv_cx = f"{pv_prefix}_chart_x"
+                        k_pv_cy = f"{pv_prefix}_chart_y"
+                        k_pv_ctype = f"{pv_prefix}_chart_type"
+                        k_pv_ctop = f"{pv_prefix}_chart_topn"
 
-                        df_pv_plot = pd.DataFrame(pv_chart_spec["records"])
-                        df_pv_plot = df_pv_plot[df_pv_plot[pv_chart_spec["x_col"]].astype(str).str.lower() != "tổng cộng"]
+                        default_pv_x = row_fields[0] if row_fields[0] in pv_all_cols_disp else pv_all_cols_disp[0]
+                        y_cands_disp = [c for c in pv_num_cols_disp if c != default_pv_x] or pv_num_cols_disp
+                        default_pv_y = "Tổng cộng" if "Tổng cộng" in y_cands_disp else y_cands_disp[0]
+
+                        if st.session_state.get(k_pv_cx) not in pv_all_cols_disp:
+                            st.session_state[k_pv_cx] = default_pv_x
+                        if st.session_state.get(k_pv_cy) not in pv_num_cols_disp:
+                            st.session_state[k_pv_cy] = default_pv_y
+                        if st.session_state.get(k_pv_ctype) not in ["Bar", "Line", "Area", "Pie / Donut"]:
+                            st.session_state[k_pv_ctype] = "Bar"
+
+                        with pvc1:
+                            pv_x_col = st.selectbox("Trục X biểu đồ Pivot:", pv_all_cols_disp, key=k_pv_cx)
+                        with pvc2:
+                            pv_y_col = st.selectbox("Trục Y biểu đồ Pivot:", pv_num_cols_disp, key=k_pv_cy)
+                        with pvc3:
+                            pv_c_type = st.selectbox("Loại biểu đồ:", ["Bar", "Line", "Area", "Pie / Donut"], key=k_pv_ctype)
+                        with pvc4:
+                            max_pv_top = max(3, min(50, len(pv_display)))
+                            if not isinstance(st.session_state.get(k_pv_ctop), int) or not (3 <= st.session_state[k_pv_ctop] <= max_pv_top):
+                                st.session_state[k_pv_ctop] = min(15, max_pv_top)
+                            pv_top_n = st.number_input("Top N:", min_value=3, max_value=max_pv_top, step=1, key=k_pv_ctop)
+
+                        df_pv_plot = pv_display.copy()
+                        df_pv_plot = df_pv_plot[df_pv_plot[pv_x_col].astype(str).str.lower() != "tổng cộng"].copy()
+                        df_pv_plot[pv_y_col] = pd.to_numeric(df_pv_plot[pv_y_col], errors="coerce")
+                        df_pv_plot = df_pv_plot.dropna(subset=[pv_y_col])
+
+                        if pv_x_col == pv_y_col:
+                            df_pv_plot = df_pv_plot[[pv_x_col]].reset_index(drop=True)
+                            df_pv_plot.insert(0, "STT", [f"#{i+1}" for i in range(len(df_pv_plot))])
+                            plot_x_actual = "STT"
+                        else:
+                            df_pv_plot[pv_x_col] = df_pv_plot[pv_x_col].astype(str)
+                            df_pv_plot = df_pv_plot.groupby(pv_x_col, as_index=False)[pv_y_col].sum()
+                            plot_x_actual = pv_x_col
+
+                        df_pv_plot = df_pv_plot.sort_values(pv_y_col, ascending=False).head(int(pv_top_n))
+                        pv_chart_title = f"Biểu đồ Pivot: {pv_y_col} theo {pv_x_col} [{pv_c_type}]"
+
                         if not df_pv_plot.empty:
-                            fig_pv = px.bar(
-                                df_pv_plot,
-                                x=pv_chart_spec["x_col"],
-                                y=pv_chart_spec["y_col"],
-                                title=pv_chart_spec["title"],
-                                color_discrete_sequence=[primary_color]
+                            inc_pv_chart = st.checkbox(
+                                f"📌 Tick đưa biểu đồ Pivot [{pv_chart_title}] vào báo cáo & Dashboard (Mã: {pv_sig})",
+                                value=(pv_chart_uid in st.session_state[charts_store_key]),
+                                key=f"chk_pv_chart_{dataset_sig}_{pv_tbl_hash}_{pv_sig}"
                             )
-                            fig_pv.update_layout(
-                                margin=dict(l=20, r=20, t=45, b=20),
-                                paper_bgcolor="rgba(0,0,0,0)",
-                                plot_bgcolor="rgba(255,255,255,0.55)"
-                            )
-                            st.plotly_chart(fig_pv, use_container_width=True, config={"displaylogo": False})
+                            if inc_pv_chart:
+                                st.session_state[charts_store_key][pv_chart_uid] = {
+                                    "uid": pv_chart_uid,
+                                    "title": pv_chart_title,
+                                    "section": "Pivot Chart",
+                                    "chart_type": pv_c_type,
+                                    "x_col": plot_x_actual,
+                                    "y_col": pv_y_col,
+                                    "color_col": None,
+                                    "records": df_pv_plot.to_dict(orient="records")
+                                }
+                            else:
+                                st.session_state[charts_store_key].pop(pv_chart_uid, None)
+
+                            if pv_c_type == "Line":
+                                fig_pv = px.line(df_pv_plot, x=plot_x_actual, y=pv_y_col, markers=True, title=pv_chart_title, color_discrete_sequence=[primary_color])
+                            elif pv_c_type == "Area":
+                                fig_pv = px.area(df_pv_plot, x=plot_x_actual, y=pv_y_col, title=pv_chart_title, color_discrete_sequence=[primary_color])
+                            elif pv_c_type == "Pie / Donut":
+                                pie_pv = df_pv_plot[df_pv_plot[pv_y_col] > 0]
+                                fig_pv = px.pie(pie_pv, names=plot_x_actual, values=pv_y_col, hole=0.35, title=pv_chart_title, color_discrete_sequence=[primary_color, "#0ea5e9", "#10b981", "#f59e0b", "#ef4444"]) if not pie_pv.empty else None
+                            else:
+                                fig_pv = px.bar(df_pv_plot, x=plot_x_actual, y=pv_y_col, title=pv_chart_title, color_discrete_sequence=[primary_color])
+
+                            if fig_pv is not None:
+                                fig_pv.update_layout(
+                                    margin=dict(l=20, r=20, t=45, b=20),
+                                    paper_bgcolor="rgba(0,0,0,0)",
+                                    plot_bgcolor="rgba(255,255,255,0.55)"
+                                )
+                                st.plotly_chart(fig_pv, use_container_width=True, config={"displaylogo": False})
                 except Exception as e:
                     st.warning(f"Không thể xoay Pivot với tổ hợp cột hiện tại: {e}")
 
