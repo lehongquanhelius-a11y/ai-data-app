@@ -595,7 +595,7 @@ def inject_global_css():
             font-size: 0.80rem;
             color: #475569;
             margin-top: 2px;
-        }
+        }}
         
         </style>
         """,
