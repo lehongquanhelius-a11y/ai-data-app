@@ -856,7 +856,64 @@ def suggest_powerbi_charts(df: pd.DataFrame) -> list:
         })
 
     return suggestions[:4]
+def suggest_pivot_configurations(df: pd.DataFrame) -> list:
+    if df is None or df.empty:
+        return []
+    cls = classify_table_columns(df)
+    metrics = cls["metrics"]
+    cats = cls["categories"]
+    dates = cls["dates"]
+    all_cols = df.columns.tolist()
 
+    suggestions = []
+
+    if cats and metrics:
+        suggestions.append({
+            "label": f"📊 Tổng {metrics[0]} theo {cats[0]}",
+            "rows": [cats[0]],
+            "cols": [],
+            "val": metrics[0],
+            "agg": "Tổng (Sum)"
+        })
+
+    if len(cats) >= 2 and metrics:
+        low_card_2 = [c for c in cats[1:] if 2 <= df[c].nunique(dropna=True) <= 10]
+        if low_card_2:
+            suggestions.append({
+                "label": f"🔀 Ma trận {metrics[0]}: {cats[0]} × {low_card_2[0]}",
+                "rows": [cats[0]],
+                "cols": [low_card_2[0]],
+                "val": metrics[0],
+                "agg": "Tổng (Sum)"
+            })
+
+    if dates and metrics:
+        suggestions.append({
+            "label": f"📅 Tổng {metrics[0]} theo {dates[0]}",
+            "rows": [dates[0]],
+            "cols": [],
+            "val": metrics[0],
+            "agg": "Tổng (Sum)"
+        })
+
+    if cats and not metrics:
+        suggestions.append({
+            "label": f"🔢 Đếm số lượng theo {cats[0]}",
+            "rows": [cats[0]],
+            "cols": [],
+            "val": all_cols[0],
+            "agg": "Đếm (Count)"
+        })
+    elif cats and metrics:
+        suggestions.append({
+            "label": f"⚖️ Trung bình {metrics[0]} theo {cats[0]}",
+            "rows": [cats[0]],
+            "cols": [],
+            "val": metrics[0],
+            "agg": "Trung bình (Average)"
+        })
+
+    return suggestions[:4]
 
 def build_chart_spec_from_df(df: pd.DataFrame, title: str, section: str = "Pivot Table") -> dict:
     if df is None or df.empty or len(df.columns) < 2:
