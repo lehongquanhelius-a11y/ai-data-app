@@ -3308,9 +3308,101 @@ if uploaded_dataset is not None:
 
     is_new_upload = (st.session_state.get("last_loaded_sig") != dataset_sig)
     if is_new_upload:
-        with st.spinner(f"⏳ Đang đọc & phân tích cấu trúc dữ liệu: {dataset_label}..."):
-            active_tables = parse_uploaded_file(raw_file_bytes, dataset_label)
-            st.session_state["last_loaded_sig"] = dataset_sig
+        loader_slot = st.empty()
+        safe_fname = html.escape(str(dataset_label))
+        loader_slot.markdown(
+            f"""
+            <style>
+            @keyframes larohaPlayRotate {{
+                0% {{ transform: rotate(0deg); }}
+                100% {{ transform: rotate(360deg); }}
+            }}
+            @keyframes larohaPlayArc {{
+                0% {{ stroke-dasharray: 24, 240; stroke-dashoffset: 0; }}
+                50% {{ stroke-dasharray: 165, 240; stroke-dashoffset: -45; }}
+                100% {{ stroke-dasharray: 24, 240; stroke-dashoffset: -226; }}
+            }}
+            .laroha-play-loader-wrap {{
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                padding: 18px 12px 14px 12px;
+                margin: 6px 0 10px 0;
+            }}
+            .laroha-play-ring-box {{
+                position: relative;
+                width: 84px;
+                height: 84px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }}
+            .laroha-play-svg {{
+                position: absolute;
+                inset: 0;
+                width: 84px;
+                height: 84px;
+                animation: larohaPlayRotate 1.4s linear infinite;
+            }}
+            .laroha-play-track {{
+                fill: none;
+                stroke: rgba(26, 115, 232, 0.16);
+                stroke-width: 4.5;
+            }}
+            .laroha-play-arc {{
+                fill: none;
+                stroke: #1A73E8;
+                stroke-width: 4.5;
+                stroke-linecap: round;
+                animation: larohaPlayArc 1.4s ease-in-out infinite;
+            }}
+            .laroha-play-logo-circle {{
+                width: 62px;
+                height: 62px;
+                border-radius: 50%;
+                background: #FFFFFF;
+                box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                overflow: hidden;
+                z-index: 1;
+            }}
+            .laroha-play-logo-circle img {{
+                width: 44px;
+                height: 48px;
+                object-fit: contain;
+            }}
+            .laroha-play-file-tag {{
+                margin-top: 8px;
+                font-size: 0.84rem;
+                font-weight: 700;
+                color: #1E293B;
+                background: rgba(255, 255, 255, 0.88);
+                border: 1px solid rgba(26, 115, 232, 0.28);
+                padding: 3px 12px;
+                border-radius: 999px;
+            }}
+            </style>
+            <div class="laroha-play-loader-wrap">
+                <div class="laroha-play-ring-box">
+                    <svg class="laroha-play-svg" viewBox="0 0 84 84">
+                        <circle class="laroha-play-track" cx="42" cy="42" r="36"></circle>
+                        <circle class="laroha-play-arc" cx="42" cy="42" r="36"></circle>
+                    </svg>
+                    <div class="laroha-play-logo-circle">
+                        <img src="{SPAIN_LOGO_URI}" alt="La Roja Logo"/>
+                    </div>
+                </div>
+                <div class="laroha-play-file-tag">{safe_fname}</div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+        active_tables = parse_uploaded_file(raw_file_bytes, dataset_label)
+        st.session_state["last_loaded_sig"] = dataset_sig
+        loader_slot.empty()
     else:
         active_tables = parse_uploaded_file(raw_file_bytes, dataset_label)
 
