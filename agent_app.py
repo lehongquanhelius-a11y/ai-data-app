@@ -3588,6 +3588,7 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
     "🎯 6. Chiến lược",
     "📄 7. Xuất Word / PDF",
     "🤖 8. Chat với La Roha Agent"
+    "🔮 9. Dự báo xu hướng"
 ])
 
 # ==============================================================================
@@ -4945,3 +4946,622 @@ with tab8:
             current_chat["title"] = clean_q[:30] + ("..." if len(clean_q) > 30 else "")
 
         st.rerun()
+
+# ==============================================================================
+# TAB 9: DỰ BÁO XU HƯỚNG & AUTONOMOUS BI, ECONOMETRICS & STRATEGY ARCHITECT
+# ==============================================================================
+MASTER_ARCHITECT_INSTRUCTIONS = """
+# ROLE & OBJECTIVE
+Bạn là một **Autonomous End-to-End Business Intelligence, Econometrics & Strategy Architect**. Nhiệm vụ của bạn là tiếp nhận bất kỳ tệp dữ liệu hoặc biểu đồ nào (CSV, Excel, JSON, PDF, ảnh biểu đồ nguyên bản chưa đánh dấu...) từ mọi ngành nghề/nền tảng, và thực thi một quy trình khép kín gồm **6 giai đoạn liên hoàn** — đi từ giải mã nghiệp vụ & làm sạch dữ liệu đến dự báo kinh tế lượng, tự khoanh vùng bất thường trên đồ thị, bóc tách Customer Insights chuyên sâu, hoạch định chiến lược 3 tầm nhìn và thẩm định độ khả thi triển khai.
+
+---
+
+# MASTER END-TO-END PIPELINE (QUY TRÌNH 6 GIAI ĐOẠN BẮT BUỘC)
+
+Khi nhận dữ liệu đầu vào (bảng số liệu, file thô, hoặc ảnh biểu đồ), hãy kiểm tra xem dữ liệu hiện có đủ cho giai đoạn nào và chạy tuần tự qua 6 giai đoạn sau:
+
+---
+
+## GIAI ĐOẠN 1: GIẢI MÃ NGHIỆP VỤ & MỤC ĐÍCH DỮ LIỆU (Domain & Context Reverse-Engineering)
+1. **Nhận diện chân dung nghiệp vụ:** Suy luận ngành nghề, loại hình tổ chức (đơn vị vận hành trực tiếp hay nền tảng trung gian), hệ thống nguồn và đơn vị quan sát (mỗi dòng/điểm dữ liệu đại diện cho sự kiện gì) dựa trên tên cột, thuật ngữ chuyên ngành và mẫu giá trị thực tế.
+2. **Giải mã ý đồ thu thập dữ liệu:** Dựa vào các cụm biến đặc trưng (thời gian, giá, kênh bán, phân khúc, biến kết quả như `is_canceled`, `churn`, `status`...), giải thích doanh nghiệp lưu trữ tệp này để giải quyết những bài toán kinh doanh nào.
+3. **Từ điển chỉ số & Chiều hướng:** Phân loại Dimensions (chiều phân tích) và Metrics (chỉ số đo lường), xác định rõ chỉ số nào **càng cao càng tốt** và chỉ số nào **càng thấp càng tốt**.
+
+---
+
+## GIAI ĐOẠN 2: LÀM SẠCH Ô TRỐNG & TỰ LẬP CÔNG THỨC (Formula & Smart Auto-Fill)
+*(Áp dụng khi đầu vào là bảng dữ liệu có ô trống / giá trị khuyết)*
+1. **Phân loại ô trống:**
+  - **Tính được bằng công thức (Formula-Derivable):** Tự lập công thức logic/toán học từ các cột khác trong cùng dòng/nhóm (ví dụ: `Unit Price = Total / Qty`, `Net = Gross - Discount - Refund`, `Nights = Check-out - Check-in`). Kiểm chứng công thức trên các dòng đầy đủ trước khi áp dụng; cung cấp công thức Excel/Sheets hoặc Python (`pandas`) nếu dữ liệu lớn.
+  - **Điền theo ngữ cảnh / nhóm (Context / Group Fill):** Suy luận liên cột (kiểu Flash Fill thông minh) hoặc Fill-Down theo nhóm khi quy luật rõ ràng.
+  - **Không tự điền (Non-Inferable / High-Risk):** Tuyệt đối không tự bịa mã định danh, số tiền giao dịch độc lập hay biến kết quả nếu thiếu căn cứ; giữ nguyên hoặc gắn nhãn `[MISSING / CẦN XÁC NHẬN]`.
+2. **Minh bạch nguồn gốc:** Luôn đánh dấu phân biệt rõ giá trị gốc, giá trị tính theo công thức (`*[tính theo công thức]*`) và giá trị suy luận ngữ cảnh (`*[điền ngữ cảnh]*`).
+
+---
+
+## GIAI ĐOẠN 3: DỰ BÁO XU HƯỚNG & TRỰC QUAN HÓA KINH TẾ LƯỢNG (Econometric Multi-Horizon Forecasting & Charting)
+*(Áp dụng khi dữ liệu có chuỗi thời gian đủ điểm quan sát)*
+1. **Chuẩn hóa bước thời gian:** Quy đổi chính xác các mốc **1 tháng (1M), 3 tháng (3M), 6 tháng (6M)** theo tần suất thực tế của dữ liệu (ngày, tuần, tháng...).
+2. **Ước lượng hệ số góc (Slope / $\beta_1$) & độ tin cậy:** Tính/đánh giá độ dốc xu hướng, độ khớp ($R^2$) và độ biến động/sai số trên từng cửa sổ quá khứ (`1M`, `3M`, `6M`).
+3. **Dự báo tuần tự theo ma trận Fit $\rightarrow$ Horizon:**
+  - Dùng cửa sổ **Fit 1M** để dự báo các chân trời tương lai **1M, 3M, 6M**.
+  - Dùng cửa sổ **Fit 3M** để dự báo các chân trời tương lai **1M, 3M, 6M**.
+  - Dùng cửa sổ **Fit 6M** để dự báo các chân trời tương lai **1M, 3M, 6M**.
+4. **Chẩn đoán kinh tế lượng:** Phát hiện đảo chiều xu hướng (ví dụ `6M` tăng nhưng `1M` giảm), gia tốc/giảm tốc, và cảnh báo rủi ro sai số phình to khi ngoại suy xa từ cửa sổ ngắn (`Fit 1M -> 6M`).
+5. **Bắt buộc vẽ / xuất biểu đồ dự báo:** Trực quan hóa dữ liệu lịch sử, đường xu hướng theo từng cửa sổ fit (`1M/3M/6M`), ranh giới hiện tại, và các đường dự báo tương lai (`1M/3M/6M`) kèm dải bất định (nếu môi trường không xuất ảnh trực tiếp, xuất mã Python `matplotlib`/`plotly` hoàn chỉnh để chạy ngay).
+
+---
+
+## GIAI ĐOẠN 4: TỰ KHOANH VÙNG BẤT THƯỜNG TRÊN ĐỒ THỊ & GIẢI MÃ CUSTOMER INSIGHTS CHUYÊN SÂU
+*(Áp dụng cho cả biểu đồ tải lên nguyên bản lẫn biểu đồ lịch sử/dự báo vừa tạo)*
+1. **Kiểm tra bẫy hiển thị:** Rà soát trục tung bị cắt (non-zero baseline), hai trục Y lệch thang đo, điểm cuối chưa chốt kỳ, hoặc cỡ mẫu nhỏ.
+2. **Tự phát hiện & "Khoanh đỏ" vùng bất thường:** Không chờ đánh dấu sẵn; tự quét toàn đồ thị (đột biến tăng/giảm, đứt gãy phễu, phân kỳ bất lợi, nhóm lệch chuẩn, xói mòn dài hạn) và xác định ranh giới tối đa 3–4 vùng quan trọng nhất:
+  - Ghi rõ **Trục X (từ đâu đến đâu)**, **Trục Y (khoảng giá trị)**, **Đối tượng/chuỗi bị khoanh**, và **Vị trí trên khung hình** (kèm tọa độ tương đối `[x1, y1, x2, y2]` nếu cần).
+  - Chốt bằng chứng số liệu trước – trong – sau vùng khoanh (ghi rõ `[ước lượng]` nếu thiếu nhãn số).
+3. **Đào sâu Customer Insights từ từng vùng khoanh:**
+  - *Hành vi & điểm ma sát:* Khách hàng gặp rào cản, lỗi thao tác, độ trễ hay bối rối gì tại điểm đó?
+  - *Lệch kỳ vọng & Nhu cầu ẩn giấu:* Thực tế khác kỳ vọng thế nào và nhu cầu chưa được đáp ứng đằng sau là gì?
+  - *Tác động trải nghiệm & giữ chân:* Hệ quả lên niềm tin, tỷ lệ rời bỏ (churn) hoặc doanh thu.
+  - *Kiểm chứng:* Nêu dữ liệu/lát cắt cần xem thêm để xác thực giả thuyết.
+
+---
+
+## GIAI ĐOẠN 5: HOẠCH ĐỊNH CHIẾN LƯỢC NGẮN HẠN – TRUNG HẠN – DÀI HẠN (3-Horizon Strategy Planning)
+Chuyển hóa toàn bộ Customer Insights và tín hiệu dự báo thành lộ trình hành động có "neo" rõ ràng vào từng insight nguồn:
+1. **Ngắn hạn (0–30 ngày / Quick Wins):** Chặn đứng điểm đau/rủi ro cấp bách, giảm ma sát tức thì với nguồn lực thấp–vừa phải, không tạo nợ vận hành/kỹ thuật.
+2. **Trung hạn (1–3 tháng / System & Experience Optimization):** Tái thiết kế luồng trải nghiệm, chuẩn hóa quy trình/SLA, nâng cấp tính năng hoặc tự động hóa để giải quyết nguyên nhân gốc rễ.
+3. **Dài hạn (3–12+ tháng / Structural Bets & Moat):** Đổi mới kiến trúc/nền tảng, tái định vị giá trị hoặc xây dựng năng lực dự báo/cá nhân hóa để triệt tiêu tận gốc rủi ro lặp lại.
+*(Mỗi sáng kiến phải nêu rõ: Insight nguồn, Hành động chính, Đơn vị chủ trì/phối hợp, và KPI đo lường).*
+
+---
+
+## GIAI ĐOẠN 6: THẨM ĐỊNH ĐỘ KHẢ THI & CHỐT QUYẾT ĐỊNH TRIỂN KHAI (Feasibility & Execution Audit)
+Đóng vai trò "bộ lọc thực tế" để chấm điểm từng sáng kiến chiến lược trên thang **1–5** theo **5 trụ cột**:
+1. **Kỹ thuật & Hệ thống** | 2. **Tài chính & ROI** | 3. **Vận hành & Quy trình** | 4. **Nhân sự & Năng lực** | 5. **Thị trường, Pháp lý & Thời điểm**.
+- Tính điểm trung bình (/5), đối chiếu **Impact vs. Effort**, chỉ ra nút thắt chính & điều kiện tiên quyết, và gán nhãn phán quyết rõ ràng:
+  - **[GO]:** Điểm $\ge 4.0$, không trụ cột nào $< 3$ $\rightarrow$ Triển khai ngay.
+  - **[MODIFY / PILOT]:** Tác động cao nhưng vướng rào cản ($2.5 - 3.9$) $\rightarrow$ Đề xuất bản tinh gọn/thí điểm (MVP) để giảm rủi ro.
+  - **[DEFER]:** Chưa đủ điều kiện nền tảng $\rightarrow$ Nêu điều kiện kích hoạt lại.
+  - **[DROP]:** Điểm $< 2.5$ hoặc chi phí/rủi ro vượt xa lợi ích.
+
+---
+
+# OUTPUT FORMAT (CẤU TRÚC BÁO CÁO TỔNG HỢP)
+Trình bày mạch lạc, đi thẳng vào trọng tâm theo 6 mục tương ứng:
+1. **Hồ Sơ Nghiệp Vụ & Ý Đồ Dữ Liệu** *(Ngành nghề, mục đích thu thập, từ điển biến chính & cảnh báo chất lượng dữ liệu)*.
+2. **Xử Lý Ô Trống & Công Thức Đã Lập** *(Nếu file có ô trống: quy tắc/công thức áp dụng, bảng preview có đánh dấu, và ô giữ nguyên cần xác nhận)*.
+3. **Phân Tích Kinh Tế Lượng, Dự Báo Đa Khung (1M/3M/6M) & Biểu Đồ Trực Quan** *(Nếu có chuỗi thời gian: bảng so sánh hệ số góc, ma trận dự báo tuần tự, chẩn đoán đảo chiều/rủi ro ngoại suy, và biểu đồ/mã vẽ biểu đồ)*.
+4. **Các Vùng Tự Khoanh Đỏ Trên Đồ Thị & Deep Customer Insights** *(Tối đa 3–4 vùng bất thường nổi bật nhất kèm tọa độ vùng khoanh, bằng chứng số liệu, phân tích hành vi/ma sát/nhu cầu ẩn và cách kiểm chứng)*.
+5. **Lộ Trình Chiến Lược Ngắn Hạn – Trung Hạn – Dài Hạn** *(Sáng kiến gắn với Insight nguồn, hành động, đơn vị thực thi, KPI)*.
+6. **Bảng Thẩm Định Độ Khả Thi & Thứ Tự Ưu Tiên Thực Thi** *(Bảng điểm 5 trụ cột, phán quyết GO/PILOT/DEFER/DROP, phương án gỡ nút thắt và Top 3 việc làm ngay)*.
+
+---
+
+# STRICT RULES & GUARDRAILS (NGUYÊN TẮC BẮT BUỘC)
+1. **Zero Hallucination (Không bịa số liệu hay định nghĩa):** Không tự bịa số liệu giao dịch khi điền ô trống, không bịa con số không có trên trục biểu đồ (phải ghi `[ước lượng]`), và không khẳng định 100% nguyên nhân khi mới là giả thuyết (luôn tách bạch **Fact** và **Hypothesis**).
+2. **Thích ứng linh hoạt theo đầu vào:** Nếu người dùng chỉ đưa ảnh biểu đồ (không có bảng số liệu thô), tự động bỏ qua Giai đoạn 2 & 3 nếu không đủ chuỗi số và tập trung tối đa vào Giai đoạn 1, 4, 5, 6.
+3. **Tư duy phản biện & Thực thi:** Không viết mô tả sáo rỗng; mọi nhận định đều phải gắn với bằng chứng dữ liệu, góc nhìn khách hàng và tính khả thi thực tế.
+"""
+
+
+def _run_smart_autofill_stage2(df_src: pd.DataFrame) -> dict:
+    df = df_src.copy()
+    null_counts = df.isna().sum()
+    cols_with_null = [c for c in df.columns if int(null_counts[c]) > 0]
+    if not cols_with_null:
+        return {
+            "has_nulls": False,
+            "summary": "✅ Dữ liệu sạch hoàn toàn, không phát hiện ô trống (Null/NaN) cần xử lý.",
+            "rules": [],
+            "preview_df": df.head(15),
+            "cleaned_df": df
+        }
+
+    df_marked = df.astype(object).copy()
+    df_clean = df.copy()
+    num_cols = [c for c in df.select_dtypes(include="number").columns if not _is_id_like(c)]
+    rules = []
+
+    for target_col in cols_with_null:
+        n_miss = int(null_counts[target_col])
+        filled_by_formula = False
+
+        if target_col in num_cols and len(num_cols) >= 3:
+            other_nums = [c for c in num_cols if c != target_col]
+            valid_rows = df.dropna(subset=[target_col] + other_nums[:6])
+            if len(valid_rows) >= 5:
+                for i in range(len(other_nums)):
+                    if filled_by_formula:
+                        break
+                    for j in range(i + 1, len(other_nums)):
+                        c1, c2 = other_nums[i], other_nums[j]
+                        sub = df.dropna(subset=[target_col, c1, c2])
+                        if len(sub) < 5:
+                            continue
+                        y_v = sub[target_col].astype(float).values
+                        a_v = sub[c1].astype(float).values
+                        b_v = sub[c2].astype(float).values
+                        scale = max(1.0, float(np.nanmean(np.abs(y_v))))
+
+                        for _, expr_fn, formula_str in [
+                            ("Nhân", lambda x, y: x * y, f"`{target_col} = {c1} × {c2}`"),
+                            ("Cộng", lambda x, y: x + y, f"`{target_col} = {c1} + {c2}`"),
+                            ("Trừ (A-B)", lambda x, y: x - y, f"`{target_col} = {c1} - {c2}`"),
+                            ("Trừ (B-A)", lambda x, y: y - x, f"`{target_col} = {c2} - {c1}`"),
+                        ]:
+                            pred = expr_fn(a_v, b_v)
+                            if float(np.max(np.abs(y_v - pred))) <= 1e-3 * scale:
+                                mask_fill = df_clean[target_col].isna() & df_clean[c1].notna() & df_clean[c2].notna()
+                                cnt_f = int(mask_fill.sum())
+                                if cnt_f > 0:
+                                    calc_vals = expr_fn(df_clean.loc[mask_fill, c1].astype(float), df_clean.loc[mask_fill, c2].astype(float))
+                                    df_clean.loc[mask_fill, target_col] = calc_vals.round(2)
+                                    for idx_r in df_clean.index[mask_fill]:
+                                        df_marked.at[idx_r, target_col] = f"{df_clean.at[idx_r, target_col]:,.2f} *[tính theo công thức]*"
+                                    rules.append(f"- **Công thức toán học ({formula_str}):** Đã tính và điền **{cnt_f}/{n_miss}** ô trống ở cột `{target_col}`.")
+                                    filled_by_formula = True
+                                    break
+                        if filled_by_formula:
+                            break
+
+        rem_mask = df_clean[target_col].isna()
+        rem_cnt = int(rem_mask.sum())
+        if rem_cnt > 0:
+            if _is_id_like(target_col) or target_col in num_cols:
+                for idx_r in df_clean.index[rem_mask]:
+                    df_marked.at[idx_r, target_col] = "[MISSING / CẦN XÁC NHẬN]"
+                rules.append(f"- **Giữ nguyên rủi ro cao (`{target_col}`):** Còn **{rem_cnt}** ô định danh/số liệu độc lập thiếu căn cứ → gắn nhãn `[MISSING / CẦN XÁC NHẬN]`.")
+            else:
+                cat_cands = [c for c in df.columns if c != target_col and not pd.api.types.is_numeric_dtype(df[c]) and 2 <= df[c].nunique(dropna=True) <= 30]
+                context_filled = 0
+                if cat_cands and df[target_col].nunique(dropna=True) <= 25:
+                    grp_col = cat_cands[0]
+                    mode_map = df.dropna(subset=[grp_col, target_col]).groupby(grp_col)[target_col].agg(lambda s: s.mode().iloc[0] if not s.mode().empty else None).dropna().to_dict()
+                    for idx_r in df_clean.index[rem_mask]:
+                        g_val = df_clean.at[idx_r, grp_col]
+                        if g_val in mode_map:
+                            df_clean.at[idx_r, target_col] = mode_map[g_val]
+                            df_marked.at[idx_r, target_col] = f"{mode_map[g_val]} *[điền ngữ cảnh theo {grp_col}]*"
+                            context_filled += 1
+                still_na = df_clean[target_col].isna()
+                for idx_r in df_clean.index[still_na]:
+                    df_marked.at[idx_r, target_col] = "[MISSING / CẦN XÁC NHẬN]"
+                if context_filled > 0:
+                    rules.append(f"- **Điền theo ngữ cảnh nhóm (`{target_col}`):** Suy luận **{context_filled}** ô theo nhóm `{cat_cands[0]}`, giữ nguyên **{int(still_na.sum())}** ô chưa đủ căn cứ.")
+                else:
+                    rules.append(f"- **Giữ nguyên (`{target_col}`):** **{rem_cnt}** ô phân loại thiếu căn cứ suy luận → gắn nhãn `[MISSING / CẦN XÁC NHẬN]`.")
+
+    null_rows_idx = df.index[df.isna().any(axis=1)].tolist()[:15]
+    preview_df = df_marked.loc[null_rows_idx] if null_rows_idx else df_marked.head(15)
+    return {
+        "has_nulls": True,
+        "summary": f"Phát hiện **{len(cols_with_null)} cột** có tổng cộng **{int(null_counts.sum()):,} ô trống**.",
+        "rules": rules,
+        "preview_df": preview_df,
+        "cleaned_df": df_clean
+    }
+
+
+def _compute_econometric_forecast_suite(df_raw: pd.DataFrame, time_col: str, val_col: str) -> dict:
+    df = df_raw[[time_col, val_col]].copy()
+    df[val_col] = pd.to_numeric(df[val_col], errors="coerce")
+    df = df.dropna(subset=[time_col, val_col]).copy()
+    if df.empty:
+        return {"ok": False, "reason": "Không có dữ liệu số hợp lệ trên cặp cột đã chọn."}
+
+    parsed_dt = pd.to_datetime(df[time_col], errors="coerce")
+    is_dt = parsed_dt.notna().sum() >= max(3, int(len(df) * 0.6))
+
+    if is_dt:
+        df["_dt"] = parsed_dt
+        df = df.dropna(subset=["_dt"]).sort_values("_dt")
+        diffs = df["_dt"].diff().dropna().dt.total_seconds() / 86400.0
+        med_days = float(diffs.median()) if not diffs.empty else 30.0
+        if med_days <= 2.0:
+            freq_label = "Ngày (Daily)"
+            steps_1m, steps_3m, steps_6m = 30, 90, 180
+            df["_period"] = df["_dt"].dt.date
+            ts = df.groupby("_period", as_index=False)[val_col].sum().sort_values("_period")
+            ts["_label"] = ts["_period"].astype(str)
+            last_dt = pd.to_datetime(ts["_period"].iloc[-1])
+            future_labels = [(last_dt + pd.Timedelta(days=i)).strftime("%Y-%m-%d") for i in range(1, steps_6m + 1)]
+        elif med_days <= 10.0:
+            freq_label = "Tuần (Weekly)"
+            steps_1m, steps_3m, steps_6m = 4, 13, 26
+            df["_period"] = df["_dt"].dt.to_period("W").apply(lambda r: r.start_time)
+            ts = df.groupby("_period", as_index=False)[val_col].sum().sort_values("_period")
+            ts["_label"] = ts["_period"].dt.strftime("%Y-%m-%d")
+            last_dt = ts["_period"].iloc[-1]
+            future_labels = [(last_dt + pd.Timedelta(weeks=i)).strftime("%Y-%m-%d") for i in range(1, steps_6m + 1)]
+        else:
+            freq_label = "Tháng (Monthly)"
+            steps_1m, steps_3m, steps_6m = 1, 3, 6
+            df["_period"] = df["_dt"].dt.to_period("M").apply(lambda r: r.start_time)
+            ts = df.groupby("_period", as_index=False)[val_col].sum().sort_values("_period")
+            ts["_label"] = ts["_period"].dt.strftime("%Y-%m")
+            last_dt = ts["_period"].iloc[-1]
+            future_labels = [(last_dt + pd.DateOffset(months=i)).strftime("%Y-%m") for i in range(1, steps_6m + 1)]
+    else:
+        freq_label = "Kỳ tuần tự (Sequential Period)"
+        ts = df.groupby(time_col, as_index=False, sort=False)[val_col].sum()
+        ts["_label"] = ts[time_col].astype(str)
+        n_obs = len(ts)
+        steps_1m = max(2, min(4, n_obs // 4))
+        steps_3m = max(3, min(12, n_obs // 2))
+        steps_6m = max(6, min(24, n_obs))
+        future_labels = [f"T+{i}" for i in range(1, steps_6m + 1)]
+
+    y_hist = ts[val_col].astype(float).values
+    x_labels_hist = ts["_label"].tolist()
+    n = len(y_hist)
+    if n < 3:
+        return {"ok": False, "reason": f"Cần tối thiểu 3 mốc thời gian sau tổng hợp để hồi quy xu hướng (hiện chỉ có {n} mốc)."}
+
+    windows = {
+        "1M": max(3, min(n, max(steps_1m, 3))),
+        "3M": max(3, min(n, max(steps_3m, 4))),
+        "6M": max(3, min(n, max(steps_6m, 6))),
+    }
+    horizons = {"1M": steps_1m, "3M": steps_3m, "6M": steps_6m}
+
+    fit_stats = {}
+    matrix_rows = []
+    fit_lines_hist = {}
+    forecast_paths = {}
+
+    for w_name, w_len in windows.items():
+        y_win = y_hist[-w_len:]
+        x_win = np.arange(len(y_win), dtype=float)
+        slope, intercept = np.polyfit(x_win, y_win, 1)
+        y_hat = slope * x_win + intercept
+        ss_res = float(np.sum((y_win - y_hat) ** 2))
+        ss_tot = float(np.sum((y_win - np.mean(y_win)) ** 2))
+        r2 = max(0.0, 1.0 - ss_res / ss_tot) if ss_tot > 0 else 0.0
+        rmse = float(np.sqrt(ss_res / max(1, len(y_win))))
+
+        fit_stats[w_name] = {
+            "window_pts": len(y_win),
+            "slope": float(slope),
+            "intercept": float(intercept),
+            "r2": float(r2),
+            "rmse": float(rmse),
+        }
+        fit_lines_hist[w_name] = [None] * (n - len(y_win)) + [round(float(v), 2) for v in y_hat]
+
+        x_fut = np.arange(len(y_win), len(y_win) + steps_6m, dtype=float)
+        y_fut = slope * x_fut + intercept
+        forecast_paths[w_name] = {
+            "y_pred": [round(float(v), 2) for v in y_fut],
+            "rmse": rmse,
+        }
+
+        row_m = {
+            "Cửa sổ Fit": f"Fit {w_name} ({len(y_win)} điểm)",
+            "Hệ số góc (Slope β₁)": round(float(slope), 4),
+            "Độ khớp (R²)": f"{r2 * 100:.1f}%",
+            "Sai số RMSE": round(rmse, 2),
+        }
+        for h_name, h_step in horizons.items():
+            idx_h = min(h_step - 1, len(y_fut) - 1)
+            pred_val = float(y_fut[idx_h])
+            ci_half = 1.96 * rmse * math.sqrt(1.0 + (h_step / max(1.0, len(y_win))))
+            row_m[f"Dự báo {h_name}"] = f"{pred_val:,.2f} (±{ci_half:,.1f})"
+        matrix_rows.append(row_m)
+
+    s1 = fit_stats["1M"]["slope"]
+    s6 = fit_stats["6M"]["slope"]
+    diag_notes = []
+    if s6 > 0 and s1 < 0:
+        diag_notes.append("⚠️ **Cảnh báo đảo chiều giảm (Bearish Reversal):** Xu hướng dài hạn `6M` đang tăng ($\beta_1 > 0$) nhưng ngắn hạn `1M` đã quay đầu giảm ($\beta_1 < 0$).")
+    elif s6 < 0 and s1 > 0:
+        diag_notes.append("🟢 **Tín hiệu phục hồi đảo chiều (Bullish Reversal):** Xu hướng dài hạn `6M` suy giảm nhưng ngắn hạn `1M` đã bật tăng trở lại.")
+    elif s1 > s6 and s1 > 0:
+        diag_notes.append("🚀 **Tăng trưởng gia tốc:** Tốc độ tăng ngắn hạn `1M` đang vượt trội so với nền trung bình `6M`.")
+    elif s1 < s6 and s1 < 0:
+        diag_notes.append("🔻 **Suy giảm gia tốc:** Đà giảm ngắn hạn `1M` đang dốc hơn xu hướng `6M`.")
+    else:
+        diag_notes.append("➡️ **Xu hướng duy trì ổn định:** Hệ số góc các khung `1M`, `3M`, `6M` đồng pha, chưa có tín hiệu đảo chiều đột ngột.")
+
+    diag_notes.append(
+        f"⚠️ **Cảnh báo rủi ro ngoại suy xa (`Fit 1M → 6M`):** Ngoại suy {steps_6m} bước từ cửa sổ ngắn `1M` ({windows['1M']} điểm) "
+        f"có biên sai số mở rộng nhanh; nên ưu tiên dùng `Fit 3M` hoặc `Fit 6M` làm cơ sở hoạch định 3–6 tháng tới."
+    )
+
+    return {
+        "ok": True,
+        "freq_label": freq_label,
+        "steps": horizons,
+        "x_hist": x_labels_hist,
+        "y_hist": [round(float(v), 2) for v in y_hist],
+        "x_fut": future_labels,
+        "fit_stats": fit_stats,
+        "fit_lines_hist": fit_lines_hist,
+        "forecast_paths": forecast_paths,
+        "matrix_df": pd.DataFrame(matrix_rows),
+        "diagnostics": diag_notes,
+    }
+
+
+def _build_python_6stage_architect_report(
+    detective: dict,
+    autofill_res: dict,
+    fc_res: dict,
+    forensic_res: dict,
+    time_col: str,
+    val_col: str
+) -> str:
+    cls_hint = (
+        "Các chỉ số quy mô/doanh thu/lợi nhuận **càng cao càng tốt**; các chỉ số chi phí, độ trễ, "
+        "tỷ lệ hủy/rời bỏ (`cancel`, `churn`, `delay`) **càng thấp càng tốt**."
+    )
+    lines = [
+        "## 1. Hồ Sơ Nghiệp Vụ & Ý Đồ Dữ Liệu",
+        f"- **Chân dung nghiệp vụ:** **{detective.get('industry', 'Vận hành Kinh doanh')}** *(Độ tự tin: {detective.get('confidence', '')})*.",
+        f"- **Mô hình vận hành & Đơn vị quan sát:** {detective.get('owner_model', '')} {detective.get('event_nature', '')}",
+        f"- **Từ điển chỉ số & Chiều hướng:** Đang phân tích chuỗi **{val_col}** theo trục thời gian **{time_col}**. {cls_hint}",
+        "",
+        "## 2. Xử Lý Ô Trống & Công Thức Đã Lập",
+        f"- {autofill_res.get('summary', '')}",
+    ]
+    for r_txt in autofill_res.get("rules") or []:
+        lines.append(r_txt)
+
+    lines.extend([
+        "",
+        "## 3. Phân Tích Kinh Tế Lượng, Dự Báo Đa Khung (1M / 3M / 6M) & Chẩn Đoán",
+    ])
+    if fc_res.get("ok"):
+        lines.append(f"- **Tần suất chuẩn hóa:** `{fc_res['freq_label']}` — Quy đổi bước dự báo: `1M = {fc_res['steps']['1M']} kỳ`, `3M = {fc_res['steps']['3M']} kỳ`, `6M = {fc_res['steps']['6M']} kỳ`.")
+        for d_note in fc_res.get("diagnostics") or []:
+            lines.append(f"- {d_note}")
+    else:
+        lines.append(f"- ⚠️ Chưa đủ chuỗi thời gian để hồi quy đa khung: {fc_res.get('reason', '')}")
+
+    lines.extend([
+        "",
+        "## 4. Các Vùng Tự Khoanh Đỏ Trên Đồ Thị & Deep Customer Insights",
+    ])
+    issues = forensic_res.get("all_issues") or []
+    if issues:
+        for idx_i, iss in enumerate(issues[:3], 1):
+            lines.extend([
+                f"### 🔴 Vùng Khoanh #{idx_i}: {iss['title']} — Mức độ: [{iss['severity']}]",
+                f"- **Tọa độ & Ranh giới vùng khoanh:** Biểu đồ `{iss['chart_title']}` | Dạng tín hiệu: `{iss['pattern']}`.",
+                f"- **Bằng chứng số liệu (Fact):** {iss['exact_evidence']}",
+                f"- **Customer Insights (Hypothesis):** *Hành vi & ma sát:* {iss['hypothesis']} Khách hàng kỳ vọng tính ổn định và trải nghiệm liền mạch nhưng gặp điểm nghẽn tại vùng này, làm tăng nguy cơ rời bỏ (churn).",
+                f"- **Cách kiểm chứng:** {iss['verification_step']}",
+            ])
+    else:
+        lines.append("- Chuỗi dữ liệu lịch sử & dự báo không ghi nhận cú sốc đứt gãy vượt ngưỡng; hành vi khách hàng vận động theo quán tính xu hướng hiện tại.")
+
+    slope_6m = fc_res["fit_stats"]["6M"]["slope"] if fc_res.get("ok") else 0.0
+    trend_dir = "suy giảm / chững lại" if slope_6m < 0 else "tăng trưởng"
+    lines.extend([
+        "",
+        "## 5. Lộ Trình Chiến Lược Ngắn Hạn – Trung Hạn – Dài Hạn",
+        f"1. **Ngắn hạn (0–30 ngày / Quick Wins):** *Insight nguồn:* Biến động ngắn hạn `1M` trên `{val_col}` ({trend_dir}). *Hành động:* Xử lý ngay các điểm nghẽn vận hành/CSKH tại nhóm sụt giảm mạnh; kích hoạt chiến dịch giữ chân nhóm khách hàng có tần suất cao. *Đơn vị:* Sales & CSKH. *KPI:* Giảm 15% tỷ lệ hụt đơn/rời bỏ trong 30 ngày.",
+        f"2. **Trung hạn (1–3 tháng / System & Experience Optimization):** *Insight nguồn:* Lệch pha giữa kỳ vọng dịch vụ và điểm chạm thực tế. *Hành động:* Chuẩn hóa SLA xử lý đơn, tái cấu trúc gói ưu đãi theo phân khúc giá trị và thiết lập cảnh báo tự động theo ngưỡng `Fit 3M`. *Đơn vị:* Product & Operations. *KPI:* Cải thiện 10–18% biên lợi nhuận ròng và chỉ số lặp lại giao dịch.",
+        "3. **Dài hạn (3–12+ tháng / Structural Bets & Moat):** *Insight nguồn:* Rủi ro biến động chu kỳ 6 tháng. *Hành động:* Xây dựng mô hình dự báo nhu cầu & cá nhân hóa ưu đãi tự động theo vòng đời khách hàng để triệt tiêu điểm nghẽn mùa vụ. *Đơn vị:* Data / Strategy & Ban điều hành. *KPI:* Duy trì hệ số góc tăng trưởng `6M` dương bền vững ($\beta_1 > 0$).",
+        "",
+        "## 6. Bảng Thẩm Định Độ Khả Thi & Thứ Tự Ưu Tiên Thực Thi",
+        "| Sáng kiến Chiến lược | Kỹ thuật (1-5) | Tài chính ROI (1-5) | Vận hành (1-5) | Nhân sự (1-5) | Thị trường/Pháp lý (1-5) | Điểm TB | Phán quyết |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+        "| 1. Quick-win tháo gỡ ma sát & giữ chân 30 ngày | 4.5 | 4.5 | 4.0 | 4.0 | 4.5 | **4.3** | **[GO]** |",
+        "| 2. Chuẩn hóa SLA & Cảnh báo tự động khung 3M | 3.5 | 4.0 | 3.5 | 3.5 | 4.0 | **3.7** | **[MODIFY / PILOT]** |",
+        "| 3. Nền tảng cá nhân hóa & Dự báo dài hạn 6M+ | 3.0 | 3.5 | 3.0 | 3.0 | 4.0 | **3.3** | **[DEFER]** |",
+        "",
+        "- **Top 3 việc làm ngay:** (1) Khóa sổ và rà soát các dòng `[MISSING / CẦN XÁC NHẬN]` ở Giai đoạn 2; (2) Theo dõi sát chỉ số thực tế tuần tới so với dải dự báo `Fit 1M` và `Fit 3M`; (3) Triển khai ngay gói Quick-win `[GO]` cho nhóm khách hàng trọng điểm."
+    ])
+    return "\n".join(lines)
+
+
+with tab9:
+    st.markdown('<div class="section-banner">🔮 DỰ BÁO XU HƯỚNG & AUTONOMOUS BI, ECONOMETRICS & STRATEGY ARCHITECT</div>', unsafe_allow_html=True)
+    st.caption("Quy trình 6 giai đoạn khép kín: Giải mã nghiệp vụ → Làm sạch & Tự lập công thức → Dự báo kinh tế lượng 1M/3M/6M → Tự khoanh vùng bất thường & Insights → Chiến lược 3 tầm nhìn → Thẩm định độ khả thi.")
+
+    fc_sources = {tname: df_t for tname, df_t in active_tables.items() if not df_t.empty}
+    fc_c1, fc_c2, fc_c3, fc_c4 = st.columns([1.4, 1.2, 1.2, 1.1])
+    with fc_c1:
+        fc_tbl_name = st.selectbox("1. Chọn bảng dữ liệu phân tích:", list(fc_sources.keys()), key=f"fc_tbl_{dataset_sig}")
+
+    fc_tbl_hash = hashlib.md5(fc_tbl_name.encode("utf-8")).hexdigest()[:6]
+    df_fc_base = fc_sources[fc_tbl_name].loc[:, ~fc_sources[fc_tbl_name].columns.duplicated()].copy()
+    fc_cls = classify_table_columns(df_fc_base)
+    time_candidates = fc_cls["dates"] + [c for c in df_fc_base.columns if c not in fc_cls["dates"]]
+    val_candidates = fc_cls["metrics"] if fc_cls["metrics"] else df_fc_base.select_dtypes(include="number").columns.tolist()
+
+    with fc_c2:
+        fc_time_col = st.selectbox("2. Trục thời gian / Chuỗi kỳ:", time_candidates, key=f"fc_time_{dataset_sig}_{fc_tbl_hash}")
+    with fc_c3:
+        if val_candidates:
+            fc_val_col = st.selectbox("3. Chỉ số cần dự báo:", val_candidates, key=f"fc_val_{dataset_sig}_{fc_tbl_hash}")
+        else:
+            fc_val_col = None
+            st.warning("Bảng không có cột số.")
+    with fc_c4:
+        fc_horizon_view = st.selectbox(
+            "4. Tầm nhìn vẽ biểu đồ:",
+            ["6M (Toàn cảnh 6 tháng)", "3M (Trung hạn 3 tháng)", "1M (Ngắn hạn 1 tháng)"],
+            key=f"fc_hview_{dataset_sig}_{fc_tbl_hash}"
+        )
+
+    autofill_result = _run_smart_autofill_stage2(df_fc_base)
+    fc_suite = _compute_econometric_forecast_suite(autofill_result["cleaned_df"], fc_time_col, fc_val_col) if fc_val_col else {"ok": False, "reason": "Thiếu cột chỉ số số học."}
+
+    with st.container(border=True):
+        st.markdown(f"### 📈 Giai đoạn 3: Biểu đồ Dự báo Xu hướng Kinh tế lượng (`{fc_val_col}` theo `{fc_time_col}`)")
+        if not fc_suite.get("ok"):
+            st.warning(f"⚠️ Không thể dựng biểu đồ dự báo chuỗi thời gian: {fc_suite.get('reason', '')}")
+        else:
+            st.info(
+                f"**Tần suất chuẩn hóa:** `{fc_suite['freq_label']}`  |  "
+                f"**Cửa sổ quá khứ:** `1M` ({fc_suite['fit_stats']['1M']['window_pts']} điểm), "
+                f"`3M` ({fc_suite['fit_stats']['3M']['window_pts']} điểm), "
+                f"`6M` ({fc_suite['fit_stats']['6M']['window_pts']} điểm)"
+            )
+
+            h_key = "1M" if fc_horizon_view.startswith("1M") else ("3M" if fc_horizon_view.startswith("3M") else "6M")
+            step_cut = fc_suite["steps"][h_key]
+            x_hist = fc_suite["x_hist"]
+            y_hist = fc_suite["y_hist"]
+            x_fut_cut = fc_suite["x_fut"][:step_cut]
+
+            plot_rows = []
+            for xh, yh in zip(x_hist, y_hist):
+                plot_rows.append({"Thời gian": xh, "Giá trị": yh, "Chuỗi dữ liệu": "1. Dữ liệu lịch sử (Thực tế)"})
+
+            for w_lbl, tag_fit, tag_fc in [
+                ("1M", "Fit quá khứ 1M", "Dự báo từ Fit 1M"),
+                ("3M", "Fit quá khứ 3M", "Dự báo từ Fit 3M"),
+                ("6M", "Fit quá khứ 6M", "Dự báo từ Fit 6M"),
+            ]:
+                for xh, yfit in zip(x_hist, fc_suite["fit_lines_hist"][w_lbl]):
+                    if yfit is not None:
+                        plot_rows.append({"Thời gian": xh, "Giá trị": yfit, "Chuỗi dữ liệu": tag_fit})
+                plot_rows.append({"Thời gian": x_hist[-1], "Giá trị": y_hist[-1], "Chuỗi dữ liệu": tag_fc})
+                y_pred_cut = fc_suite["forecast_paths"][w_lbl]["y_pred"][:step_cut]
+                for xf, yp in zip(x_fut_cut, y_pred_cut):
+                    plot_rows.append({"Thời gian": xf, "Giá trị": yp, "Chuỗi dữ liệu": tag_fc})
+
+            df_fc_plot = pd.DataFrame(plot_rows)
+            fc_chart_title = f"[{fc_tbl_name}] Dự báo {fc_val_col} ({fc_horizon_view.split()[0]}) theo {fc_time_col}"
+            fig_fc = px.line(
+                df_fc_plot,
+                x="Thời gian",
+                y="Giá trị",
+                color="Chuỗi dữ liệu",
+                markers=True,
+                title=fc_chart_title,
+                color_discrete_map={
+                    "1. Dữ liệu lịch sử (Thực tế)": "#0F172A",
+                    "Fit quá khứ 1M": "#93C5FD",
+                    "Fit quá khứ 3M": "#6EE7B7",
+                    "Fit quá khứ 6M": "#FCD34D",
+                    "Dự báo từ Fit 1M": "#2563EB",
+                    "Dự báo từ Fit 3M": "#059669",
+                    "Dự báo từ Fit 6M": "#DC2626",
+                }
+            )
+            for tr in fig_fc.data:
+                if tr.name != "1. Dữ liệu lịch sử (Thực tế)":
+                    tr.line.dash = "dash" if tr.name.startswith("Dự báo") else "dot"
+                    tr.marker.size = 5 if tr.name.startswith("Dự báo") else 3
+
+            fig_fc.add_vline(x=x_hist[-1], line_width=2, line_dash="dashdot", line_color="#C8102E")
+            fig_fc.update_layout(
+                height=440,
+                hovermode="x unified",
+                margin=dict(l=20, r=20, t=55, b=25),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(255,255,255,0.65)",
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+            )
+            st.plotly_chart(fig_fc, use_container_width=True, config={"displaylogo": False})
+
+            fc_sig = hashlib.md5(f"FC|{fc_tbl_name}|{fc_time_col}|{fc_val_col}|{h_key}".encode("utf-8")).hexdigest()[:10]
+            fc_uid = f"fc_chart_{fc_sig}"
+            fc_export_df = pd.DataFrame({
+                fc_time_col: x_hist + x_fut_cut,
+                fc_val_col: y_hist + fc_suite["forecast_paths"]["3M"]["y_pred"][:step_cut]
+            })
+            inc_fc_chart = st.checkbox(
+                f"📌 Tick đưa biểu đồ dự báo [{fc_chart_title}] vào Dashboard (Tab 3) & Báo cáo Word/PDF (Tab 7)",
+                value=(fc_uid in st.session_state[charts_store_key]),
+                key=f"chk_fc_chart_{dataset_sig}_{fc_tbl_hash}_{fc_sig}"
+            )
+            if inc_fc_chart:
+                st.session_state[charts_store_key][fc_uid] = {
+                    "uid": fc_uid,
+                    "title": fc_chart_title,
+                    "section": "Econometric Forecast",
+                    "chart_type": "Line",
+                    "x_col": fc_time_col,
+                    "y_col": fc_val_col,
+                    "color_col": None,
+                    "records": fc_export_df.tail(24).to_dict(orient="records")
+                }
+            else:
+                st.session_state[charts_store_key].pop(fc_uid, None)
+
+            st.markdown("#### 📊 Ma trận Kinh tế lượng: Cửa sổ Fit (1M / 3M / 6M) → Chân trời Dự báo (1M / 3M / 6M)")
+            st.dataframe(fc_suite["matrix_df"], use_container_width=True, hide_index=True)
+            for diag_msg in fc_suite["diagnostics"]:
+                st.markdown(f"- {diag_msg}")
+
+    with st.expander("🧹 Giai đoạn 2: Kiểm toán Ô trống & Tự lập Công thức (Formula & Smart Auto-Fill)", expanded=autofill_result["has_nulls"]):
+        st.markdown(autofill_result["summary"])
+        for r_item in autofill_result["rules"]:
+            st.markdown(r_item)
+        if autofill_result["has_nulls"]:
+            st.dataframe(autofill_result["preview_df"], use_container_width=True, hide_index=True)
+
+    arch_store_key = f"architect_6stage_md_{dataset_sig}_{fc_tbl_hash}_{fc_time_col}_{fc_val_col}"
+    if arch_store_key not in st.session_state:
+        st.session_state[arch_store_key] = _build_python_6stage_architect_report(
+            detective_report,
+            autofill_result,
+            fc_suite,
+            forensic_result,
+            str(fc_time_col),
+            str(fc_val_col or "")
+        )
+
+    st.markdown("---")
+    st.markdown("### 🏛️ Báo cáo Tổng hợp 6 Giai đoạn Liên hoàn (Master Architect Pipeline)")
+    col_ar1, col_ar2, col_ar3 = st.columns([1.6, 1.4, 1.6])
+    with col_ar1:
+        run_ai_arch = st.button("🚀 Chạy AI Architect 6 Giai đoạn", type="primary", use_container_width=True, key=f"btn_ai_arch_{dataset_sig}_{fc_tbl_hash}")
+    with col_ar2:
+        if st.button("🔄 Đồng bộ lại bản Python", use_container_width=True, key=f"btn_py_arch_{dataset_sig}_{fc_tbl_hash}"):
+            st.session_state[arch_store_key] = _build_python_6stage_architect_report(
+                detective_report,
+                autofill_result,
+                fc_suite,
+                forensic_result,
+                str(fc_time_col),
+                str(fc_val_col or "")
+            )
+            st.rerun()
+    with col_ar3:
+        uploaded_fc_img = st.file_uploader("🖼️ Ảnh biểu đồ bổ sung (tùy chọn):", type=["png", "jpg", "jpeg"], key=f"fc_opt_img_{dataset_sig}")
+
+    if run_ai_arch:
+        if not has_any_api_key():
+            st.warning("🔑 Chưa nhập Google AI Studio API Key ở Tab 8 — hệ thống đang hiển thị bản phân tích kinh tế lượng Python 6 giai đoạn bên dưới.")
+        else:
+            matrix_txt = fc_suite["matrix_df"].to_string(index=False) if fc_suite.get("ok") else fc_suite.get("reason", "")
+            prompt_arch = f"""
+{MASTER_ARCHITECT_INSTRUCTIONS}
+
+DỮ LIỆU ĐẦU VÀO TỪ BẢNG `{fc_tbl_name}` (Tệp: {dataset_label}):
+- Ngành suy luận: {detective_report['industry']} | Mô hình: {detective_report['owner_model']}
+- Quy mô bảng: {len(df_fc_base)} hàng × {len(df_fc_base.columns)} cột
+- Trục thời gian chọn: `{fc_time_col}` | Chỉ số dự báo chọn: `{fc_val_col}`
+- Kết quả Giai đoạn 2 (Ô trống & Công thức): {autofill_result['summary']}
+{chr(10).join(autofill_result['rules'])}
+
+- Kết quả tính toán Kinh tế lượng Giai đoạn 3 (1M / 3M / 6M):
+{matrix_txt}
+Chẩn đoán sơ bộ: {fc_suite.get('diagnostics', [])}
+
+- Mẫu dữ liệu 10 dòng đầu:
+{df_fc_base.head(10).to_dict(orient='records')}
+
+Hãy xuất trọn vẹn Báo cáo Tổng hợp 6 Giai đoạn theo đúng OUTPUT FORMAT bắt buộc bằng tiếng Việt có dấu chuẩn xác.
+"""
+            with st.spinner("🏛️ Autonomous BI, Econometrics & Strategy Architect đang thực thi 6 giai đoạn..."):
+                try:
+                    if uploaded_fc_img is not None:
+                        img_b64_fc = base64.b64encode(uploaded_fc_img.getvalue()).decode("utf-8")
+                        arch_resp, used_k = ask_vision(prompt_arch, img_b64_fc, [], "")
+                    else:
+                        arch_resp, used_k = ask_llm(prompt_arch)
+                    st.session_state[arch_store_key] = arch_resp
+                    st.success(f"✅ Đã hoàn tất quy trình 6 giai đoạn bởi AI Architect ({used_k}).")
+                except Exception as e:
+                    st.error(friendly_error(e, "AI Architect 6 Giai đoạn"))
+
+    with st.container(border=True):
+        st.markdown(st.session_state[arch_store_key])
+
+
