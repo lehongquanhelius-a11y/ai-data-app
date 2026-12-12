@@ -3579,7 +3579,7 @@ primary_color = PALETTE["primary"]
 # ==============================================================================
 # ---------- 8 TABS NGHIỆP VỤ HOÀN CHỈNH ---------------------------------------
 # ==============================================================================
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "📋 1. Dữ liệu & Sơ bộ",
     "📊 2. Visualize graph",
     "🎛️ 3. Dashboard",
