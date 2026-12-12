@@ -4526,7 +4526,7 @@ with tab6:
 
     if run_ai_strategy:
         if not has_any_api_key():
-            st.warning("🔑 Vui lòng nhập Google AI Studio API Key ở Tab 8 để chạy AI Chiến lược & COO. Hệ thống đang hiển thị bản tổng hợp từ Insights bên dưới.")
+            st.warning("🔑 Đã đề xuất một số Chiến lược và thẩm định). Hệ thống đang hiển thị bản tổng hợp từ Insights bên dưới.")
         else:
             prompt_coo = f"""
 {STRATEGY_AND_COO_INSTRUCTIONS}
