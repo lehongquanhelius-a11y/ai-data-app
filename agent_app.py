@@ -3577,7 +3577,7 @@ detective_report = run_data_detective_python(active_tables, dataset_label)
 primary_color = PALETTE["primary"]
 
 # ==============================================================================
-# ---------- 8 TABS NGHIỆP VỤ HOÀN CHỈNH ---------------------------------------
+# ---------- 9 TABS NGHIỆP VỤ HOÀN CHỈNH ---------------------------------------
 # ==============================================================================
 tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "📋 1. Dữ liệu & Sơ bộ",
@@ -3587,7 +3587,7 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "🧠 5. Customer Insights",
     "🎯 6. Chiến lược",
     "📄 7. Xuất Word / PDF",
-    "🤖 8. Chat với La Roha Agent"
+    "🤖 8. Chat với La Roha Agent",
     "🔮 9. Dự báo xu hướng"
 ])
 
