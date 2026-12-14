@@ -3492,7 +3492,7 @@ with st.sidebar:
                 <span class="sb-pulse-badge">{tbl_cnt_sb} bảng • {row_cnt_sb:,} dòng</span>
             </div>
             <div class="sb-pulse-row">
-                <span>🧠 Trí nhớ chéo:</span>
+                <span>🧠 Nạp vào trí nhớ agent:</span>
                 <span class="sb-pulse-badge">{mem_cnt_sb}/2 chat gần nhất</span>
             </div>
         </div>
