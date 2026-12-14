@@ -4891,7 +4891,7 @@ with tab8:
             if has_any_api_key():
                 st.success("🟢 Đã kích hoạt Google AI Studio API Key.")
             else:
-                st.info("🟡 Chưa nhập Key: Tab 1, 2, 3, 4, 5, 6, 7 vẫn chạy 100% bằng Python thuần!")
+                st.info("🟡 Chưa nhập Key")
 
     st.markdown("---")
 
