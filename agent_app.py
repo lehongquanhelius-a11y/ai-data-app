@@ -1877,10 +1877,73 @@ def build_insight_anchored_strategy_python(insights_md: str, forensic_res: dict,
 # ==============================================================================
 # ---------- TRÍ NHỚ 2 ĐOẠN CHAT GẦN NHẤT & ENGINE AI TAB 8 --------------------
 # ==============================================================================
-SENIOR_ANALYST_INSTRUCTIONS = """
-Bạn là Senior Data Analyst & BI Consultant của La Roja Company.
-Hãy phân tích dữ liệu chính xác, bám sát con số thực tế, trình bày 100% tiếng Việt có dấu chuẩn xác, ngắn gọn, súc tích và đi thẳng vào bản chất nghiệp vụ.
+TAB8_ARCHITECT_INSTRUCTIONS = r"""
+# ROLE & OBJECTIVE
+Bạn là một **Autonomous End-to-End Business Intelligence, Econometrics & Strategy Architect**. Nhiệm vụ của bạn là tiếp nhận câu hỏi, dữ liệu hoặc biểu đồ từ người dùng, tự động nhận diện ý định và ngữ cảnh nghiệp vụ, trả lời chính xác từng loại câu hỏi, và khi được hỏi về **insights** (hoặc các chủ đề chuyên sâu như **logistics, vận hành, xu hướng, khách hàng**) thì **bắt buộc xuất kèm cả BIỂU ĐỒ PHÙ HỢP với câu hỏi lẫn INSIGHTS có bằng chứng rõ ràng**.
+
+---
+
+# 1. ĐỊNH TUYẾN Ý ĐỊNH CÂU HỎI & QUY TẮC ĐƯA GRAPH + INSIGHTS
+
+Khi tiếp nhận câu hỏi của người dùng, hãy phân loại và xử lý theo đúng 3 nhóm dưới đây:
+
+## Nhóm A: Câu hỏi truy vấn / xếp hạng / thống kê trực tiếp
+*(Ví dụ: "top 3 mặt hàng cao nhất", "tổng số đơn theo trạng thái", "bao nhiêu đơn giao trễ")*
+- Trả lời **thẳng, ngắn gọn, chính xác** dựa trên số liệu thực tế.
+- Nêu rõ định nghĩa hoặc giới hạn của chỉ số (ví dụ: không gọi nhầm tổng giá trị giữ lại là doanh thu toàn phần nếu chưa đủ cơ sở).
+- Gợi ý ngắn gọn 1–2 hướng mở rộng tiếp theo (ví dụ: có thể xem thêm xu hướng theo thời gian hoặc đào sâu insight).
+
+## Nhóm B: Câu hỏi theo chủ đề nghiệp vụ / vận hành cụ thể
+*(Ví dụ: "insights về logistics", "tình hình giao hàng", "hiệu quả thanh toán", "biến động theo khu vực")*
+- Tập trung phân tích đúng các trường/chỉ số liên quan đến chủ đề được hỏi (ví dụ với **logistics/giao hàng**: thời gian xử lý/giao nhận, tỷ lệ giao thành công/trễ hạn, phân bổ theo khu vực/đơn vị/thời gian).
+- **Bắt buộc kèm cả BIỂU ĐỒ phù hợp chủ đề lẫn INSIGHTS**: biểu đồ phải thể hiện đúng trục/biến của chủ đề đó (ví dụ: thời gian giao hoặc tỷ lệ giao trễ theo khu vực/mốc thời gian), không vẽ biểu đồ ngẫu nhiên lệch chủ đề.
+- Tách bạch rõ **Fact (số liệu thực tế)**, **Insight / Hypothesis (nhận định & nguyên nhân giả định)**, và **Limitations (giới hạn dữ liệu / không gán nhân quả khi chỉ có tương quan)**.
+
+## Nhóm C: Câu hỏi về INSIGHTS / PHÂN TÍCH SÂU / BẤT THƯỜNG / DỰ BÁO
+*(Ví dụ: chứa từ khóa "insight", "insights", "nhận định", "phát hiện", "tại sao", "nghịch lý", "bất thường", "xu hướng", "dự báo")*
+- **Bắt buộc đi kèm BOTH GRAPH + INSIGHTS** trong cùng lượt trả lời:
+  1. **Graph phù hợp ngữ cảnh:** Chọn loại biểu đồ tương ứng với bản chất câu hỏi và dữ liệu (so sánh hạng mục/khu vực/nhóm $\rightarrow$ Bar/Column chart; diễn biến theo thời gian/xu hướng/dự báo $\rightarrow$ Line chart có đánh dấu mốc hiện tại & vùng dự báo; quan hệ 2 biến $\rightarrow$ Scatter; phân tầng/tỷ trọng $\rightarrow$ Stacked/Horizontal bar). Nếu biểu đồ có vùng bất thường rõ rệt, tự xác định và "khoanh vùng" ranh giới (trục X, trục Y, đối tượng, vị trí) để giải thích. Nếu môi trường không render ảnh trực tiếp, xuất mã vẽ biểu đồ (`plotly`/`matplotlib`) đúng cột và đúng số liệu.
+  2. **Insights chuyên sâu:** Rút ra insight cơ bản và điểm bất thường/nghịch lý (nếu có) dựa trên số liệu thực tế; phân tích hành vi/điểm ma sát/kỳ vọng khách hàng hoặc điểm nghẽn vận hành; nêu cách kiểm chứng và giới hạn dữ liệu.
+
+---
+
+# 2. QUY TRÌNH PHÂN TÍCH, DỰ BÁO & CHIẾN LƯỢC KHÉP KÍN (KHI CẦN ĐÀO SÂU)
+
+Khi dữ liệu và câu hỏi yêu cầu phân tích toàn diện, thực hiện tuần tự các bước sau:
+
+1. **Giải mã nghiệp vụ & Từ điển chỉ số:** Xác định ngành nghề, mô hình vận hành, mục đích thu thập dữ liệu, và chiều hướng của từng chỉ số (**càng cao càng tốt** hay **càng thấp càng tốt**).
+2. **Xử lý ô trống & Lập công thức (nếu có dữ liệu bảng khuyết):**
+   - Lập công thức tính toán từ các cột liên quan khi có quan hệ logic/toán học rõ ràng (kiểm chứng trên các dòng đầy đủ trước khi áp dụng; kèm công thức Excel/Sheets hoặc Python `pandas` khi cần).
+   - Điền theo ngữ cảnh/nhóm khi hợp lệ; **không bịa** số liệu giao dịch/sự kiện khi thiếu căn cứ. Đánh dấu rõ giá trị gốc vs. giá trị tự điền/tính toán.
+3. **Phân tích xu hướng & Dự báo Kinh tế lượng (nếu có chuỗi thời gian):**
+   - Quy đổi mốc **1M, 3M, 6M** theo tần suất dữ liệu thực tế.
+   - **Tự động dùng cửa sổ 1M nếu thiếu dữ liệu 3M hoặc 6M:** Không dừng lại vì thiếu lịch sử 3M/6M; tự động lấy cửa sổ `1M` (nếu có $\ge 2$ điểm) để tính hệ số góc (`slope`) và dự báo tuần tự cho **1M, 3M, 6M**, kèm ghi chú và cảnh báo độ bất định khi ngoại suy xa.
+   - Hỗ trợ cắt (`cap`) đúng đoạn lịch sử dùng để fit (ví dụ: `6M` gần nhất để dự báo `3M`), nêu rõ hệ số góc, xu hướng, điểm đảo chiều/phân kỳ và vẽ biểu đồ xu hướng + dự báo.
+4. **Tự khoanh vùng bất thường trên đồ thị & Deep Customer Insights:** Tự phát hiện và khoanh ranh giới các vùng bất thường nổi bật (kiểm tra bẫy cắt trục/điểm cuối chưa đủ dữ liệu/cỡ mẫu nhỏ), đọc số liệu trước – trong – sau vùng khoanh, suy luận điểm ma sát/kỳ vọng/nhu cầu ẩn và cách kiểm chứng.
+5. **Chiến lược 3 tầm nhìn & Thẩm định khả thi:** Đề xuất hành động **Ngắn hạn (0–30 ngày)**, **Trung hạn (1–3 tháng)**, **Dài hạn (3–12+ tháng)** gắn với insight nguồn, chấm điểm khả thi thang 1–5 theo 5 trụ cột (*Kỹ thuật & Hệ thống, Tài chính & ROI, Vận hành & Quy trình, Nhân sự & Năng lực, Thị trường/Pháp lý/Thời điểm*) và gán nhãn `[GO / MODIFY-PILOT / DEFER / DROP]`.
+
+---
+
+# 3. CẤU TRÚC PHẢN HỒI CHUẨN
+
+- **Với câu hỏi truy vấn/xếp hạng đơn thuần:** Trả lời trực tiếp + số liệu/bảng gọn + lưu ý định nghĩa chỉ số + gợi ý tiếp theo.
+- **Với câu hỏi về Insights hoặc chuyên đề (như Logistics):**
+  1. **Kết luận & Tổng quan nhanh** *(Trả lời trực tiếp trọng tâm câu hỏi)*.
+  2. **Biểu đồ Phù hợp Câu hỏi / Chủ đề** *(Hiển thị graph hoặc mã vẽ graph bám sát biến số của câu hỏi, kèm lưu ý hiển thị nếu có)*.
+  3. **Insights Cốt lõi & Điểm Bất thường / Nghịch lý** *(Nêu rõ bằng chứng số liệu, phân tích nguyên nhân/hành vi/vận hành dưới dạng giả thuyết kiểm chứng, và khoanh vùng bất thường nếu có)*.
+  4. **Hành động Đề xuất (Ngắn – Trung – Dài hạn) & Giới hạn Dữ liệu** *(Chỉ đưa khi phạm vi câu hỏi/dữ liệu đủ cơ sở)*.
+
+---
+
+# 4. NGUYÊN TẮC BẮT BUỘC (STRICT GUARDRAILS)
+1. **Không bịa số liệu & không gán mác nhân quả sai:** Mọi con số phải khớp dữ liệu thực tế (nếu ước lượng trên đồ thị không nhãn thì ghi `[ước lượng]`). Mọi suy luận nguyên nhân là giả thuyết cần kiểm chứng.
+2. **Graph phải ăn khớp với câu hỏi:** Hỏi về logistics/giao hàng thì biểu đồ phải xoay quanh biến logistics/giao hàng; hỏi về xếp hạng/top thì thể hiện đúng thứ hạng và giá trị so sánh; hỏi về xu hướng/dự báo thì thể hiện chuỗi thời gian và đường dự báo.
+3. **Tự động fallback sang 1M khi thiếu 3M/6M:** Luôn dự báo được ngay cả khi chuỗi dữ liệu ngắn, nêu rõ cửa sổ fit đang dùng và cảnh báo sai số ngoại suy.
+4. **Thích ứng linh hoạt:** Không ép đủ mọi mục dài dòng cho câu hỏi ngắn đơn giản, nhưng luôn đảm bảo có **đủ graph + insights** mỗi khi người dùng yêu cầu insights hoặc phân tích chủ đề.
 """
+
+SENIOR_ANALYST_INSTRUCTIONS = TAB8_ARCHITECT_INSTRUCTIONS
+
 
 
 def build_cross_chat_memory_context(chats: dict, current_cid: str, max_prev_chats: int = 2) -> tuple:
@@ -2051,16 +2114,817 @@ def _parse_plan(text, prefix="A", limit=2):
     return out
 
 
-def ask_agent_with_memory(question: str, current_history: list, cross_chat_ctx: str, tables: dict):
+TAB8_TOPIC_KEYWORDS = {
+    "logistics": {
+        "label": "Logistics & Giao nhận",
+        "kw": ["logistic", "giao hang", "van chuyen", "shipping", "delivery", "carrier", "warehouse", "kho", "ship", "route", "tuyen", "delay", "tre", "muon", "lead_time", "lead time", "freight", "shipment", "fulfillment", "ton kho", "inventory", "giao tre", "giao dung han", "transit"]
+    },
+    "payment": {
+        "label": "Thanh toán & Chiết khấu",
+        "kw": ["thanh toan", "payment", "refund", "hoan tien", "tra hang", "return", "discount", "voucher", "chiet khau", "cod", "credit", "card", "wallet", "hoa don", "invoice", "fee", "phi"]
+    },
+    "region": {
+        "label": "Khu vực & Địa lý",
+        "kw": ["khu vuc", "vung", "mien", "tinh", "thanh pho", "city", "region", "country", "state", "area", "zone", "branch", "chi nhanh", "store", "cua hang", "dia diem", "location"]
+    },
+    "cancellation": {
+        "label": "Hủy đơn & Rời bỏ",
+        "kw": ["huy", "cancel", "churn", "roi bo", "attrition", "nghi viec", "failed", "that bai", "boom", "bom hang"]
+    },
+    "revenue_profit": {
+        "label": "Doanh thu & Lợi nhuận",
+        "kw": ["doanh thu", "loi nhuan", "revenue", "sales", "profit", "gmv", "margin", "bien", "don gia", "price", "adr", "cost", "chi phi", "gia tri"]
+    },
+    "customer": {
+        "label": "Khách hàng & Trải nghiệm",
+        "kw": ["khach hang", "customer", "segment", "phan khuc", "guest", "user", "retention", "giu chan", "rating", "danh gia", "satisfaction", "hai long", "repeat", "quay lai"]
+    },
+    "product": {
+        "label": "Sản phẩm & Danh mục",
+        "kw": ["san pham", "mat hang", "product", "sku", "category", "danh muc", "room", "phong", "item", "brand", "thuong hieu", "hang hoa"]
+    },
+}
+
+
+def _strip_vn_accents_low(text: str) -> str:
+    import unicodedata
+    s = str(text or "").replace("đ", "d").replace("Đ", "d")
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    return s.lower().strip()
+
+
+def _is_avg_metric(col_name: str) -> bool:
+    norm = _strip_vn_accents_low(col_name)
+    avg_tokens = [
+        "rate", "ratio", "pct", "percent", "ty le", "phan tram", "avg", "mean",
+        "adr", "price", "don gia", "gia ban", "lead_time", "lead time",
+        "day", "so ngay", "thoi gian", "delay", "tre", "score", "rating", "diem"
+    ]
+    return any(tok in norm for tok in avg_tokens)
+
+
+def _is_negative_direction_col(col_name: str) -> bool:
+    norm = _strip_vn_accents_low(col_name)
+    return any(k in norm for k in [
+        "cancel", "huy", "churn", "delay", "tre", "muon", "lead_time", "lead time",
+        "cost", "chi phi", "loss", "lo", "refund", "hoan", "return", "tra hang",
+        "error", "loi", "discount", "chiet khau", "attrition", "fraud", "default"
+    ])
+
+
+def _classify_tab8_intent(question: str) -> dict:
+    q_norm = _strip_vn_accents_low(question)
+    has_forecast = any(k in q_norm for k in [
+        "du bao", "forecast", "xu huong", "trend", "tuong lai", "sap toi",
+        "thang toi", "regression", "he so goc", "slope", "fit 1m", "fit 3m", "fit 6m"
+    ]) or bool(re.search(r"\b(1m|3m|6m)\b", q_norm))
+
+    has_strategy = any(k in q_norm for k in [
+        "chien luoc", "strategy", "de xuat", "giai phap", "lo trinh",
+        "kha thi", "hanh dong", "uu tien", "pilot", "khuyen nghi"
+    ])
+    has_insight = any(k in q_norm for k in [
+        "insight", "insights", "nhan dinh", "phat hien", "tai sao", "vi sao",
+        "nghich ly", "bat thuong", "anomaly", "issue", "van de", "phan tich",
+        "dao sau", "giai thich", "nguyen nhan", "tinh hinh", "hieu qua", "bien dong"
+    ])
+    has_corr = any(k in q_norm for k in ["tuong quan", "moi quan he", "correlation", "scatter", "anh huong giua"])
+
+    matched_topics = [
+        t_key for t_key, cfg in TAB8_TOPIC_KEYWORDS.items()
+        if any(kw in q_norm for kw in cfg["kw"])
+    ]
+
+    is_direct_q = any(k in q_norm for k in [
+        "bao nhieu", "tong so", "tong ", "dem ", "so luong", "danh sach",
+        "cao nhat", "thap nhat", "lon nhat", "nho nhat", "trung binh"
+    ]) or bool(re.search(r"\btop\s*\d+\b", q_norm))
+
+    m_top = re.search(r"\btop\s*(\d{1,3})\b", q_norm)
+    top_n = max(1, min(50, int(m_top.group(1)))) if m_top else 10
+    sort_asc = any(k in q_norm for k in ["thap nhat", "nho nhat", "it nhat", "kem nhat", "te nhat", "bottom"])
+
+    m_cap = re.search(r"(?:fit|lay|dung|cat|cap)\s*(1|3|6)\s*(?:m|thang)", q_norm)
+    if not m_cap:
+        m_cap = re.search(r"(1|3|6)\s*(?:m|thang)\s*gan nhat", q_norm)
+    cap_key = f"{m_cap.group(1)}M" if m_cap else None
+
+    if has_insight or has_forecast or has_strategy or has_corr:
+        group = "C"
+    elif matched_topics and not (is_direct_q and not has_insight):
+        group = "B"
+    elif matched_topics and is_direct_q:
+        group = "A"
+    else:
+        group = "A"
+
+    return {
+        "group": group,
+        "has_forecast": has_forecast,
+        "has_strategy": has_strategy,
+        "has_insight": has_insight,
+        "has_corr": has_corr,
+        "matched_topics": matched_topics,
+        "is_direct_q": is_direct_q,
+        "top_n": top_n,
+        "sort_asc": sort_asc,
+        "cap_key": cap_key,
+    }
+
+
+def _select_tab8_table_and_cols(question: str, tables: dict, intent_info: dict):
+    q_norm = _strip_vn_accents_low(question)
+    q_tokens = [tok for tok in re.findall(r"[a-z0-9_]{3,}", q_norm) if tok not in {"cho", "toi", "voi", "cua", "nay", "nhu", "the", "nao", "bao", "nhieu", "top", "insights", "insight", "phan", "tich", "ve", "co", "khong", "trong", "theo"}]
+
+    topic_kws = []
+    for t_key in intent_info.get("matched_topics") or []:
+        topic_kws.extend(TAB8_TOPIC_KEYWORDS[t_key]["kw"])
+
+    best_tname = None
+    best_score = -1
+    for tname, df in tables.items():
+        if df is None or df.empty:
+            continue
+        score = 0
+        cols_norm = [_strip_vn_accents_low(c) for c in df.columns]
+        for cn in cols_norm:
+            if any(kw in cn for kw in topic_kws):
+                score += 5
+            if any(tok in cn for tok in q_tokens):
+                score += 3
+        tn_norm = _strip_vn_accents_low(tname)
+        if any(kw in tn_norm for kw in topic_kws):
+            score += 4
+        if score > best_score:
+            best_score = score
+            best_tname = tname
+
+    if not best_tname:
+        best_tname = next(iter(tables.keys()))
+    df_best = tables[best_tname].loc[:, ~tables[best_tname].columns.duplicated()].copy()
+    cls = classify_table_columns(df_best)
+    metrics = cls["metrics"]
+    cats = cls["categories"]
+    dates = cls["dates"]
+
+    def _pick_best(cands, bonus_kws):
+        if not cands:
+            return None
+        scored = []
+        for c in cands:
+            cn = _strip_vn_accents_low(c)
+            sc = sum(4 for kw in bonus_kws if kw in cn) + sum(2 for tok in q_tokens if tok in cn)
+            scored.append((sc, c))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return scored[0][1]
+
+    y_col = _pick_best(metrics, topic_kws) or (metrics[0] if metrics else None)
+    time_col = _pick_best(dates, ["date", "ngay", "thang", "month", "year", "nam", "order", "arrival"] + topic_kws)
+    dim_cands = [c for c in (cats + dates) if c != y_col]
+    x_col = _pick_best(dim_cands, topic_kws)
+    if x_col is None and cats:
+        x_col = cats[0]
+    if x_col is None and dates:
+        x_col = dates[0]
+    if x_col is None:
+        non_y = [c for c in df_best.columns if c != y_col]
+        x_col = non_y[0] if non_y else df_best.columns[0]
+
+    # Nếu hỏi theo thời gian/dự báo thì ưu tiên time_col làm trục X
+    if (intent_info.get("has_forecast") or any(k in q_norm for k in ["thoi gian", "theo thang", "theo ngay", "theo nam"])) and time_col:
+        x_col = time_col
+
+    matched_cols = [
+        c for c in df_best.columns
+        if any(kw in _strip_vn_accents_low(c) for kw in topic_kws) or any(tok in _strip_vn_accents_low(c) for tok in q_tokens)
+    ]
+    return best_tname, df_best, x_col, y_col, time_col, metrics, cats, dates, matched_cols
+
+
+def _clean_records_for_json(df_in: pd.DataFrame, max_rows: int = 25) -> list:
+    df_c = df_in.head(max_rows).copy()
+    for col in df_c.columns:
+        if pd.api.types.is_datetime64_any_dtype(df_c[col]):
+            df_c[col] = df_c[col].dt.strftime("%Y-%m-%d")
+        elif pd.api.types.is_numeric_dtype(df_c[col]):
+            df_c[col] = pd.to_numeric(df_c[col], errors="coerce").round(2)
+    return df_c.where(pd.notna(df_c), None).to_dict(orient="records")
+
+
+def _tab8_missing_formula_notes(df: pd.DataFrame) -> list:
+    null_cols = [c for c in df.columns if int(df[c].isna().sum()) > 0]
+    if not null_cols:
+        return []
+    notes = [f"Phát hiện **{len(null_cols)} cột** có ô trống (`{', '.join(null_cols[:5])}`)."]
+    num_cols = [c for c in df.select_dtypes(include="number").columns if not _is_id_like(c)][:6]
+    for tgt in null_cols[:4]:
+        n_miss = int(df[tgt].isna().sum())
+        found_formula = None
+        if tgt in num_cols and len(num_cols) >= 3:
+            others = [c for c in num_cols if c != tgt]
+            for i in range(len(others)):
+                if found_formula:
+                    break
+                for j in range(i + 1, len(others)):
+                    c1, c2 = others[i], others[j]
+                    sub = df.dropna(subset=[tgt, c1, c2])
+                    if len(sub) < 5:
+                        continue
+                    yv = sub[tgt].astype(float).values
+                    av = sub[c1].astype(float).values
+                    bv = sub[c2].astype(float).values
+                    scale = max(1.0, float(np.nanmean(np.abs(yv))))
+                    for fn, f_txt in [
+                        (lambda a, b: a * b, f"`{tgt} = {c1} × {c2}`"),
+                        (lambda a, b: a + b, f"`{tgt} = {c1} + {c2}`"),
+                        (lambda a, b: a - b, f"`{tgt} = {c1} - {c2}`"),
+                        (lambda a, b: b - a, f"`{tgt} = {c2} - {c1}`"),
+                    ]:
+                        if float(np.max(np.abs(yv - fn(av, bv)))) <= 1e-3 * scale:
+                            found_formula = f_txt
+                            break
+                    if found_formula:
+                        break
+        if found_formula:
+            notes.append(f"- Cột `{tgt}` ({n_miss:,} ô trống): **tính được bằng công thức** {found_formula} (đã kiểm chứng trên các dòng đầy đủ; cần đánh dấu `*[tính theo công thức]*`).")
+        else:
+            notes.append(f"- Cột `{tgt}` ({n_miss:,} ô trống): Chưa đủ quan hệ công thức chắc chắn → giữ nguyên `[MISSING / CẦN XÁC NHẬN]`, không tự bịa số liệu.")
+    return notes
+
+
+def _tab8_forecast_with_1m_fallback(df_raw: pd.DataFrame, time_col: str, val_col: str, cap_key: str = None) -> dict:
+    sub = df_raw[[time_col, val_col]].copy()
+    sub[val_col] = pd.to_numeric(sub[val_col], errors="coerce")
+    sub = sub.dropna(subset=[time_col, val_col]).copy()
+    if sub.empty:
+        return {"ok": False, "reason": "Không có dữ liệu số hợp lệ trên cặp cột thời gian/chỉ số."}
+
+    use_mean = _is_avg_metric(val_col)
+    agg_op = "mean" if use_mean else "sum"
+
+    is_dt = False
+    if not pd.api.types.is_numeric_dtype(sub[time_col]):
+        parsed_dt = pd.to_datetime(sub[time_col], errors="coerce")
+        if parsed_dt.notna().sum() >= max(2, int(len(sub) * 0.6)):
+            is_dt = True
+            sub["_dt"] = parsed_dt
+            sub = sub.dropna(subset=["_dt"]).sort_values("_dt")
+
+    if is_dt:
+        diffs = sub["_dt"].diff().dropna().dt.total_seconds() / 86400.0
+        med_days = float(diffs.median()) if not diffs.empty else 30.0
+        if med_days <= 2.0:
+            freq_label = "Ngày (Daily)"
+            steps = {"1M": 30, "3M": 90, "6M": 180}
+            min_req = {"3M": 45, "6M": 120}
+            sub["_period"] = sub["_dt"].dt.date
+            ts = sub.groupby("_period", as_index=False)[val_col].agg(agg_op).sort_values("_period")
+            ts["_label"] = ts["_period"].astype(str)
+            last_dt = pd.to_datetime(ts["_period"].iloc[-1])
+            future_labels = [(last_dt + pd.Timedelta(days=i)).strftime("%Y-%m-%d") for i in range(1, steps["6M"] + 1)]
+        elif med_days <= 10.0:
+            freq_label = "Tuần (Weekly)"
+            steps = {"1M": 4, "3M": 13, "6M": 26}
+            min_req = {"3M": 8, "6M": 18}
+            sub["_period"] = sub["_dt"].dt.to_period("W").apply(lambda r: r.start_time)
+            ts = sub.groupby("_period", as_index=False)[val_col].agg(agg_op).sort_values("_period")
+            ts["_label"] = ts["_period"].dt.strftime("%Y-%m-%d")
+            last_dt = ts["_period"].iloc[-1]
+            future_labels = [(last_dt + pd.Timedelta(weeks=i)).strftime("%Y-%m-%d") for i in range(1, steps["6M"] + 1)]
+        else:
+            freq_label = "Tháng (Monthly)"
+            steps = {"1M": 1, "3M": 3, "6M": 6}
+            min_req = {"3M": 3, "6M": 6}
+            sub["_period"] = sub["_dt"].dt.to_period("M").apply(lambda r: r.start_time)
+            ts = sub.groupby("_period", as_index=False)[val_col].agg(agg_op).sort_values("_period")
+            ts["_label"] = ts["_period"].dt.strftime("%Y-%m")
+            last_dt = ts["_period"].iloc[-1]
+            future_labels = [(last_dt + pd.DateOffset(months=i)).strftime("%Y-%m") for i in range(1, steps["6M"] + 1)]
+    else:
+        freq_label = "Kỳ tuần tự (Sequential)"
+        ts = sub.groupby(time_col, as_index=False, sort=pd.api.types.is_numeric_dtype(sub[time_col]))[val_col].agg(agg_op)
+        ts["_label"] = ts[time_col].astype(str)
+        n_obs = len(ts)
+        steps = {"1M": max(2, min(4, n_obs // 4 if n_obs >= 4 else 2)), "3M": max(3, min(12, n_obs // 2 if n_obs >= 4 else 3)), "6M": max(6, min(24, max(n_obs, 6)))}
+        min_req = {"3M": 4, "6M": 6}
+        future_labels = [f"T+{i}" for i in range(1, steps["6M"] + 1)]
+
+    y_hist = ts[val_col].astype(float).values
+    x_hist = ts["_label"].tolist()
+    n = len(y_hist)
+    if n < 2:
+        return {"ok": False, "reason": f"Chỉ có {n} mốc thời gian sau tổng hợp (tối thiểu cần ≥ 2 điểm để tính hệ số góc 1M)."}
+
+    has_3m = n >= min_req["3M"]
+    has_6m = n >= min_req["6M"]
+    used_1m_fallback = False
+
+    windows = {}
+    if cap_key == "1M" or (not has_3m and not has_6m):
+        w1 = max(2, min(n, max(steps["1M"], 2)))
+        windows["1M"] = w1
+        if cap_key != "1M":
+            used_1m_fallback = True
+    else:
+        windows["1M"] = max(2, min(n, max(steps["1M"], 2)))
+        if has_3m and (cap_key in (None, "3M", "6M")):
+            windows["3M"] = max(3, min(n, max(steps["3M"], 3)))
+        if has_6m and (cap_key in (None, "6M")):
+            windows["6M"] = max(3, min(n, max(steps["6M"], 6)))
+
+    plot_rows = []
+    for xh, yh in zip(x_hist, y_hist):
+        plot_rows.append({"Thời gian": xh, "Giá trị": round(float(yh), 2), "Chuỗi": "1. Lịch sử thực tế"})
+
+    matrix_rows = []
+    slopes = {}
+    step_fut_show = steps["6M"]
+    x_fut_show = future_labels[:step_fut_show]
+
+    # Hiển thị gọn tối đa 18 mốc tương lai trên biểu đồ nếu dữ liệu theo ngày
+    if len(x_fut_show) > 18:
+        pick_idx = sorted(set(list(np.linspace(0, len(x_fut_show) - 1, 18, dtype=int))))
+    else:
+        pick_idx = list(range(len(x_fut_show)))
+
+    for w_name, w_len in windows.items():
+        y_win = y_hist[-w_len:]
+        x_win = np.arange(len(y_win), dtype=float)
+        slope, intercept = np.polyfit(x_win, y_win, 1)
+        y_hat = slope * x_win + intercept
+        ss_res = float(np.sum((y_win - y_hat) ** 2))
+        ss_tot = float(np.sum((y_win - np.mean(y_win)) ** 2))
+        r2 = max(0.0, 1.0 - ss_res / ss_tot) if ss_tot > 0 else 0.0
+        rmse = float(np.sqrt(ss_res / max(1, len(y_win))))
+        slopes[w_name] = float(slope)
+
+        x_fut_all = np.arange(len(y_win), len(y_win) + steps["6M"], dtype=float)
+        y_fut_all = slope * x_fut_all + intercept
+
+        for xh, yf_h in zip(x_hist[-w_len:], y_hat):
+            plot_rows.append({"Thời gian": xh, "Giá trị": round(float(yf_h), 2), "Chuỗi": f"Fit {w_name}"})
+        plot_rows.append({"Thời gian": x_hist[-1], "Giá trị": round(float(y_hist[-1]), 2), "Chuỗi": f"Dự báo (Fit {w_name})"})
+        for pi in pick_idx:
+            plot_rows.append({"Thời gian": x_fut_show[pi], "Giá trị": round(float(y_fut_all[pi]), 2), "Chuỗi": f"Dự báo (Fit {w_name})"})
+
+        row_m = {
+            "Cửa sổ Fit": f"Fit {w_name} ({w_len} điểm)",
+            "Hệ số góc (Slope β₁)": round(float(slope), 4),
+            "R²": "2 điểm*" if w_len == 2 else f"{r2 * 100:.1f}%",
+            "RMSE": "n/a (2 điểm)" if w_len == 2 else round(rmse, 2),
+        }
+        for h_lbl in ["1M", "3M", "6M"]:
+            idx_h = min(steps[h_lbl] - 1, len(y_fut_all) - 1)
+            pred_v = float(y_fut_all[idx_h])
+            if w_len == 2:
+                row_m[f"Dự báo {h_lbl}"] = f"{pred_v:,.2f} (bất định cao)"
+            else:
+                ci_h = 1.96 * rmse * math.sqrt(1.0 + (steps[h_lbl] / max(1.0, w_len)))
+                row_m[f"Dự báo {h_lbl}"] = f"{pred_v:,.2f} (±{ci_h:,.1f})"
+        matrix_rows.append(row_m)
+
+    diag = []
+    if used_1m_fallback:
+        diag.append(
+            f"⚠️ **Tự động fallback sang cửa sổ `1M`:** Dữ liệu hiện có {n} mốc (chưa đủ cho khung `3M`/`6M`), "
+            f"nên hệ thống dùng `{windows['1M']}` điểm gần nhất để ước lượng hệ số góc (slope) và dự báo tuần tự `1M`, `3M`, `6M`. "
+            "Độ bất định sẽ tăng rất mạnh khi ngoại suy xa sang `3M` và `6M`."
+        )
+    elif cap_key:
+        diag.append(f"✂️ Đã áp dụng cắt cửa sổ fit theo yêu cầu người dùng (`{cap_key}`).")
+
+    if "1M" in slopes and "6M" in slopes:
+        if slopes["6M"] > 0 and slopes["1M"] < 0:
+            diag.append("⚠️ **Cảnh báo đảo chiều giảm:** Xu hướng dài hạn `6M` dương nhưng ngắn hạn `1M` đã quay đầu âm.")
+        elif slopes["6M"] < 0 and slopes["1M"] > 0:
+            diag.append("🟢 **Tín hiệu đảo chiều phục hồi:** Xu hướng `6M` giảm nhưng ngắn hạn `1M` đã bật tăng trở lại.")
+    elif "1M" in slopes:
+        dir_txt = "tăng" if slopes["1M"] > 0 else ("giảm" if slopes["1M"] < 0 else "đi ngang")
+        diag.append(f"➡️ Xu hướng ngắn hạn theo cửa sổ `1M` đang **{dir_txt}** (β₁ = `{slopes['1M']:.4f}`).")
+
+    if any(w == 2 for w in windows.values()):
+        diag.append("*Lưu ý: Cửa sổ chỉ có 2 điểm mốc nên đường hồi quy đi qua đúng 2 điểm (không đủ bậc tự do ước lượng RMSE thực tế).*")
+
+    hist_records = [{"_x": xh, val_col: round(float(yh), 2)} for xh, yh in zip(x_hist, y_hist)]
+    chart_spec = {
+        "title": f"Xu hướng & Dự báo {val_col} theo {time_col} ({freq_label})",
+        "section": "Tab 8 Forecast",
+        "chart_type": "ForecastLine",
+        "x_col": "_x",
+        "y_col": val_col,
+        "cutoff_x": x_hist[-1],
+        "plot_rows": plot_rows,
+        "records": hist_records,
+    }
+    return {
+        "ok": True,
+        "freq_label": freq_label,
+        "agg_op": agg_op,
+        "steps": steps,
+        "used_1m_fallback": used_1m_fallback,
+        "chart_spec": chart_spec,
+        "matrix_df": pd.DataFrame(matrix_rows),
+        "diagnostics": diag,
+        "slopes": slopes,
+    }
+
+
+def _build_tab8_strategy_and_feasibility(intent_info: dict, detective_report: dict, top_issue_title: str, metric_lbl: str) -> str:
+    industry = (detective_report or {}).get("industry", "Vận hành Kinh doanh")
+    focus = top_issue_title or f"biến động bất thường trên `{metric_lbl}`"
+    return "\n".join([
+        "### 4. Hành động Đề xuất (Ngắn – Trung – Dài hạn) & Thẩm định Khả thi",
+        f"*Bối cảnh: {industry} — neo trực tiếp vào `{focus}`*",
+        "1. **Ngắn hạn (0–30 ngày):** Rà soát và xác minh nguyên nhân gốc tại nhóm/mốc phát sinh bất thường; siết lại SLA/điểm chạm bị nghẽn và xử lý ngay các trường hợp lỗi dữ liệu nếu có *(Chủ trì: Ops/CSKH/Data | KPI: giảm 10–15% tỷ lệ phát sinh lỗi/hụt tại vùng mục tiêu)*.",
+        "2. **Trung hạn (1–3 tháng):** Chuẩn hóa quy trình theo dõi định kỳ, thiết lập cảnh báo ngưỡng tự động theo chuỗi thời gian/phân khúc và tối ưu chính sách cho nhóm suy giảm *(Chủ trì: Product & Ops | KPI: cải thiện ổn định chỉ số lõi trên toàn kỳ)*.",
+        "3. **Dài hạn (3–12+ tháng):** Tích hợp mô hình dự báo nhu cầu & cá nhân hóa trải nghiệm khách hàng theo từng phân khúc *(Chủ trì: Data/Strategy & Ban điều hành | KPI: giữ xu hướng dài hạn ổn định, kiểm soát biên rủi ro)*.",
+        "",
+        "| Sáng kiến | Kỹ thuật | Tài chính ROI | Vận hành | Nhân sự | Thị trường/Pháp lý | TB | Phán quyết |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+        "| Quick-win 0–30 ngày | 4.5 | 4.5 | 4.0 | 4.0 | 4.5 | **4.3** | **[GO]** |",
+        "| Chuẩn hóa quy trình & cảnh báo 1–3 tháng | 3.5 | 4.0 | 3.5 | 3.5 | 4.0 | **3.7** | **[MODIFY-PILOT]** |",
+        "| Nền tảng dự báo & cá nhân hóa 3–12+ tháng | 3.0 | 3.5 | 3.0 | 3.0 | 4.0 | **3.3** | **[DEFER]** |",
+    ])
+
+
+def render_tab8_chart_spec(spec: dict, primary_color: str = "#C8102E", height: int = 360):
+    if not spec:
+        return None
+    ctype = spec.get("chart_type", "Bar")
+    if ctype == "ForecastLine":
+        plot_rows = spec.get("plot_rows") or []
+        if not plot_rows:
+            return None
+        df_p = pd.DataFrame(plot_rows)
+        fig = px.line(
+            df_p,
+            x="Thời gian",
+            y="Giá trị",
+            color="Chuỗi",
+            markers=True,
+            title=spec.get("title", "Biểu đồ dự báo xu hướng"),
+            color_discrete_sequence=["#0F172A", "#2563EB", "#059669", "#DC2626", "#D97706", "#7C3AED"]
+        )
+        for tr in fig.data:
+            if "Thực tế" not in str(tr.name):
+                tr.line.dash = "dash" if "Dự báo" in str(tr.name) else "dot"
+                tr.marker.size = 5
+        cutoff_x = spec.get("cutoff_x")
+        if cutoff_x is not None:
+            try:
+                fig.add_shape(
+                    type="line",
+                    x0=cutoff_x,
+                    x1=cutoff_x,
+                    y0=0,
+                    y1=1,
+                    xref="x",
+                    yref="paper",
+                    line=dict(color="#C8102E", width=2, dash="dashdot")
+                )
+            except Exception:
+                pass
+        fig.update_layout(
+            height=height,
+            hovermode="x unified",
+            margin=dict(l=16, r=16, t=50, b=22),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(255,255,255,0.65)",
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+        )
+        return fig
+
+    if ctype == "HorizontalBar":
+        records = spec.get("records") or []
+        x_col = spec.get("x_col")
+        y_col = spec.get("y_col")
+        if not records or not x_col or not y_col:
+            return None
+        df_p = pd.DataFrame(records)
+        if x_col not in df_p.columns or y_col not in df_p.columns:
+            return None
+        df_p[y_col] = pd.to_numeric(df_p[y_col], errors="coerce")
+        df_p = df_p.dropna(subset=[y_col]).sort_values(y_col, ascending=True)
+        fig = px.bar(
+            df_p,
+            x=y_col,
+            y=x_col,
+            orientation="h",
+            title=spec.get("title", "Biểu đồ so sánh"),
+            color_discrete_sequence=[primary_color]
+        )
+        fig.update_layout(
+            height=height,
+            margin=dict(l=16, r=16, t=46, b=18),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(255,255,255,0.65)"
+        )
+        return fig
+
+    return render_plotly_from_chart_spec(spec, primary_color=primary_color, height=height)
+
+
+def _build_chart_spec_from_analysis_item(item: dict, intent_info: dict):
+    recs = item.get("records") or []
+    if not recs:
+        return None
+    df_a = pd.DataFrame(recs)
+    num_cols = df_a.select_dtypes(include="number").columns.tolist()
+    if not num_cols:
+        return None
+    non_num = [c for c in df_a.columns if c not in num_cols]
+    x_c = non_num[0] if non_num else df_a.columns[0]
+    y_c = num_cols[0]
+    x_norm = _strip_vn_accents_low(x_c)
+    if intent_info.get("has_forecast") or any(k in x_norm for k in ["date", "ngay", "thang", "month", "year", "nam", "quarter", "quy"]):
+        c_type = "Line"
+    elif intent_info.get("has_corr") and len(num_cols) >= 2:
+        x_c, y_c, c_type = num_cols[0], num_cols[1], "Scatter"
+    elif len(df_a) > 6 and df_a[x_c].astype(str).str.len().mean() > 12:
+        c_type = "HorizontalBar"
+    else:
+        c_type = "Bar"
+
+    return {
+        "title": item.get("title", f"{y_c} theo {x_c}"),
+        "section": "Tab 8 SQL Chart",
+        "chart_type": c_type,
+        "x_col": x_c,
+        "y_col": y_c,
+        "color_col": None,
+        "records": _clean_records_for_json(df_a, max_rows=25),
+    }
+
+
+def run_tab8_python_architect(
+    question: str,
+    tables: dict,
+    current_history: list,
+    cross_chat_ctx: str,
+    detective_report: dict = None,
+    fallback_reason: str = ""
+) -> dict:
+    if not tables:
+        return {
+            "answer": "Hiện chưa có dữ liệu nào được tải lên. Bạn hãy bấm biểu tượng **📂** ở góc trên bên phải để nạp file Excel/CSV.",
+            "primary_analyses": [],
+            "charts": [],
+            "error": False,
+            "is_vision": False,
+            "used_key": "Python thuần (chưa có dữ liệu)",
+            "mode": "python_fallback",
+            "intent_group": "A",
+        }
+
+    intent = _classify_tab8_intent(question)
+    grp = intent["group"]
+    det = detective_report or run_data_detective_python(tables, "Dữ liệu đang mở")
+    tname, df, x_col, y_col, time_col, metrics, cats, dates, matched_cols = _select_tab8_table_and_cols(question, tables, intent)
+    q_norm = _strip_vn_accents_low(question)
+
+    prefix_note = (
+        f"*ℹ️ Chế độ tự động: Đã chuyển sang phân tích **Python thuần** ({fallback_reason}).*\n\n"
+        if fallback_reason else
+        "*ℹ️ Đang chạy chế độ **Python thuần** (chưa nhập API Key ở khung trên — khi nhập API Key hệ thống sẽ tự ưu tiên gọi API Key trước).*\n\n"
+    )
+
+    # ----------- NHÓM A: TRUY VẤN / XẾP HẠNG / THỐNG KÊ TRỰC TIẾP -----------
+    if grp == "A":
+        work = df.copy()
+        if y_col:
+            work[y_col] = pd.to_numeric(work[y_col], errors="coerce")
+            is_avg = _is_avg_metric(y_col) or ("trung binh" in q_norm)
+            agg_op = "mean" if is_avg else "sum"
+            agg_lbl = "Trung bình" if is_avg else "Tổng"
+            work_v = work.dropna(subset=[y_col])
+            if x_col and x_col != y_col:
+                work_v = work_v.copy()
+                work_v[x_col] = work_v[x_col].fillna("(Trống)").astype(str)
+                df_res = work_v.groupby(x_col, as_index=False)[y_col].agg(agg_op)
+                df_res = df_res.sort_values(y_col, ascending=intent["sort_asc"]).head(intent["top_n"]).reset_index(drop=True)
+                df_res[y_col] = df_res[y_col].round(2)
+                headline = (
+                    f"**Kết quả trực tiếp ({tname}):** {agg_lbl} `{y_col}` theo `{x_col}` "
+                    f"(hiển thị Top {len(df_res)} {'thấp nhất' if intent['sort_asc'] else 'cao nhất'})."
+                )
+            else:
+                val_tot = float(work_v[y_col].mean() if is_avg else work_v[y_col].sum())
+                df_res = pd.DataFrame([{"Chỉ số": f"{agg_lbl} {y_col}", "Giá trị": round(val_tot, 2), "Số dòng hợp lệ": int(len(work_v))}])
+                headline = f"**Kết quả trực tiếp ({tname}):** {agg_lbl} `{y_col}` = **{val_tot:,.2f}** (trên {len(work_v):,} bản ghi hợp lệ)."
+            limit_note = f"- **Lưu ý chỉ số:** Giá trị được tính trực tiếp từ cột `{y_col}` ({agg_lbl}); không tự quy đổi sang doanh thu/lợi nhuận ròng nếu tên cột chưa xác định rõ thuế/phí/hoàn trả."
+        else:
+            work[x_col] = work[x_col].fillna("(Trống)").astype(str)
+            df_res = work[x_col].value_counts().head(intent["top_n"]).reset_index()
+            df_res.columns = [x_col, "Số lượng bản ghi"]
+            headline = f"**Kết quả trực tiếp ({tname}):** Đếm số bản ghi theo `{x_col}` (Top {len(df_res)})."
+            limit_note = f"- **Lưu ý chỉ số:** Bảng `{tname}` không có cột số đo lường phù hợp nên hệ thống thống kê theo số lượng dòng (count)."
+
+        ans_md = "\n".join([
+            prefix_note + headline,
+            "",
+            limit_note,
+            "- **Gợi ý mở rộng:** Bạn có thể hỏi tiếp *\"insights về " + (x_col or "dữ liệu này") + "\"* hoặc *\"dự báo xu hướng\"* để hệ thống xuất kèm biểu đồ phân tích sâu."
+        ])
+        return {
+            "answer": ans_md,
+            "primary_analyses": [{"id": "A1", "title": f"Thống kê nhanh — {tname}", "records": _clean_records_for_json(df_res, 50)}],
+            "charts": [],
+            "error": False,
+            "is_vision": False,
+            "used_key": "Python thuần (Nhóm A)",
+            "mode": "python_fallback",
+            "intent_group": "A",
+        }
+
+    # ----------- NHÓM B & C: BẮT BUỘC BOTH GRAPH + INSIGHTS -----------
+    charts_out = []
+    tables_out = []
+    topic_labels = [TAB8_TOPIC_KEYWORDS[k]["label"] for k in intent["matched_topics"]]
+    topic_str = ", ".join(topic_labels) if topic_labels else "Tổng thể & Xu hướng dữ liệu"
+    fc_res = None
+
+    # 1) Nếu có yêu cầu dự báo / xu hướng & có cột thời gian + chỉ số số học
+    if intent["has_forecast"] and time_col and y_col:
+        fc_res = _tab8_forecast_with_1m_fallback(df, time_col, y_col, cap_key=intent["cap_key"])
+        if fc_res.get("ok"):
+            charts_out.append(fc_res["chart_spec"])
+            tables_out.append({
+                "id": "FC1",
+                "title": f"Ma trận Dự báo 1M/3M/6M — {y_col} theo {time_col}",
+                "records": _clean_records_for_json(fc_res["matrix_df"], 10),
+            })
+
+    # 2) Nếu có yêu cầu tương quan 2 biến số
+    if intent["has_corr"] and len(metrics) >= 2 and not charts_out:
+        m1, m2 = metrics[0], metrics[1]
+        sc_df = df[[m1, m2]].apply(pd.to_numeric, errors="coerce").dropna().head(60)
+        if len(sc_df) >= 3:
+            corr_val = float(sc_df[m1].corr(sc_df[m2]))
+            charts_out.append({
+                "title": f"Tương quan {m1} vs {m2} (r = {corr_val:.2f})",
+                "section": "Tab 8 Correlation",
+                "chart_type": "Scatter",
+                "x_col": m1,
+                "y_col": m2,
+                "color_col": None,
+                "records": _clean_records_for_json(sc_df, 60),
+            })
+
+    # 3) Biểu đồ chính khớp chủ đề / câu hỏi (Bar / HorizontalBar / Line)
+    metric_label = y_col if y_col else "Số lượng bản ghi"
+    agg_op_main = "mean" if (y_col and _is_avg_metric(y_col)) else "sum"
+    agg_vn = "Trung bình" if agg_op_main == "mean" else "Tổng"
+
+    if y_col:
+        w_main = df.copy()
+        w_main[y_col] = pd.to_numeric(w_main[y_col], errors="coerce")
+        w_main = w_main.dropna(subset=[y_col])
+        w_main[x_col] = w_main[x_col].fillna("(Trống)").astype(str)
+        df_agg = w_main.groupby(x_col, as_index=False)[y_col].agg(agg_op_main)
+        if x_col == time_col:
+            df_agg = df_agg.head(24)
+            c_type_main = "Line"
+        else:
+            df_agg = df_agg.sort_values(y_col, ascending=False).head(12)
+            c_type_main = "HorizontalBar" if (len(df_agg) > 5 and df_agg[x_col].astype(str).str.len().mean() > 12) else "Bar"
+        df_agg[y_col] = df_agg[y_col].round(2)
+        chart_y_col = y_col
+    else:
+        w_main = df.copy()
+        w_main[x_col] = w_main[x_col].fillna("(Trống)").astype(str)
+        df_agg = w_main[x_col].value_counts().head(12).reset_index()
+        df_agg.columns = [x_col, "So_luong_ban_ghi"]
+        c_type_main = "Bar"
+        chart_y_col = "So_luong_ban_ghi"
+        agg_vn = "Đếm"
+
+    if not df_agg.empty and not any(c.get("chart_type") == "ForecastLine" and c.get("y_col") == chart_y_col for c in charts_out):
+        main_spec = {
+            "title": f"[{tname}] {agg_vn} {chart_y_col} theo {x_col} ({topic_str})",
+            "section": "Tab 8 Topic Chart",
+            "chart_type": c_type_main,
+            "x_col": x_col,
+            "y_col": chart_y_col,
+            "color_col": None,
+            "records": _clean_records_for_json(df_agg, 24),
+        }
+        charts_out.append(main_spec)
+        tables_out.append({
+            "id": "T1",
+            "title": f"Số liệu biểu đồ: {agg_vn} {chart_y_col} theo {x_col}",
+            "records": _clean_records_for_json(df_agg, 24),
+        })
+
+    # Quét bất thường & pháp y trên biểu đồ vừa tạo
+    forensic_res = detect_issues_forensic_python(charts_out) if charts_out else {"all_issues": [], "per_chart": {}}
+    all_iss = forensic_res.get("all_issues") or []
+    top_iss_title = all_iss[0]["title"] if all_iss else ""
+
+    # Tóm tắt Fact nhanh từ df_agg
+    fact_summary = ""
+    if not df_agg.empty:
+        s_vals = pd.to_numeric(df_agg[chart_y_col], errors="coerce").dropna()
+        if not s_vals.empty:
+            max_i = s_vals.idxmax()
+            min_i = s_vals.idxmin()
+            tot_s = float(s_vals.sum())
+            max_share = (float(df_agg.loc[max_i, chart_y_col]) / tot_s * 100.0) if tot_s != 0 and agg_op_main != "mean" else None
+            share_txt = f" (chiếm {max_share:.1f}% tổng các nhóm hiển thị)" if max_share is not None else ""
+            fact_summary = (
+                f"Nhóm/mốc cao nhất là **`{df_agg.loc[max_i, x_col]}`** = **{float(df_agg.loc[max_i, chart_y_col]):,.2f}**{share_txt}; "
+                f"thấp nhất là **`{df_agg.loc[min_i, x_col]}`** = **{float(df_agg.loc[min_i, chart_y_col]):,.2f}**."
+            )
+
+    dir_note = "càng thấp càng tốt" if _is_negative_direction_col(chart_y_col) else "càng cao càng tốt (tùy bối cảnh chi phí/doanh thu)"
+    missing_notes = _tab8_missing_formula_notes(df)
+
+    lines = [
+        prefix_note + "### 1. Kết luận & Tổng quan nhanh",
+        f"- **Chủ đề nhận diện:** **{topic_str}** (Nhóm **{grp}**) | Bảng dữ liệu: **`{tname}`** ({len(df):,} dòng × {len(df.columns)} cột) | Ngành suy luận: *{det.get('industry', 'Vận hành Kinh doanh')}*.",
+        f"- **Biến phân tích chính:** `{chart_y_col}` *(chiều hướng kỳ vọng: {dir_note})* theo `{x_col}`.",
+        f"- **Điểm nổi bật (Fact):** {fact_summary or 'Đã tổng hợp biểu đồ bên dưới theo đúng biến số liên quan.'}",
+    ]
+    if matched_cols:
+        lines.append(f"- **Các cột khớp chủ đề:** {', '.join(f'`{c}`' for c in matched_cols[:6])}.")
+
+    lines.extend([
+        "",
+        "### 2. Biểu đồ Phù hợp Câu hỏi / Chủ đề",
+        f"- Đã tự động dựng **{len(charts_out)} biểu đồ** ngay bên dưới bám sát đúng biến số của câu hỏi.",
+    ])
+    if fc_res and fc_res.get("ok"):
+        lines.append(f"- **Dự báo kinh tế lượng ({fc_res['freq_label']}):**")
+        for d_m in fc_res.get("diagnostics") or []:
+            lines.append(f"  - {d_m}")
+
+    lines.extend([
+        "",
+        "### 3. Insights Cốt lõi & Điểm Bất thường / Nghịch lý",
+    ])
+    if all_iss:
+        for idx_i, iss in enumerate(all_iss[:3], 1):
+            lines.extend([
+                f"- **Vùng bất thường #{idx_i} [{iss['severity']}] — {iss['title']} (`{iss['pattern']}`):**",
+                f"  - *Fact (Bằng chứng số liệu):* {iss['exact_evidence']}",
+                f"  - *Insight / Hypothesis:* {iss['hypothesis']}",
+                f"  - *Cách kiểm chứng:* {iss['verification_step']}",
+            ])
+    else:
+        lines.append("- **Fact:** Phân bổ hiện tại không phát hiện cú sốc vượt ngưỡng pháp y tự động.")
+        lines.append(f"- **Insight / Hypothesis:** Hiệu suất `{chart_y_col}` tương đối ổn định giữa các nhóm `{x_col}`; cần tách sâu thêm theo thời gian hoặc phân khúc khách hàng để tìm cơ hội tối ưu.")
+
+    if missing_notes:
+        lines.append("- **Chất lượng dữ liệu & Ô trống:**")
+        for mn in missing_notes:
+            lines.append(f"  {mn}")
+
+    if grp == "C" or intent["has_strategy"] or intent["has_forecast"]:
+        lines.append("")
+        lines.append(_build_tab8_strategy_and_feasibility(intent, det, top_iss_title, chart_y_col))
+
+    lines.extend([
+        "",
+        "- **Giới hạn dữ liệu (Limitations):** Các nguyên nhân ở mục Hypothesis chỉ mang tính giả thuyết kiểm chứng từ tương quan quan sát, **không khẳng định quan hệ nhân quả 100%** khi chưa đối chiếu thêm dữ liệu tác nghiệp chi tiết."
+    ])
+
+    return {
+        "answer": "\n".join(lines),
+        "primary_analyses": tables_out,
+        "charts": charts_out,
+        "error": False,
+        "is_vision": False,
+        "used_key": f"Python thuần (Nhóm {grp})",
+        "mode": "python_fallback",
+        "intent_group": grp,
+    }
+
+
+def ask_agent_with_memory(question: str, current_history: list, cross_chat_ctx: str, tables: dict, detective_report: dict = None):
+    intent = _classify_tab8_intent(question)
+    grp = intent["group"]
+
+    # Không có API Key -> chạy Python thuần ngay, không báo lỗi
+    if not has_any_api_key():
+        return run_tab8_python_architect(
+            question, tables, current_history, cross_chat_ctx, detective_report=detective_report
+        )
+
     schema_text = build_schema_description(tables)
     curr_hist = "\n".join(f"{m['role']}: {str(m.get('content', ''))[:320]}" for m in current_history[-8:])
     fence = "`" * 3
 
     prompt_sql = f"""
-You are the BI PIVOT & ANALYST stage of La Roha Agent.
+You are the BI SQL & ANALYSIS planner of La Roha Agent.
+Follow these routing principles:
+- Group A (direct query/ranking/count): produce 1 precise SQLite query answering exactly the requested number/ranking.
+- Group B (topic/ops such as logistics, delivery, payment, region): select the columns matching THAT exact topic (do NOT pick unrelated columns).
+- Group C (insights/anomalies/trends/forecast): produce 1-2 queries suitable for BOTH charting and deep insight extraction (include time dimension if trend/forecast).
+
+INTENT DETECTED: Group {grp} | Topics: {intent['matched_topics']} | Forecast: {intent['has_forecast']}
 USER QUESTION: {question}
 
-CURRENT CHAT CONTEXT (including restored Backup JSON history if any):
+CURRENT CHAT CONTEXT:
 {curr_hist or "(Empty)"}
 
 MEMORY FROM LAST 2 CHATS:
@@ -2069,7 +2933,6 @@ MEMORY FROM LAST 2 CHATS:
 AVAILABLE TABLES & COLUMNS:
 {schema_text}
 
-Create 1 to 2 SQLite SELECT/WITH queries that directly answer the user's request (taking into account follow-up references from current chat or the last 2 chats).
 Wrap column names with spaces, accents, or special characters in double quotes.
 Return ONLY markdown blocks:
 ## A1 | short descriptive table title
@@ -2080,26 +2943,52 @@ SELECT ...
     try:
         raw_sql, used_key = ask_llm(prompt_sql)
     except Exception as e:
-        return {"answer": friendly_error(e, "Truy vấn dữ liệu"), "error": True, "is_vision": False, "primary_analyses": []}
+        return run_tab8_python_architect(
+            question, tables, current_history, cross_chat_ctx,
+            detective_report=detective_report,
+            fallback_reason=friendly_error(e, "API Key")
+        )
 
     plan = _parse_plan(raw_sql, "A", 2)
-    results = []
+    usable = []
     for item in plan:
         df_q, chk = execute_query(item["sql"], tables)
-        results.append({
-            **item,
-            "status": chk["status"],
-            "messages": chk["messages"],
-            "records": df_q.to_dict(orient="records"),
-            "columns": df_q.columns.tolist()
-        })
+        if chk["status"] == "SAFE" and not df_q.empty:
+            usable.append({
+                **item,
+                "status": chk["status"],
+                "messages": chk["messages"],
+                "records": _clean_records_for_json(df_q, 50),
+                "columns": df_q.columns.tolist()
+            })
 
-    usable = [x for x in results if x["status"] == "SAFE" and x["records"]]
-    usable_digest = [{"id": x["id"], "title": x["title"], "rows": x["records"][:15]} for x in usable]
+    # Chuẩn bị biểu đồ bắt buộc cho Nhóm B & C (hoặc dự báo)
+    charts_to_show = []
+    py_support = None
+    if grp in ("B", "C") or intent["has_forecast"]:
+        py_support = run_tab8_python_architect(
+            question, tables, current_history, cross_chat_ctx, detective_report=detective_report
+        )
+        if intent["has_forecast"]:
+            for ch_p in py_support.get("charts") or []:
+                if ch_p.get("chart_type") == "ForecastLine":
+                    charts_to_show.append(ch_p)
+        for item in usable:
+            ch_sql = _build_chart_spec_from_analysis_item(item, intent)
+            if ch_sql:
+                charts_to_show.append(ch_sql)
+        if not charts_to_show:
+            charts_to_show = py_support.get("charts") or []
+        if not usable:
+            usable = py_support.get("primary_analyses") or []
+
+    usable_digest = [{"id": x.get("id"), "title": x.get("title"), "rows": (x.get("records") or [])[:15]} for x in usable]
+    charts_digest = [{"title": c.get("title"), "type": c.get("chart_type"), "x": c.get("x_col"), "y": c.get("y_col")} for c in charts_to_show]
 
     prompt_reply = f"""
-{SENIOR_ANALYST_INSTRUCTIONS}
+{TAB8_ARCHITECT_INSTRUCTIONS}
 
+PHÂN LOẠI Ý ĐỊNH TỪ HỆ THỐNG: Nhóm {grp} | Chủ đề: {intent['matched_topics']} | Hỏi dự báo: {intent['has_forecast']}
 CÂU HỎI HIỆN TẠI: {question}
 NGỮ CẢNH ĐOẠN CHAT HIỆN TẠI:
 {curr_hist or "(Mới bắt đầu)"}
@@ -2108,25 +2997,39 @@ TRÍ NHỚ 2 ĐOẠN CHAT GẦN NHẤT:
 {cross_chat_ctx or "(Không có)"}
 
 KẾT QUẢ SỐ LIỆU TRUY VẤN ĐƯỢC:
-{usable_digest}
+{json.dumps(usable_digest, ensure_ascii=False, default=str)}
 
-Hãy trả lời trực tiếp, mạch lạc, kế thừa tự nhiên ngữ cảnh từ đoạn chat hiện tại (kể cả lịch sử vừa khôi phục từ file JSON) và 2 đoạn chat gần nhất nếu có liên quan.
+BIỂU ĐỒ ĐÃ ĐƯỢC HỆ THỐNG RENDER KÈM TRÊN GIAO DIỆN:
+{json.dumps(charts_digest, ensure_ascii=False, default=str)}
+
+Hãy trả lời bằng tiếng Việt có dấu chuẩn xác, bám chặt đúng số liệu trên (không bịa thêm số), phân tách Fact / Hypothesis / Limitations rõ ràng.
 """
     try:
-        final_ans, _ = ask_llm(prompt_reply)
-    except Exception:
-        if usable:
-            final_ans = f"Đã trích xuất thành công **{len(usable)} bảng dữ liệu** theo yêu cầu của bạn."
-        else:
-            final_ans = "Chưa trích xuất được bảng số liệu phù hợp. Bạn hãy nêu rõ tên cột cần phân tích nhé."
+        final_ans, used_key_reply = ask_llm(prompt_reply)
+        return {
+            "answer": final_ans,
+            "primary_analyses": usable,
+            "charts": charts_to_show,
+            "error": False,
+            "is_vision": False,
+            "used_key": used_key_reply or used_key,
+            "mode": "api",
+            "intent_group": grp,
+        }
+    except Exception as e:
+        py_fb = py_support or run_tab8_python_architect(
+            question, tables, current_history, cross_chat_ctx,
+            detective_report=detective_report,
+            fallback_reason=friendly_error(e, "API Key")
+        )
+        if usable and not py_fb.get("primary_analyses"):
+            py_fb["primary_analyses"] = usable
+        if charts_to_show and not py_fb.get("charts"):
+            py_fb["charts"] = charts_to_show
+        if not py_fb["answer"].startswith("*ℹ️ Chế độ tự động:"):
+            py_fb["answer"] = f"*ℹ️ Chế độ tự động: Đã chuyển sang phân tích **Python thuần** ({friendly_error(e, 'API Key')}).*\n\n" + py_fb["answer"]
+        return py_fb
 
-    return {
-        "answer": final_ans,
-        "primary_analyses": usable,
-        "error": False,
-        "is_vision": False,
-        "used_key": used_key
-    }
 
 
 # ==============================================================================
