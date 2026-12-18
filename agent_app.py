@@ -221,6 +221,170 @@ if "theme_primary_hex" not in st.session_state:
 
 PALETTE = compute_theme_palette(st.session_state["theme_primary_hex"])
 def inject_global_css():
+    p = PALETTE
+    r, g, b = p["primary_rgb"]
+    st.markdown(
+        f"""
+        <style>
+        /* Nền toàn trang & Header động theo màu đã chọn (chuyển từ trắng sang sắc thái màu chọn) */
+        [data-testid="stAppViewContainer"] {{
+            background: linear-gradient(160deg, {p['bg_main']} 0%, {p['light']} 100%) !important;
+            transition: background 0.35s ease !important;
+        }}
+        [data-testid="stHeader"] {{
+            background: rgba({r}, {g}, {b}, 0.06) !important;
+            backdrop-filter: blur(8px);
+        }}
+        [data-testid="stBottom"], [data-testid="stBottom"] > div {{
+            background: transparent !important;
+        }}
+
+        /* Sidebar sang trọng & chuyển sắc theo màu chủ đạo */
+        section[data-testid="stSidebar"] > div {{
+            background: linear-gradient(180deg, {p['bg_sidebar_top']} 0%, {p['bg_sidebar_bot']} 100%) !important;
+            border-right: 1.5px solid {p['border_tint']} !important;
+            transition: background 0.35s ease !important;
+        }}
+
+        /* Khung container / expander / bảng / input đồng bộ màu */
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background: {p['bg_card']} !important;
+            border: 1px solid {p['border_tint']} !important;
+            border-radius: 14px !important;
+            box-shadow: 0 3px 12px {p['shadow_tint']} !important;
+        }}
+        div[data-testid="stExpander"] {{
+            background: {p['bg_card']} !important;
+            border: 1px solid {p['border_tint']} !important;
+            border-radius: 12px !important;
+        }}
+        div[data-baseweb="select"] > div,
+        div[data-baseweb="input"] > div,
+        div[data-testid="stTextInput"] input,
+        div[data-testid="stNumberInput"] input,
+        div[data-testid="stChatInput"] > div {{
+            background-color: {p['bg_input']} !important;
+            border-color: {p['border_tint']} !important;
+        }}
+
+        /* Thanh Tabs đồng bộ màu chủ đạo */
+        button[data-baseweb="tab"] {{
+            border-radius: 8px 8px 0 0 !important;
+            font-weight: 700 !important;
+        }}
+        button[data-baseweb="tab"][aria-selected="true"] {{
+            color: {p['accent_text']} !important;
+            background: rgba({r}, {g}, {b}, 0.12) !important;
+        }}
+        div[data-baseweb="tab-highlight"] {{
+            background-color: {p['primary']} !important;
+            height: 3px !important;
+        }}
+
+        /* Nút Primary toàn ứng dụng chuyển theo màu đã chọn */
+        button[kind="primary"] {{
+            background: linear-gradient(135deg, {p['primary']} 0%, {p['dark']} 100%) !important;
+            border: 1px solid {p['dark']} !important;
+            color: {p['text_on_primary']} !important;
+            font-weight: 700 !important;
+            box-shadow: 0 3px 10px {p['shadow_tint']} !important;
+            transition: all 0.2s ease !important;
+        }}
+        button[kind="primary"]:hover {{
+            filter: brightness(1.06);
+            transform: translateY(-1px);
+        }}
+        button[kind="secondary"] {{
+            background: {p['bg_card']} !important;
+            border: 1px solid {p['border_tint']} !important;
+            color: {p['accent_text']} !important;
+        }}
+        button[kind="secondary"]:hover {{
+            background: {p['light']} !important;
+            border-color: {p['primary']} !important;
+        }}
+
+        .sb-brand-card {{
+            background: linear-gradient(135deg, {p['light']} 0%, {p['bg_card']} 100%);
+            border: 1.5px solid {p['border_tint']};
+            border-left: 5px solid {p['primary']};
+            border-radius: 14px;
+            padding: 12px 12px;
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            box-shadow: 0 4px 12px {p['shadow_tint']};
+            margin-bottom: 10px;
+        }}
+        .sb-brand-card img {{
+            width: 42px;
+            height: 46px;
+            object-fit: contain;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.14));
+        }}
+        .sb-brand-name {{
+            font-size: 1.12rem;
+            font-weight: 900;
+            color: {p['accent_text']};
+            line-height: 1.15;
+        }}
+        .sb-brand-sub {{
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: {p['accent_text']};
+            opacity: 0.85;
+            margin-top: 2px;
+        }}
+        .sb-status-pill {{
+            display: inline-block;
+            margin-top: 4px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: {p['text_on_primary']};
+            background: {p['primary']};
+            border: 1px solid {p['dark']};
+            padding: 1px 8px;
+            border-radius: 999px;
+        }}
+
+        .sb-pulse-card {{
+            background: {p['bg_card']};
+            border: 1px solid {p['border_tint']};
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin: 8px 0 10px 0;
+            box-shadow: 0 2px 6px {p['shadow_tint']};
+        }}
+        .sb-pulse-row {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+            color: #1E293B;
+            padding: 3px 0;
+        }}
+        .sb-pulse-badge {{
+            font-weight: 700;
+            color: {p['accent_text']};
+            background: {p['light']};
+            border: 1px solid {p['border_tint']};
+            padding: 1px 7px;
+            border-radius: 6px;
+            font-size: 0.73rem;
+        }}
+
+        .sb-footer-card {{
+            margin-top: 18px;
+            background: linear-gradient(90deg, {p['dark']} 0%, {p['primary']} 100%);
+            color: {p['text_on_primary']};
+            border-radius: 10px;
+            padding: 9px 12px;
+            text-align: center;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            box-shadow: 0 3px 10px {p['shadow_tint']};
+        }}
 
 
 # ---------- GIAO DIỆN NÂNG CẤP (UI POLISH) ----------
