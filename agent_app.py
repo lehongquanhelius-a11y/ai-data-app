@@ -4731,15 +4731,16 @@ primary_color = PALETTE["primary"]
 # ---------- 9 TABS NGHIỆP VỤ HOÀN CHỈNH ---------------------------------------
 # ==============================================================================
 tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
-    "📋 1. Dữ liệu & Sơ bộ",
-    "📊 2. Visualize graph",
+    "📊 1. Dữ liệu",
+    "📈 2. Biểu đồ",
     "🎛️ 3. Dashboard",
     "⚠️ 4. Issues",
-    "🧠 5. Customer Insights",
+    "🧠 5. Insights",
     "🎯 6. Chiến lược",
-    "📄 7. Xuất Word / PDF",
-    "🤖 8. Chat với La Roha Agent",
-    "🔮 9. Dự báo xu hướng"
+    "📄 7. Xuất file",
+    "💬 8. Chat AI",
+    "🔮 9. Dự báo",
+
 ])
 
 # ==============================================================================
