@@ -490,7 +490,7 @@ _UI_POLISH_CSS = (
 )
 st.markdown(_UI_POLISH_CSS, unsafe_allow_html=True)
 
-    )
+    
 
 
 inject_global_css()
