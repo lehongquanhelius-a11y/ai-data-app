@@ -385,6 +385,13 @@ def inject_global_css():
             letter-spacing: 0.3px;
             box-shadow: 0 3px 10px {p['shadow_tint']};
         }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+inject_global_css()
+
 
 
 # ---------- GIAO DIỆN NÂNG CẤP (UI POLISH) ----------
