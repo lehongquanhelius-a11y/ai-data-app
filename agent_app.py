@@ -222,315 +222,274 @@ if "theme_primary_hex" not in st.session_state:
 PALETTE = compute_theme_palette(st.session_state["theme_primary_hex"])
 
 
-def inject_global_css():
-    p = PALETTE
-    r, g, b = p["primary_rgb"]
-    st.markdown(
-        f"""
-        <style>
-        /* Nền toàn trang & Header động theo màu đã chọn (chuyển từ trắng sang sắc thái màu chọn) */
-        [data-testid="stAppViewContainer"] {{
-            background: linear-gradient(160deg, {p['bg_main']} 0%, {p['light']} 100%) !important;
-            transition: background 0.35s ease !important;
-        }}
-        [data-testid="stHeader"] {{
-            background: rgba({r}, {g}, {b}, 0.06) !important;
-            backdrop-filter: blur(8px);
-        }}
-        [data-testid="stBottom"], [data-testid="stBottom"] > div {{
-            background: transparent !important;
-        }}
+# ---------- GIAO DIỆN NÂNG CẤP (UI POLISH) ----------
+def _polish_hex_to_rgb(hex_str: str):
+    h = str(hex_str or "#C8102E").strip().lstrip("#")
+    if len(h) != 6:
+        h = "C8102E"
+    try:
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    except Exception:
+        return 200, 16, 46
 
-        /* Sidebar sang trọng & chuyển sắc theo màu chủ đạo */
-        section[data-testid="stSidebar"] > div {{
-            background: linear-gradient(180deg, {p['bg_sidebar_top']} 0%, {p['bg_sidebar_bot']} 100%) !important;
-            border-right: 1.5px solid {p['border_tint']} !important;
-            transition: background 0.35s ease !important;
-        }}
+_p_hex = primary_color if "primary_color" in locals() else "#C8102E"
+_r, _g, _b = _polish_hex_to_rgb(_p_hex)
+_p_dark = f"#{int(_r * 0.68):02x}{int(_g * 0.68):02x}{int(_b * 0.68):02x}"
+_p_mid = f"#{int(_r * 0.85):02x}{int(_g * 0.85):02x}{int(_b * 0.85):02x}"
 
-        /* Khung container / expander / bảng / input đồng bộ màu */
-        div[data-testid="stVerticalBlockBorderWrapper"] {{
-            background: {p['bg_card']} !important;
-            border: 1px solid {p['border_tint']} !important;
-            border-radius: 14px !important;
-            box-shadow: 0 3px 12px {p['shadow_tint']} !important;
-        }}
-        div[data-testid="stExpander"] {{
-            background: {p['bg_card']} !important;
-            border: 1px solid {p['border_tint']} !important;
-            border-radius: 12px !important;
-        }}
-        div[data-baseweb="select"] > div,
-        div[data-baseweb="input"] > div,
-        div[data-testid="stTextInput"] input,
-        div[data-testid="stNumberInput"] input,
-        div[data-testid="stChatInput"] > div {{
-            background-color: {p['bg_input']} !important;
-            border-color: {p['border_tint']} !important;
-        }}
+_UI_POLISH_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
 
-        /* Thanh Tabs đồng bộ màu chủ đạo */
-        button[data-baseweb="tab"] {{
-            border-radius: 8px 8px 0 0 !important;
-            font-weight: 700 !important;
-        }}
-        button[data-baseweb="tab"][aria-selected="true"] {{
-            color: {p['accent_text']} !important;
-            background: rgba({r}, {g}, {b}, 0.12) !important;
-        }}
-        div[data-baseweb="tab-highlight"] {{
-            background-color: {p['primary']} !important;
-            height: 3px !important;
-        }}
+/* 1. Font tiếng Việt sạch sẽ (không đè lên icon Material của Streamlit) */
+html, body, .stApp,
+.stApp p, .stApp li, .stApp label,
+.stApp h1, .stApp h2, .stApp h3, .stApp h4,
+.stApp [data-baseweb="tab"], .stApp input, .stApp textarea {
+    font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
 
-        /* Nút Primary toàn ứng dụng chuyển theo màu đã chọn */
-        button[kind="primary"] {{
-            background: linear-gradient(135deg, {p['primary']} 0%, {p['dark']} 100%) !important;
-            border: 1px solid {p['dark']} !important;
-            color: {p['text_on_primary']} !important;
-            font-weight: 700 !important;
-            box-shadow: 0 3px 10px {p['shadow_tint']} !important;
-            transition: all 0.2s ease !important;
-        }}
-        button[kind="primary"]:hover {{
-            filter: brightness(1.06);
-            transform: translateY(-1px);
-        }}
-        button[kind="secondary"] {{
-            background: {p['bg_card']} !important;
-            border: 1px solid {p['border_tint']} !important;
-            color: {p['accent_text']} !important;
-        }}
-        button[kind="secondary"]:hover {{
-            background: {p['light']} !important;
-            border-color: {p['primary']} !important;
-        }}
+/* 2. Canh lề thoáng, chống cắt mép trái/phải */
+.block-container {
+    padding: 1.5rem 2.2rem 3.2rem 2.2rem !important;
+    max-width: 1420px !important;
+}
 
-        .sb-brand-card {{
-            background: linear-gradient(135deg, {p['light']} 0%, {p['bg_card']} 100%);
-            border: 1.5px solid {p['border_tint']};
-            border-left: 5px solid {p['primary']};
-            border-radius: 14px;
-            padding: 12px 12px;
-            display: flex;
-            align-items: center;
-            gap: 11px;
-            box-shadow: 0 4px 12px {p['shadow_tint']};
-            margin-bottom: 10px;
-        }}
-        .sb-brand-card img {{
-            width: 42px;
-            height: 46px;
-            object-fit: contain;
-            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.14));
-        }}
-        .sb-brand-name {{
-            font-size: 1.12rem;
-            font-weight: 900;
-            color: {p['accent_text']};
-            line-height: 1.15;
-        }}
-        .sb-brand-sub {{
-            font-size: 0.76rem;
-            font-weight: 700;
-            color: {p['accent_text']};
-            opacity: 0.85;
-            margin-top: 2px;
-        }}
-        .sb-status-pill {{
-            display: inline-block;
-            margin-top: 4px;
-            font-size: 0.68rem;
-            font-weight: 700;
-            color: {p['text_on_primary']};
-            background: {p['primary']};
-            border: 1px solid {p['dark']};
-            padding: 1px 8px;
-            border-radius: 999px;
-        }}
+/* 3. Hai nút popover góc trên phải (📂, 💾) */
+[data-testid="stPopover"] > button,
+button[data-testid="stPopoverButton"] {
+    background: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid __PRIMARY_BORDER__ !important;
+    border-radius: 12px !important;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06) !important;
+    padding: 0.45rem 0.9rem !important;
+    transition: all 0.2s ease !important;
+}
+[data-testid="stPopover"] > button:hover,
+button[data-testid="stPopoverButton"]:hover {
+    border-color: __PRIMARY__ !important;
+    box-shadow: 0 6px 16px __PRIMARY_SOFT_SHADOW__ !important;
+    transform: translateY(-1px);
+}
 
-        .sb-pulse-card {{
-            background: {p['bg_card']};
-            border: 1px solid {p['border_tint']};
-            border-radius: 12px;
-            padding: 10px 12px;
-            margin: 8px 0 10px 0;
-            box-shadow: 0 2px 6px {p['shadow_tint']};
-        }}
-        .sb-pulse-row {{
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.78rem;
-            color: #1E293B;
-            padding: 3px 0;
-        }}
-        .sb-pulse-badge {{
-            font-weight: 700;
-            color: {p['accent_text']};
-            background: {p['light']};
-            border: 1px solid {p['border_tint']};
-            padding: 1px 7px;
-            border-radius: 6px;
-            font-size: 0.73rem;
-        }}
+/* 4. Thanh TAB CHÍNH (dạng pill dock, tự xuống dòng nhẹ nhàng để KHÔNG bị mất Tab 1) */
+.stTabs [data-baseweb="tab-list"] {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    overflow: visible !important;
+    background: rgba(255, 255, 255, 0.9) !important;
+    backdrop-filter: blur(8px);
+    padding: 6px !important;
+    border-radius: 16px !important;
+    border: 1px solid __PRIMARY_BORDER__ !important;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05) !important;
+    margin-bottom: 14px !important;
+}
+.stTabs [data-baseweb="tab-highlight"],
+.stTabs [data-baseweb="tab-border"] {
+    display: none !important;
+}
+.stTabs [data-baseweb="tab"] {
+    height: auto !important;
+    padding: 8px 14px !important;
+    margin: 0 !important;
+    border-radius: 11px !important;
+    border: 1px solid transparent !important;
+    background: transparent !important;
+    color: #334155 !important;
+    font-size: 0.88rem !important;
+    font-weight: 500 !important;
+    white-space: nowrap !important;
+    transition: all 0.18s ease !important;
+}
+.stTabs [data-baseweb="tab"]:hover {
+    background: __PRIMARY_SOFT__ !important;
+    color: __PRIMARY__ !important;
+}
+.stTabs [data-baseweb="tab"]:hover p {
+    color: __PRIMARY__ !important;
+}
+.stTabs [data-baseweb="tab"][aria-selected="true"] {
+    background: linear-gradient(135deg, __PRIMARY__ 0%, __PRIMARY_DARK__ 100%) !important;
+    box-shadow: 0 4px 14px __PRIMARY_SHADOW__ !important;
+    color: #FFFFFF !important;
+    font-weight: 700 !important;
+}
+.stTabs [data-baseweb="tab"][aria-selected="true"] p,
+.stTabs [data-baseweb="tab"][aria-selected="true"] span {
+    color: #FFFFFF !important;
+    font-weight: 700 !important;
+}
 
-        .sb-footer-card {{
-            margin-top: 18px;
-            background: linear-gradient(90deg, {p['dark']} 0%, {p['primary']} 100%);
-            color: {p['text_on_primary']};
-            border-radius: 10px;
-            padding: 9px 12px;
-            text-align: center;
-            font-size: 0.75rem;
-            font-weight: 700;
-            letter-spacing: 0.3px;
-            box-shadow: 0 3px 10px {p['shadow_tint']};
-        }}
+/* 5. TAB CON BÊN TRONG KHUNG TRẢ LỜI TAB 8 (Tổng quan | Insights | Chiến lược) */
+[data-testid="stChatMessage"] .stTabs [data-baseweb="tab-list"] {
+    display: inline-flex !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+    flex-wrap: wrap !important;
+    background: #F1F5F9 !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 12px !important;
+    padding: 4px !important;
+    gap: 4px !important;
+    box-shadow: none !important;
+    margin-bottom: 12px !important;
+}
+[data-testid="stChatMessage"] .stTabs [data-baseweb="tab"] {
+    padding: 6px 14px !important;
+    border-radius: 8px !important;
+    font-size: 0.85rem !important;
+    color: #475569 !important;
+}
+[data-testid="stChatMessage"] .stTabs [data-baseweb="tab"][aria-selected="true"] {
+    background: #FFFFFF !important;
+    color: __PRIMARY__ !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
+    border: 1px solid __PRIMARY_BORDER__ !important;
+}
+[data-testid="stChatMessage"] .stTabs [data-baseweb="tab"][aria-selected="true"] p,
+[data-testid="stChatMessage"] .stTabs [data-baseweb="tab"][aria-selected="true"] span {
+    color: __PRIMARY__ !important;
+    font-weight: 700 !important;
+}
 
-        /* Header thương hiệu La Roha Agent */
-        .laroha-header-wrap {{
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            padding: 6px 0 4px 0;
-        }}
-        .laroha-header-logo {{
-            width: 58px;
-            height: 64px;
-            object-fit: contain;
-            filter: drop-shadow(0 3px 6px rgba(0,0,0,0.16));
-        }}
-        .laroha-header-title {{
-            font-size: 2.05rem;
-            font-weight: 800;
-            color: {p['accent_text']};
-            line-height: 1.15;
-            margin: 0;
-        }}
-        .laroha-header-sub {{
-            font-size: 0.92rem;
-            font-weight: 600;
-            color: #334155;
-            margin-top: 2px;
-        }}
+/* 6. Khung trả lời chat (User & Assistant) */
+[data-testid="stChatMessage"] {
+    background: #FFFFFF !important;
+    border: 1px solid #E8ECF2 !important;
+    border-left: 4px solid __PRIMARY__ !important;
+    border-radius: 16px !important;
+    padding: 18px 22px !important;
+    margin-bottom: 14px !important;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05) !important;
+}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+    background: linear-gradient(135deg, __PRIMARY_SOFT__ 0%, #FFFFFF 100%) !important;
+    border: 1px solid __PRIMARY_BORDER__ !important;
+    border-left: 4px solid __PRIMARY_MID__ !important;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.035) !important;
+}
+[data-testid="stChatMessage"] h3 {
+    color: #0F172A !important;
+    font-size: 1.05rem !important;
+    font-weight: 700 !important;
+    margin-top: 0.4rem !important;
+    margin-bottom: 0.5rem !important;
+}
+[data-testid="stChatMessage"] h4 {
+    color: __PRIMARY_DARK__ !important;
+    font-size: 0.96rem !important;
+    font-weight: 700 !important;
+    margin-top: 0.85rem !important;
+}
+[data-testid="stChatMessage"] li {
+    line-height: 1.6 !important;
+    margin-bottom: 0.25rem !important;
+}
 
-        /* Banner phân khu */
-        .section-banner {{
-            background: linear-gradient(90deg, {p['primary']} 0%, {p['dark']} 100%);
-            color: {p['text_on_primary']};
-            padding: 10px 16px;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 1.02rem;
-            margin-bottom: 12px;
-            box-shadow: 0 2px 8px {p['shadow_tint']};
-        }}
+/* Bảng Markdown trong khung Chiến lược */
+[data-testid="stChatMessage"] table {
+    width: 100% !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 10px !important;
+    overflow: hidden !important;
+    margin-top: 8px !important;
+    font-size: 0.86rem !important;
+}
+[data-testid="stChatMessage"] th {
+    background: __PRIMARY_SOFT__ !important;
+    color: __PRIMARY_DARK__ !important;
+    font-weight: 700 !important;
+    padding: 9px 12px !important;
+    border-bottom: 1px solid __PRIMARY_BORDER__ !important;
+}
+[data-testid="stChatMessage"] td {
+    padding: 8px 12px !important;
+    border-bottom: 1px solid #F1F5F9 !important;
+}
+[data-testid="stChatMessage"] tr:last-child td {
+    border-bottom: none !important;
+}
+[data-testid="stChatMessage"] tbody tr:hover {
+    background: #F8FAFC !important;
+}
 
-        /* KPI Cards */
-        .pbi-kpi-card {{
-            background: linear-gradient(135deg, {p['light']} 0%, {p['bg_card']} 100%);
-            border-left: 5px solid {p['primary']};
-            border-top: 1px solid {p['border_tint']};
-            border-right: 1px solid {p['border_tint']};
-            border-bottom: 1px solid {p['border_tint']};
-            border-radius: 10px;
-            padding: 12px 14px;
-            box-shadow: 0 2px 8px {p['shadow_tint']};
-        }}
-        .pbi-kpi-title {{
-            font-size: 0.80rem;
-            font-weight: 700;
-            color: #334155;
-            margin-bottom: 4px;
-        }}
-        .pbi-kpi-value {{
-            font-size: 1.38rem;
-            font-weight: 800;
-            color: {p['accent_text']};
-            line-height: 1.2;
-        }}
-        .pbi-kpi-sub {{
-            font-size: 0.76rem;
-            color: #475569;
-            margin-top: 4px;
-        }}
+/* 7. Card viền chứa từng cặp Biểu đồ + Insight */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 14px !important;
+    padding: 16px 18px !important;
+    margin-bottom: 14px !important;
+    box-shadow: 0 3px 14px rgba(15, 23, 42, 0.04) !important;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease !important;
+}
+[data-testid="stVerticalBlockBorderWrapper"]:hover {
+    border-color: __PRIMARY_BORDER__ !important;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08) !important;
+}
 
-        /* Thẻ Pháp y Dữ liệu & Issues */
-        .forensic-audit-bar {{
-            background: {p['bg_card']};
-            border: 1px solid {p['border_tint']};
-            border-left: 5px solid {p['primary']};
-            border-radius: 9px;
-            padding: 9px 13px;
-            margin-bottom: 10px;
-            font-size: 0.86rem;
-            color: #1E293B;
-        }}
-        .forensic-issue-box {{
-            border-radius: 10px;
-            padding: 12px 14px;
-            margin-bottom: 10px;
-            border: 1px solid #E2E8F0;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
-        }}
-        .forensic-critical {{
-            background: linear-gradient(180deg, #FEF2F2 0%, #FFFBFB 100%);
-            border-left: 5px solid #DC2626;
-        }}
-        .forensic-high {{
-            background: linear-gradient(180deg, #FFF7ED 0%, #FFFDFB 100%);
-            border-left: 5px solid #EA580C;
-        }}
-        .forensic-medium {{
-            background: linear-gradient(180deg, #FEFCE8 0%, #FEFDF8 100%);
-            border-left: 5px solid #CA8A04;
-        }}
-        .forensic-fp-box {{
-            background: #F5F3FF;
-            border: 1px dashed #8B5CF6;
-            border-left: 5px solid #7C3AED;
-            border-radius: 9px;
-            padding: 10px 13px;
-            margin-top: 8px;
-            font-size: 0.86rem;
-            color: #3B0764;
-        }}
-        .forensic-takeaway-box {{
-            background: #ECFDF5;
-            border: 1px solid #6EE7B7;
-            border-left: 5px solid #059669;
-            border-radius: 9px;
-            padding: 10px 13px;
-            margin-top: 8px;
-            font-size: 0.88rem;
-            color: #064E3B;
-        }}
+/* 8. Hộp thông báo st.warning / st.info / st.success / st.error */
+[data-testid="stAlert"], [data-testid="stNotification"] {
+    border-radius: 12px !important;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.05) !important;
+    border: 1px solid rgba(15, 23, 42, 0.06) !important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) {
+    border-left: 5px solid #F59E0B !important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]) {
+    border-left: 5px solid #3B82F6 !important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) {
+    border-left: 5px solid #10B981 !important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentError"]) {
+    border-left: 5px solid #EF4444 !important;
+}
 
-        /* Khung xem trước báo cáo chuẩn doanh nghiệp */
-        .report-preview-sheet {{
-            position: relative;
-            background: {p['bg_card']};
-            border: 1px solid {p['border_tint']};
-            border-top: 6px solid {p['primary']};
-            border-radius: 12px;
-            padding: 26px 28px;
-            box-shadow: 0 6px 22px {p['shadow_tint']};
-            overflow: hidden;
-        }}
-        .report-preview-watermark {{
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 310px;
-            opacity: 0.075;
-            pointer-events: none;
-            z-index: 0;
-        }}
-        </style>
-        """,
-        unsafe_allow_html=True
+/* 9. Banner tiêu đề các tab (thay cho thanh đỏ phẳng) */
+.la-roha-banner {
+    background: linear-gradient(120deg, __PRIMARY_DARK__ 0%, __PRIMARY__ 58%, __PRIMARY_MID__ 100%);
+    color: #FFFFFF;
+    padding: 15px 22px;
+    border-radius: 14px;
+    font-weight: 700;
+    font-size: 1rem;
+    letter-spacing: 0.3px;
+    margin: 6px 0 12px 0;
+    box-shadow: 0 6px 20px __PRIMARY_SHADOW__;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+/* 10. Khung bảng dữ liệu & ô nhập chat */
+[data-testid="stDataFrame"] {
+    border-radius: 12px !important;
+    overflow: hidden !important;
+    border: 1px solid #E2E8F0 !important;
+}
+[data-testid="stChatInput"] {
+    border-radius: 16px !important;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06) !important;
+}
+</style>
+"""
+
+_UI_POLISH_CSS = (
+    _UI_POLISH_CSS
+    .replace("__PRIMARY__", _p_hex)
+    .replace("__PRIMARY_DARK__", _p_dark)
+    .replace("__PRIMARY_MID__", _p_mid)
+    .replace("__PRIMARY_SOFT__", f"rgba({_r}, {_g}, {_b}, 0.08)")
+    .replace("__PRIMARY_BORDER__", f"rgba({_r}, {_g}, {_b}, 0.18)")
+    .replace("__PRIMARY_SHADOW__", f"rgba({_r}, {_g}, {_b}, 0.24)")
+    .replace("__PRIMARY_SOFT_SHADOW__", f"rgba({_r}, {_g}, {_b}, 0.15)")
+)
+st.markdown(_UI_POLISH_CSS, unsafe_allow_html=True)
+
     )
 
 
