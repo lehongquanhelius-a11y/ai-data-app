@@ -220,7 +220,7 @@ if "theme_primary_hex" not in st.session_state:
     st.session_state["theme_primary_hex"] = "#C8102E"
 
 PALETTE = compute_theme_palette(st.session_state["theme_primary_hex"])
-inject_global_css()
+def inject_global_css():
 
 
 # ---------- GIAO DIỆN NÂNG CẤP (UI POLISH) ----------
