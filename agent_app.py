@@ -6087,7 +6087,7 @@ with tab8:
 
     st.markdown("---")
 
-        for msg_idx, m in enumerate(history):
+    for msg_idx, m in enumerate(history):
         with st.chat_message(m["role"]):
             if m.get("image"):
                 try:
