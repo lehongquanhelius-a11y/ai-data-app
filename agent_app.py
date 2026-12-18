@@ -6087,21 +6087,101 @@ with tab8:
 
     st.markdown("---")
 
-    for m in history:
+        for msg_idx, m in enumerate(history):
         with st.chat_message(m["role"]):
             if m.get("image"):
                 try:
                     st.image(base64.b64decode(m["image"]), width=380)
                 except Exception:
                     pass
-            st.markdown(m.get("content", ""))
+
             res_obj = m.get("result")
-            if isinstance(res_obj, dict):
-                for item in res_obj.get("primary_analyses") or []:
-                    df_item = pd.DataFrame(item.get("records") or [])
-                    if not df_item.empty:
-                        st.markdown(f"**{item.get('id', '')} — {item.get('title', '')}**")
-                        st.dataframe(df_item, use_container_width=True, hide_index=True)
+            if m["role"] == "assistant" and isinstance(res_obj, dict):
+                if res_obj.get("used_key"):
+                    if res_obj.get("mode") == "python_fallback":
+                        st.caption(f"🐍 Nguồn trả lời: {res_obj.get('used_key')}")
+                    elif res_obj.get("mode") == "api":
+                        st.caption(f"✨ Nguồn trả lời: API Key — `{res_obj.get('used_key')}`")
+
+                # Chuẩn bị dữ liệu 3 tab nhỏ (tương thích cả lịch sử chat cũ từ Backup JSON)
+                ov_md = res_obj.get("overview_md") or m.get("content", "")
+                insight_pairs = res_obj.get("insight_pairs")
+                if insight_pairs is None:
+                    old_charts = res_obj.get("charts") or []
+                    insight_pairs = [
+                        {"title": c.get("title", f"Biểu đồ #{i+1}"), "chart": c, "table_records": c.get("records") or [], "insight_md": ""}
+                        for i, c in enumerate(old_charts)
+                    ]
+                st_md = res_obj.get("strategy_md") or "_Chưa có đề xuất chiến lược riêng cho phản hồi cũ này._"
+
+                tab_ov, tab_ins, tab_st = st.tabs([
+                    "📊 Tổng quan",
+                    f"🧠 Insights ({len(insight_pairs)})",
+                    "🎯 Chiến lược"
+                ])
+
+                with tab_ov:
+                    st.markdown(ov_md)
+                    for item in res_obj.get("primary_analyses") or []:
+                        df_item = pd.DataFrame(item.get("records") or [])
+                        if not df_item.empty:
+                            st.markdown(f"**{item.get('id', '')} — {item.get('title', '')}**")
+                            st.dataframe(df_item, use_container_width=True, hide_index=True)
+
+                with tab_ins:
+                    if not insight_pairs:
+                        st.info("Phản hồi này không có cặp biểu đồ + insight phù hợp (hãy thử hỏi về *insights*, *xu hướng*, *dự báo*, hoặc tên chủ đề cụ thể).")
+                    else:
+                        lbl_key = f"tab8_show_nums_{st.session_state.current_chat_id}_{msg_idx}"
+                        if hasattr(st, "toggle"):
+                            show_chart_data = st.toggle(
+                                "🔢 Bật / tắt số liệu biểu đồ (nhãn số & bảng)",
+                                value=True,
+                                key=lbl_key
+                            )
+                        else:
+                            show_chart_data = st.checkbox(
+                                "🔢 Bật / tắt số liệu biểu đồ (nhãn số & bảng)",
+                                value=True,
+                                key=lbl_key
+                            )
+
+                        for p_idx, pair in enumerate(insight_pairs, 1):
+                            with st.container(border=True):
+                                ch_spec = pair.get("chart")
+                                if ch_spec:
+                                    try:
+                                        fig_chat = render_tab8_chart_spec(
+                                            ch_spec,
+                                            primary_color=primary_color,
+                                            height=380,
+                                            show_labels=show_chart_data
+                                        )
+                                        if fig_chat is not None:
+                                            st.plotly_chart(
+                                                fig_chat,
+                                                use_container_width=True,
+                                                config={"displaylogo": False},
+                                                key=f"tab8_ch_{st.session_state.current_chat_id}_{msg_idx}_p{p_idx}_{'on' if show_chart_data else 'off'}"
+                                            )
+                                        else:
+                                            st.warning(f"⚠️ Không dựng được biểu đồ #{p_idx}: {ch_spec.get('title', '')}")
+                                    except Exception as ch_err:
+                                        st.warning(f"⚠️ Lỗi vẽ biểu đồ #{p_idx}: {ch_err}")
+
+                                if show_chart_data:
+                                    tbl_recs = pair.get("table_records") or (ch_spec.get("records") if ch_spec else []) or []
+                                    if tbl_recs:
+                                        st.dataframe(pd.DataFrame(tbl_recs), use_container_width=True, hide_index=True)
+
+                                if pair.get("insight_md"):
+                                    st.markdown(pair["insight_md"])
+
+                with tab_st:
+                    st.markdown(st_md)
+            else:
+                st.markdown(m.get("content", ""))
+
 
     uploaded_chart_img = st.file_uploader("🖼️ Kéo thả ảnh biểu đồ vào đây để AI phân tích:", type=["png", "jpg", "jpeg"], key="tab8_chart_img")
     question = st.chat_input("Nhập câu hỏi tiếp nối đoạn chat hiện tại hoặc liên hệ 2 đoạn chat trước...")
