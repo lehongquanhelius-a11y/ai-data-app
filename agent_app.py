@@ -4898,6 +4898,81 @@ if pivots_store_key not in st.session_state:
 
 detective_report = run_data_detective_python(active_tables, dataset_label)
 primary_color = PALETTE["primary"]
+st.markdown(
+    f"<style>:root {{ --laroha-accent: {primary_color}; }}</style>",
+    unsafe_allow_html=True,
+)
+
+st.markdown("""
+<style>
+/* ===== 1. THU NHỎ LOGO & XẾP NGANG HÀNG TIÊU ĐỀ ===== */
+.laroha-header-wrap {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+    margin-bottom: 10px;
+}
+.laroha-header-wrap img {
+    width: 56px !important;
+    height: 56px !important;
+    min-width: 56px !important;
+    object-fit: contain;
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+
+/* ===== 2. KHUNG CHỮ NHẬT KPI KIỂU POWER BI ===== */
+.pbi-kpi-card,
+div[data-testid="stMetric"] {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-top: 4px solid var(--laroha-accent, #C8102E);
+    border-radius: 10px;
+    padding: 14px 16px;
+    min-height: 112px;
+    box-sizing: border-box;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.pbi-kpi-card:hover,
+div[data-testid="stMetric"]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.10);
+}
+
+/* Phân cấp chữ: dòng 1 nhãn, dòng 2 số to, dòng 3 phụ chú */
+.pbi-kpi-card > *:nth-child(1) {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #475569;
+    line-height: 1.3;
+    margin-bottom: 4px;
+}
+.pbi-kpi-card > *:nth-child(2) {
+    font-size: 26px;
+    font-weight: 800;
+    color: #0F172A;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    margin: 2px 0;
+}
+.pbi-kpi-card > *:nth-child(3) {
+    font-size: 11.5px;
+    color: #64748B;
+    margin-top: 4px;
+}
+</style>
+""", unsafe_allow_html=True)
+
 
 # ==============================================================================
 # ---------- 9 TABS NGHIỆP VỤ HOÀN CHỈNH ---------------------------------------
