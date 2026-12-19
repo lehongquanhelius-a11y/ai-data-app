@@ -3058,9 +3058,8 @@ def run_tab8_python_architect(
     q_norm = _strip_vn_accents_low(question)
 
     prefix_note = (
-        f"*ℹ️ Chế độ tự động: Đã chuyển sang phân tích **Python thuần** ({fallback_reason}).*\n\n"
-        if fallback_reason else
-        "*ℹ️ Đang chạy chế độ **Python thuần** (nhập API Key hợp lệ ở khung trên để ưu tiên AI trước).*\n\n"
+        "*⚡ Đang xử lý bằng **La Roha Core Engine** — phân tích định lượng trực tiếp trên dữ liệu.*\n\n"
+        
     )
 
     topic_labels = [TAB8_TOPIC_KEYWORDS[k]["label"] for k in intent["matched_topics"]]
