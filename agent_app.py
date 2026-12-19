@@ -1168,7 +1168,7 @@ def build_chart_spec_from_df(df: pd.DataFrame, title: str, section: str = "Pivot
 
 
 # ==============================================================================
-# ---------- ĐỘNG CƠ "DATA DETECTIVE" PYTHON THUẦN (0 API CALL) ----------------
+# ---------- ĐỘNG CƠ "DATA DETECTIVE" AI ANALYSIS (API CALL) ----------------
 # ==============================================================================
 DOMAIN_PROFILES = [
     {
@@ -6308,7 +6308,7 @@ with tab8:
             if m["role"] == "assistant" and isinstance(res_obj, dict):
                 if res_obj.get("used_key"):
                     if res_obj.get("mode") == "python_fallback":
-                        st.caption(f"🐍 Nguồn trả lời: {res_obj.get('used_key')}")
+                        st.caption(f"⚡ La Roha Core Engine")
                     elif res_obj.get("mode") == "api":
                         st.caption(f"✨ Nguồn trả lời: API Key — `{res_obj.get('used_key')}`")
 
