@@ -624,7 +624,9 @@ button[data-testid="stPopoverButton"]:hover {
 }
 
 /* 9. Banner tiêu đề các tab (thay cho thanh đỏ phẳng) */
-.la-roha-banner {
+.la-roha-banner,
+.section-banner {
+
     background: linear-gradient(120deg, __PRIMARY_DARK__ 0%, __PRIMARY__ 58%, __PRIMARY_MID__ 100%);
     color: #FFFFFF;
     padding: 15px 22px;
