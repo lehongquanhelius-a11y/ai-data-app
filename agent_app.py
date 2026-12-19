@@ -6210,10 +6210,10 @@ with tab7:
 
         st.markdown(
             f"""
-            <div class="report-preview-sheet">
-                <img class="report-preview-watermark" src="{SPAIN_LOGO_URI}" alt="Watermark La Roja"/>
-                <div style="position:relative; z-index:1; text-align:center;">
-                    <img src="{SPAIN_LOGO_URI}" style="width:68px; height:76px; object-fit:contain; margin-bottom:4px;" alt="Logo La Roja"/>
+            <div class="report-preview-sheet" style="position:relative; overflow:hidden; background:#FFFFFF; border:1px solid {PALETTE['border_tint']}; border-top:4px solid {PALETTE['accent_text']}; border-radius:12px; padding:28px 24px; min-height:230px; box-shadow:0 2px 10px rgba(15, 23, 42, 0.06); display:flex; align-items:center; justify-content:center; margin-bottom:12px;">
+                <img class="report-preview-watermark" src="{SPAIN_LOGO_URI}" alt="Watermark La Roja" style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); height:170px !important; width:auto !important; max-width:60%; max-height:85%; object-fit:contain; opacity:0.07; pointer-events:none; user-select:none; z-index:0;"/>
+                <div style="position:relative; z-index:1; text-align:center; width:100%;">
+                    <img src="{SPAIN_LOGO_URI}" alt="Logo La Roja" style="width:58px !important; height:64px !important; max-width:58px; max-height:64px; object-fit:contain; display:block; margin:0 auto 6px auto;"/>
                     <div style="font-size:0.82rem; font-weight:800; color:#92400E; letter-spacing:0.8px;">
                         LA ROJA COMPANY — HỆ THỐNG PHÂN TÍCH DỮ LIỆU LA ROHA AGENT
                     </div>
@@ -6221,8 +6221,8 @@ with tab7:
                         {title_preview_clean}
                     </h2>
                     <div style="display:inline-block; background:{PALETTE['light']}; border:1px solid {PALETTE['border_tint']}; border-radius:8px; padding:7px 16px; font-size:0.86rem; color:#1E293B;">
-                        <strong>Người lập báo cáo:</strong> {rep_preview_clean}  | 
-                        <strong>Nguồn dữ liệu:</strong> {ds_preview_clean}  | 
+                        <strong>Người lập báo cáo:</strong> {rep_preview_clean}  | 
+                        <strong>Nguồn dữ liệu:</strong> {ds_preview_clean}  | 
                         <strong>Ngày xuất:</strong> {get_vn_now().strftime('%H:%M %d/%m/%Y (GMT+7)')}
                     </div>
                 </div>
@@ -6231,6 +6231,7 @@ with tab7:
             unsafe_allow_html=True
         )
         st.markdown("")
+
 
         for sec in report_sections:
             if sec.get("heading"):
