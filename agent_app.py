@@ -7425,212 +7425,422 @@ def _build_python_6stage_architect_report(
 
 
 with tab9:
-    st.markdown('<div class="section-banner">🔮 DỰ BÁO XU HƯỚNG & AUTONOMOUS BI, ECONOMETRICS & STRATEGY ARCHITECT</div>', unsafe_allow_html=True)
-    st.caption("Quy trình 6 giai đoạn khép kín: Giải mã nghiệp vụ → Làm sạch & Tự lập công thức → Dự báo kinh tế lượng 1M/3M/6M → Tự khoanh vùng bất thường & Insights → Chiến lược 3 tầm nhìn → Thẩm định độ khả thi.")
+    import plotly.graph_objects as go
+
+    st.markdown('<div class="section-banner">🔮 DỰ BÁO XU HƯỚNG & KINH TẾ LƯỢNG</div>', unsafe_allow_html=True)
+    st.caption("Kiểm toán dữ liệu & tự lập công thức → Dự báo xu hướng 1M / 3M / 6M theo độ khớp hồi quy (kèm khoảng tin cậy 95%) → Ma trận đối chiếu & chẩn đoán đảo chiều.")
 
     fc_sources = {tname: df_t for tname, df_t in active_tables.items() if not df_t.empty}
-    fc_c1, fc_c2, fc_c3, fc_c4 = st.columns([1.4, 1.2, 1.2, 1.1])
-    with fc_c1:
-        fc_tbl_name = st.selectbox("1. Chọn bảng dữ liệu phân tích:", list(fc_sources.keys()), key=f"fc_tbl_{dataset_sig}")
+    if not fc_sources:
+        st.info("Chưa có bảng dữ liệu hợp lệ để chạy dự báo xu hướng.")
+    else:
+        fc_c1, fc_c2, fc_c3, fc_c4 = st.columns([1.4, 1.2, 1.2, 1.1])
+        with fc_c1:
+            fc_tbl_name = st.selectbox("1. Chọn bảng dữ liệu phân tích:", list(fc_sources.keys()), key=f"fc_tbl_{dataset_sig}")
 
-    fc_tbl_hash = hashlib.md5(fc_tbl_name.encode("utf-8")).hexdigest()[:6]
-    df_fc_base = fc_sources[fc_tbl_name].loc[:, ~fc_sources[fc_tbl_name].columns.duplicated()].copy()
-    fc_cls = classify_table_columns(df_fc_base)
-    time_candidates = fc_cls["dates"] + [c for c in df_fc_base.columns if c not in fc_cls["dates"]]
-    val_candidates = fc_cls["metrics"] if fc_cls["metrics"] else df_fc_base.select_dtypes(include="number").columns.tolist()
+        fc_tbl_hash = hashlib.md5(fc_tbl_name.encode("utf-8")).hexdigest()[:6]
+        df_fc_base = fc_sources[fc_tbl_name].loc[:, ~fc_sources[fc_tbl_name].columns.duplicated()].copy()
+        fc_cls = classify_table_columns(df_fc_base)
+        time_candidates = fc_cls["dates"] + [c for c in df_fc_base.columns if c not in fc_cls["dates"]]
+        val_candidates = fc_cls["metrics"] if fc_cls["metrics"] else df_fc_base.select_dtypes(include="number").columns.tolist()
 
-    with fc_c2:
-        fc_time_col = st.selectbox("2. Trục thời gian / Chuỗi kỳ:", time_candidates, key=f"fc_time_{dataset_sig}_{fc_tbl_hash}")
-    with fc_c3:
-        if val_candidates:
-            fc_val_col = st.selectbox("3. Chỉ số cần dự báo:", val_candidates, key=f"fc_val_{dataset_sig}_{fc_tbl_hash}")
-        else:
-            fc_val_col = None
-            st.warning("Bảng không có cột số.")
-    with fc_c4:
-        fc_horizon_view = st.selectbox(
-            "4. Tầm nhìn vẽ biểu đồ:",
-            ["6M (Toàn cảnh 6 tháng)", "3M (Trung hạn 3 tháng)", "1M (Ngắn hạn 1 tháng)"],
-            key=f"fc_hview_{dataset_sig}_{fc_tbl_hash}"
-        )
-
-    autofill_result = _run_smart_autofill_stage2(df_fc_base)
-    fc_suite = _compute_econometric_forecast_suite(autofill_result["cleaned_df"], fc_time_col, fc_val_col) if fc_val_col else {"ok": False, "reason": "Thiếu cột chỉ số số học."}
-
-    with st.container(border=True):
-        st.markdown(f"### 📈 Giai đoạn 3: Biểu đồ Dự báo Xu hướng Kinh tế lượng (`{fc_val_col}` theo `{fc_time_col}`)")
-        if not fc_suite.get("ok"):
-            st.warning(f"⚠️ Không thể dựng biểu đồ dự báo chuỗi thời gian: {fc_suite.get('reason', '')}")
-        else:
-            st.info(
-                f"**Tần suất chuẩn hóa:** `{fc_suite['freq_label']}`  |  "
-                f"**Cửa sổ quá khứ:** `1M` ({fc_suite['fit_stats']['1M']['window_pts']} điểm), "
-                f"`3M` ({fc_suite['fit_stats']['3M']['window_pts']} điểm), "
-                f"`6M` ({fc_suite['fit_stats']['6M']['window_pts']} điểm)"
-            )
-
-            h_key = "1M" if fc_horizon_view.startswith("1M") else ("3M" if fc_horizon_view.startswith("3M") else "6M")
-            step_cut = fc_suite["steps"][h_key]
-            x_hist = fc_suite["x_hist"]
-            y_hist = fc_suite["y_hist"]
-            x_fut_cut = fc_suite["x_fut"][:step_cut]
-
-            plot_rows = []
-            for xh, yh in zip(x_hist, y_hist):
-                plot_rows.append({"Thời gian": xh, "Giá trị": yh, "Chuỗi dữ liệu": "1. Dữ liệu lịch sử (Thực tế)"})
-
-            for w_lbl, tag_fit, tag_fc in [
-                ("1M", "Fit quá khứ 1M", "Dự báo từ Fit 1M"),
-                ("3M", "Fit quá khứ 3M", "Dự báo từ Fit 3M"),
-                ("6M", "Fit quá khứ 6M", "Dự báo từ Fit 6M"),
-            ]:
-                for xh, yfit in zip(x_hist, fc_suite["fit_lines_hist"][w_lbl]):
-                    if yfit is not None:
-                        plot_rows.append({"Thời gian": xh, "Giá trị": yfit, "Chuỗi dữ liệu": tag_fit})
-                plot_rows.append({"Thời gian": x_hist[-1], "Giá trị": y_hist[-1], "Chuỗi dữ liệu": tag_fc})
-                y_pred_cut = fc_suite["forecast_paths"][w_lbl]["y_pred"][:step_cut]
-                for xf, yp in zip(x_fut_cut, y_pred_cut):
-                    plot_rows.append({"Thời gian": xf, "Giá trị": yp, "Chuỗi dữ liệu": tag_fc})
-
-            df_fc_plot = pd.DataFrame(plot_rows)
-            fc_chart_title = f"[{fc_tbl_name}] Dự báo {fc_val_col} ({fc_horizon_view.split()[0]}) theo {fc_time_col}"
-            fig_fc = px.line(
-                df_fc_plot,
-                x="Thời gian",
-                y="Giá trị",
-                color="Chuỗi dữ liệu",
-                markers=True,
-                title=fc_chart_title,
-                color_discrete_map={
-                    "1. Dữ liệu lịch sử (Thực tế)": "#0F172A",
-                    "Fit quá khứ 1M": "#93C5FD",
-                    "Fit quá khứ 3M": "#6EE7B7",
-                    "Fit quá khứ 6M": "#FCD34D",
-                    "Dự báo từ Fit 1M": "#2563EB",
-                    "Dự báo từ Fit 3M": "#059669",
-                    "Dự báo từ Fit 6M": "#DC2626",
-                }
-            )
-            for tr in fig_fc.data:
-                if tr.name != "1. Dữ liệu lịch sử (Thực tế)":
-                    tr.line.dash = "dash" if tr.name.startswith("Dự báo") else "dot"
-                    tr.marker.size = 5 if tr.name.startswith("Dự báo") else 3
-
-            fig_fc.add_vline(x=x_hist[-1], line_width=2, line_dash="dashdot", line_color="#C8102E")
-            fig_fc.update_layout(
-                height=440,
-                hovermode="x unified",
-                margin=dict(l=20, r=20, t=55, b=25),
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(255,255,255,0.65)",
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
-            )
-            st.plotly_chart(fig_fc, use_container_width=True, config={"displaylogo": False})
-
-            fc_sig = hashlib.md5(f"FC|{fc_tbl_name}|{fc_time_col}|{fc_val_col}|{h_key}".encode("utf-8")).hexdigest()[:10]
-            fc_uid = f"fc_chart_{fc_sig}"
-            fc_export_df = pd.DataFrame({
-                fc_time_col: x_hist + x_fut_cut,
-                fc_val_col: y_hist + fc_suite["forecast_paths"]["3M"]["y_pred"][:step_cut]
-            })
-            inc_fc_chart = st.checkbox(
-                f"📌 Tick đưa biểu đồ dự báo [{fc_chart_title}] vào Dashboard (Tab 3) & Báo cáo Word/PDF (Tab 7)",
-                value=(fc_uid in st.session_state[charts_store_key]),
-                key=f"chk_fc_chart_{dataset_sig}_{fc_tbl_hash}_{fc_sig}"
-            )
-            if inc_fc_chart:
-                st.session_state[charts_store_key][fc_uid] = {
-                    "uid": fc_uid,
-                    "title": fc_chart_title,
-                    "section": "Econometric Forecast",
-                    "chart_type": "Line",
-                    "x_col": fc_time_col,
-                    "y_col": fc_val_col,
-                    "color_col": None,
-                    "records": fc_export_df.tail(24).to_dict(orient="records")
-                }
+        with fc_c2:
+            fc_time_col = st.selectbox("2. Trục thời gian / Chuỗi kỳ:", time_candidates, key=f"fc_time_{dataset_sig}_{fc_tbl_hash}")
+        with fc_c3:
+            if val_candidates:
+                fc_val_col = st.selectbox("3. Chỉ số cần dự báo:", val_candidates, key=f"fc_val_{dataset_sig}_{fc_tbl_hash}")
             else:
-                st.session_state[charts_store_key].pop(fc_uid, None)
-
-            st.markdown("#### 📊 Ma trận Kinh tế lượng: Cửa sổ Fit (1M / 3M / 6M) → Chân trời Dự báo (1M / 3M / 6M)")
-            st.dataframe(fc_suite["matrix_df"], use_container_width=True, hide_index=True)
-            for diag_msg in fc_suite["diagnostics"]:
-                st.markdown(f"- {diag_msg}")
-
-    with st.expander("🧹 Giai đoạn 2: Kiểm toán Ô trống & Tự lập Công thức (Formula & Smart Auto-Fill)", expanded=autofill_result["has_nulls"]):
-        st.markdown(autofill_result["summary"])
-        for r_item in autofill_result["rules"]:
-            st.markdown(r_item)
-        if autofill_result["has_nulls"]:
-            st.dataframe(autofill_result["preview_df"], use_container_width=True, hide_index=True)
-
-    arch_store_key = f"architect_6stage_md_{dataset_sig}_{fc_tbl_hash}_{fc_time_col}_{fc_val_col}"
-    if arch_store_key not in st.session_state:
-        st.session_state[arch_store_key] = _build_python_6stage_architect_report(
-            detective_report,
-            autofill_result,
-            fc_suite,
-            forensic_result,
-            str(fc_time_col),
-            str(fc_val_col or "")
-        )
-
-    st.markdown("---")
-    st.markdown("### 🏛️ Báo cáo Tổng hợp 6 Giai đoạn Liên hoàn (Master Architect Pipeline)")
-    col_ar1, col_ar2, col_ar3 = st.columns([1.6, 1.4, 1.6])
-    with col_ar1:
-        run_ai_arch = st.button("🚀 Chạy AI Architect 6 Giai đoạn", type="primary", use_container_width=True, key=f"btn_ai_arch_{dataset_sig}_{fc_tbl_hash}")
-    with col_ar2:
-        if st.button("🔄 Đồng bộ lại bản Python", use_container_width=True, key=f"btn_py_arch_{dataset_sig}_{fc_tbl_hash}"):
-            st.session_state[arch_store_key] = _build_python_6stage_architect_report(
-                detective_report,
-                autofill_result,
-                fc_suite,
-                forensic_result,
-                str(fc_time_col),
-                str(fc_val_col or "")
+                fc_val_col = None
+                st.warning("Bảng không có cột số.")
+        with fc_c4:
+            fc_horizon_view = st.selectbox(
+                "4. Tầm nhìn vẽ biểu đồ:",
+                ["6M (Toàn cảnh 6 tháng)", "3M (Trung hạn 3 tháng)", "1M (Ngắn hạn 1 tháng)"],
+                key=f"fc_hview_{dataset_sig}_{fc_tbl_hash}"
             )
-            st.rerun()
-    with col_ar3:
-        uploaded_fc_img = st.file_uploader("🖼️ Ảnh biểu đồ bổ sung (tùy chọn):", type=["png", "jpg", "jpeg"], key=f"fc_opt_img_{dataset_sig}")
 
-    if run_ai_arch:
-        if not has_any_api_key():
-            st.warning("🔑 Chưa nhập Google AI Studio API Key ở Tab 8 — hệ thống đang hiển thị bản phân tích kinh tế lượng Python 6 giai đoạn bên dưới.")
-        else:
-            matrix_txt = fc_suite["matrix_df"].to_string(index=False) if fc_suite.get("ok") else fc_suite.get("reason", "")
-            prompt_arch = f"""
-{MASTER_ARCHITECT_INSTRUCTIONS}
+        h_key = "1M" if fc_horizon_view.startswith("1M") else ("3M" if fc_horizon_view.startswith("3M") else "6M")
+        autofill_result = _run_smart_autofill_stage2(df_fc_base)
+        df_fc_clean = autofill_result["cleaned_df"]
+        fc_suite_base = _compute_econometric_forecast_suite(df_fc_clean, fc_time_col, fc_val_col) if fc_val_col else {"ok": False, "reason": "Thiếu cột chỉ số số học."}
 
-DỮ LIỆU ĐẦU VÀO TỪ BẢNG `{fc_tbl_name}` (Tệp: {dataset_label}):
-- Ngành suy luận: {detective_report['industry']} | Mô hình: {detective_report['owner_model']}
-- Quy mô bảng: {len(df_fc_base)} hàng × {len(df_fc_base.columns)} cột
-- Trục thời gian chọn: `{fc_time_col}` | Chỉ số dự báo chọn: `{fc_val_col}`
-- Kết quả Giai đoạn 2 (Ô trống & Công thức): {autofill_result['summary']}
-{chr(10).join(autofill_result['rules'])}
+        fc_suite = fc_suite_base
+        dropped_last_lbl = None
+        drop_last_opt = False
 
-- Kết quả tính toán Kinh tế lượng Giai đoạn 3 (1M / 3M / 6M):
-{matrix_txt}
-Chẩn đoán sơ bộ: {fc_suite.get('diagnostics', [])}
+        if fc_suite_base.get("ok"):
+            # Phát hiện nhanh kỳ cuối biến động mạnh (thường do kỳ chưa chốt đủ dữ liệu)
+            _yh_b = fc_suite_base["y_hist"]
+            _last_is_anomalous = False
+            _med_prev = None
+            if len(_yh_b) >= 6:
+                _prev_slice = _yh_b[-8:-1] if len(_yh_b) >= 8 else _yh_b[:-1]
+                _med_prev = float(np.median(_prev_slice))
+                if abs(_med_prev) > 1e-9 and abs(_yh_b[-1] - _med_prev) / abs(_med_prev) >= 0.40:
+                    _last_is_anomalous = True
 
-- Mẫu dữ liệu 10 dòng đầu:
-{df_fc_base.head(10).to_dict(orient='records')}
+            # Thanh điều khiển hiển thị gọn trên 1 hàng
+            with st.container(border=True):
+                opt_c1, opt_c2, opt_c3 = st.columns([2.4, 1.3, 1.5])
+                with opt_c1:
+                    fc_mode_focus = f"Tập trung: Fit {h_key} + 95% CI (Khuyến nghị)"
+                    fc_mode_cmp = "So sánh cả 3 cửa sổ (1M / 3M / 6M)"
+                    fc_view_mode = st.radio(
+                        "Chế độ hiển thị biểu đồ:",
+                        [fc_mode_focus, fc_mode_cmp],
+                        horizontal=True,
+                        key=f"fc_vmode_{dataset_sig}_{fc_tbl_hash}_{h_key}"
+                    )
+                with opt_c2:
+                    st.markdown("<div style='height:18px;'></div>", unsafe_allow_html=True)
+                    zoom_recent = st.checkbox(
+                        "🔍 Phóng to gần kỳ cuối",
+                        value=(h_key == "1M"),
+                        key=f"fc_zoom_{dataset_sig}_{fc_tbl_hash}_{h_key}"
+                    )
+                with opt_c3:
+                    st.markdown("<div style='height:18px;'></div>", unsafe_allow_html=True)
+                    can_drop_last = len(fc_suite_base["x_hist"]) >= 4
+                    drop_last_opt = st.checkbox(
+                        "✂️ Loại kỳ cuối chưa chốt",
+                        value=False,
+                        disabled=(not can_drop_last),
+                        key=f"fc_droplast_{dataset_sig}_{fc_tbl_hash}"
+                    )
 
-Hãy xuất trọn vẹn Báo cáo Tổng hợp 6 Giai đoạn theo đúng OUTPUT FORMAT bắt buộc bằng tiếng Việt có dấu chuẩn xác.
-"""
-            with st.spinner("🏛️ Autonomous BI, Econometrics & Strategy Architect đang thực thi 6 giai đoạn..."):
-                try:
-                    if uploaded_fc_img is not None:
-                        img_b64_fc = base64.b64encode(uploaded_fc_img.getvalue()).decode("utf-8")
-                        arch_resp, used_k = ask_vision(prompt_arch, img_b64_fc, [], "")
+                if drop_last_opt and can_drop_last:
+                    _last_lbl = str(fc_suite_base["x_hist"][-1])
+                    _freq_lbl = fc_suite_base["freq_label"]
+                    _df_trim = df_fc_clean.copy()
+                    if _freq_lbl.startswith("Ngày"):
+                        _pdt = pd.to_datetime(_df_trim[fc_time_col], errors="coerce")
+                        _df_trim = _df_trim.loc[_pdt.notna() & (_pdt.dt.strftime("%Y-%m-%d") != _last_lbl)]
+                    elif _freq_lbl.startswith("Tuần"):
+                        _pdt = pd.to_datetime(_df_trim[fc_time_col], errors="coerce")
+                        _wstr = _pdt.dt.to_period("W").apply(lambda r: r.start_time.strftime("%Y-%m-%d") if pd.notna(r) else "")
+                        _df_trim = _df_trim.loc[_pdt.notna() & (_wstr != _last_lbl)]
+                    elif _freq_lbl.startswith("Tháng"):
+                        _pdt = pd.to_datetime(_df_trim[fc_time_col], errors="coerce")
+                        _df_trim = _df_trim.loc[_pdt.notna() & (_pdt.dt.strftime("%Y-%m") != _last_lbl)]
                     else:
-                        arch_resp, used_k = ask_llm(prompt_arch)
-                    st.session_state[arch_store_key] = arch_resp
-                    st.success(f"✅ Đã hoàn tất quy trình 6 giai đoạn bởi AI Architect ({used_k}).")
-                except Exception as e:
-                    st.error(friendly_error(e, "AI Architect 6 Giai đoạn"))
+                        _df_trim = _df_trim.loc[_df_trim[fc_time_col].astype(str) != _last_lbl]
 
-    with st.container(border=True):
-        st.markdown(st.session_state[arch_store_key])
+                    _fc_try = _compute_econometric_forecast_suite(_df_trim, fc_time_col, fc_val_col)
+                    if _fc_try.get("ok"):
+                        fc_suite = _fc_try
+                        dropped_last_lbl = _last_lbl
+
+                x_hist = fc_suite["x_hist"]
+                y_hist = fc_suite["y_hist"]
+                n_hist = len(x_hist)
+                step_cut = fc_suite["steps"][h_key]
+                x_fut_cut = fc_suite["x_fut"][:step_cut]
+
+                # KPI tóm tắt khớp đúng tầm nhìn đang chọn
+                p_stat = fc_suite["fit_stats"][h_key]
+                p_win = p_stat["window_pts"]
+                p_slope = p_stat["slope"]
+                p_r2 = p_stat["r2"]
+                p_rmse = p_stat["rmse"]
+                p_fit_vals = fc_suite["fit_lines_hist"][h_key]
+                p_fit_end = p_fit_vals[-1] if (p_fit_vals and p_fit_vals[-1] is not None) else y_hist[-1]
+                p_pred_cut = fc_suite["forecast_paths"][h_key]["y_pred"][:step_cut]
+                end_pred = p_pred_cut[-1]
+                end_ci = 1.96 * p_rmse * math.sqrt(1.0 + (step_cut / max(1.0, p_win)))
+                delta_pct_txt = f"{((end_pred - p_fit_end) / abs(p_fit_end)) * 100:+.1f}% so với nền Fit" if abs(p_fit_end) > 1e-9 else "Nền Fit ≈ 0"
+                recent_avg = float(np.mean(y_hist[-p_win:]))
+
+                s1 = fc_suite["fit_stats"]["1M"]["slope"]
+                s6 = fc_suite["fit_stats"]["6M"]["slope"]
+                if s6 > 0 and s1 < 0:
+                    sig_val, sig_sub = "Đảo chiều giảm", "6M tăng, 1M quay đầu giảm"
+                elif s6 < 0 and s1 > 0:
+                    sig_val, sig_sub = "Phục hồi sớm", "6M giảm, 1M bật tăng"
+                elif s1 > s6 and s1 > 0:
+                    sig_val, sig_sub = "Tăng gia tốc", "Đà 1M vượt nền 6M"
+                elif s1 < s6 and s1 < 0:
+                    sig_val, sig_sub = "Giảm gia tốc", "Đà 1M dốc hơn 6M"
+                elif s6 >= 0:
+                    sig_val, sig_sub = "Đồng pha tăng", "1M / 3M / 6M cùng hướng"
+                else:
+                    sig_val, sig_sub = "Đồng pha giảm", "1M / 3M / 6M cùng hướng"
+
+                render_powerbi_kpi_cards([
+                    {
+                        "title": f"📍 Thực tế kỳ cuối ({x_hist[-1]})",
+                        "value": _fmt_kpi_num(y_hist[-1]),
+                        "sub": f"TB {h_key} ({p_win} điểm): {_fmt_kpi_num(recent_avg)}"
+                    },
+                    {
+                        "title": f"📐 Xu hướng Fit {h_key}",
+                        "value": f"{p_slope:+,.2f}/kỳ",
+                        "sub": f"R²: {p_r2 * 100:.1f}%  |  RMSE: {_fmt_kpi_num(p_rmse)}"
+                    },
+                    {
+                        "title": f"🎯 Dự báo cuối {h_key} ({x_fut_cut[-1]})",
+                        "value": _fmt_kpi_num(end_pred),
+                        "sub": f"±{_fmt_kpi_num(end_ci)} (95% CI) · {delta_pct_txt}"
+                    },
+                    {
+                        "title": "🚦 Tín hiệu đa khung",
+                        "value": sig_val,
+                        "sub": sig_sub
+                    },
+                ])
+
+                st.markdown("")
+
+                # Tiêu đề đặt ngoài Plotly để tuyệt đối không đè chữ legend
+                fc_chart_title = f"[{fc_tbl_name}] Dự báo {fc_val_col} ({h_key}) theo {fc_time_col}"
+                st.markdown(f"#### 📈 {fc_chart_title}")
+                meta_parts = [
+                    f"Tần suất chuẩn hóa: **{fc_suite['freq_label']}**",
+                    f"Cửa sổ Fit: `1M` ({fc_suite['fit_stats']['1M']['window_pts']} điểm) · `3M` ({fc_suite['fit_stats']['3M']['window_pts']} điểm) · `6M` ({fc_suite['fit_stats']['6M']['window_pts']} điểm)",
+                ]
+                if dropped_last_lbl:
+                    meta_parts.append(f"Đã loại kỳ cuối: `{dropped_last_lbl}`")
+                st.caption("  |  ".join(meta_parts))
+
+                # Phóng to cửa sổ gần kỳ cuối nếu người dùng bật
+                if zoom_recent and n_hist > 20:
+                    zoom_keep = max(step_cut * 2, p_win + 15)
+                    cut_idx = max(0, n_hist - zoom_keep)
+                else:
+                    cut_idx = 0
+
+                x_hist_disp = x_hist[cut_idx:]
+                y_hist_disp = y_hist[cut_idx:]
+
+                _fc_palette = {
+                    "1M": ("#2563EB", "rgba(37, 99, 235, 0.14)", "#93C5FD"),
+                    "3M": ("#059669", "rgba(5, 150, 105, 0.14)", "#6EE7B7"),
+                    "6M": ("#DC2626", "rgba(220, 38, 38, 0.14)", "#FCA5A5"),
+                }
+
+                fig_fc = go.Figure()
+
+                # 1. Dữ liệu lịch sử thực tế (tự bỏ chấm marker nếu dày đặc > 90 điểm)
+                fig_fc.add_trace(go.Scatter(
+                    x=x_hist_disp,
+                    y=y_hist_disp,
+                    mode="lines" if len(x_hist_disp) > 90 else "lines+markers",
+                    name="Thực tế (Lịch sử)",
+                    line=dict(color="#0F172A", width=1.8),
+                    marker=dict(size=4, color="#0F172A"),
+                    hovertemplate="%{y:,.2f}<extra>Thực tế</extra>"
+                ))
+
+                if fc_view_mode == fc_mode_focus:
+                    main_hex, ci_rgba, fit_hex = _fc_palette[h_key]
+                    y_fit_slice = p_fit_vals[cut_idx:]
+                    xf_hist_clean = [xh for xh, yf in zip(x_hist_disp, y_fit_slice) if yf is not None]
+                    yf_hist_clean = [yf for yf in y_fit_slice if yf is not None]
+
+                    # Vùng khoảng tin cậy 95% (bắt đầu mượt từ điểm Fit cuối cùng)
+                    ci_upper = [p_fit_end]
+                    ci_lower = [p_fit_end]
+                    for k_step, y_p in enumerate(p_pred_cut, 1):
+                        ci_h = 1.96 * p_rmse * math.sqrt(1.0 + (k_step / max(1.0, p_win)))
+                        ci_upper.append(round(y_p + ci_h, 2))
+                        ci_lower.append(round(y_p - ci_h, 2))
+                    x_band = [x_hist[-1]] + x_fut_cut
+
+                    fig_fc.add_trace(go.Scatter(
+                        x=x_band,
+                        y=ci_upper,
+                        mode="lines",
+                        line=dict(width=0),
+                        showlegend=False,
+                        hoverinfo="skip"
+                    ))
+                    fig_fc.add_trace(go.Scatter(
+                        x=x_band,
+                        y=ci_lower,
+                        mode="lines",
+                        line=dict(width=0),
+                        fill="tonexty",
+                        fillcolor=ci_rgba,
+                        name="Khoảng tin cậy 95%",
+                        hoverinfo="skip"
+                    ))
+
+                    # Đường Fit quá khứ
+                    if xf_hist_clean:
+                        fig_fc.add_trace(go.Scatter(
+                            x=xf_hist_clean,
+                            y=yf_hist_clean,
+                            mode="lines",
+                            name=f"Xu hướng Fit {h_key}",
+                            line=dict(color=fit_hex, width=2.0, dash="dot"),
+                            hovertemplate="%{y:,.2f}<extra>Fit quá khứ " + h_key + "</extra>"
+                        ))
+
+                    # Đường Dự báo nối mượt từ điểm Fit cuối (không gãy dọc về điểm nhiễu cuối!)
+                    fig_fc.add_trace(go.Scatter(
+                        x=x_band,
+                        y=[p_fit_end] + p_pred_cut,
+                        mode="lines",
+                        name=f"Dự báo {h_key} (từ Fit {h_key})",
+                        line=dict(color=main_hex, width=2.8, dash="dash"),
+                        hovertemplate="%{y:,.2f}<extra>Dự báo " + h_key + "</extra>"
+                    ))
+
+                    # Điểm nhấn tại cuối chân trời dự báo
+                    fig_fc.add_trace(go.Scatter(
+                        x=[x_fut_cut[-1]],
+                        y=[end_pred],
+                        mode="markers",
+                        showlegend=False,
+                        marker=dict(size=9, color=main_hex, line=dict(color="#FFFFFF", width=2)),
+                        hovertemplate=f"{end_pred:,.2f} (±{end_ci:,.1f})<extra>Cuối kỳ {h_key}</extra>"
+                    ))
+                else:
+                    # Chế độ so sánh 3 cửa sổ: nối mượt từ Fit cuối, bỏ marker dày đặc, làm nổi bật cửa sổ khớp tầm nhìn
+                    for w_lbl in ["6M", "3M", "1M"]:
+                        w_hex, _, w_fit_hex = _fc_palette[w_lbl]
+                        is_primary = (w_lbl == h_key)
+                        w_fit_all = fc_suite["fit_lines_hist"][w_lbl]
+                        w_fit_end = w_fit_all[-1] if (w_fit_all and w_fit_all[-1] is not None) else y_hist[-1]
+                        w_fit_slice = w_fit_all[cut_idx:]
+                        xw_clean = [xh for xh, yf in zip(x_hist_disp, w_fit_slice) if yf is not None]
+                        yw_clean = [yf for yf in w_fit_slice if yf is not None]
+                        y_pred_w = fc_suite["forecast_paths"][w_lbl]["y_pred"][:step_cut]
+
+                        if xw_clean:
+                            fig_fc.add_trace(go.Scatter(
+                                x=xw_clean,
+                                y=yw_clean,
+                                mode="lines",
+                                name=f"Fit {w_lbl}",
+                                line=dict(color=w_fit_hex, width=2.0 if is_primary else 1.4, dash="dot"),
+                                opacity=0.95 if is_primary else 0.55,
+                                hovertemplate="%{y:,.2f}<extra>Fit " + w_lbl + "</extra>"
+                            ))
+
+                        fc_leg_name = f"Dự báo từ Fit {w_lbl}"
+                        if w_lbl == "1M" and h_key == "6M":
+                            fc_leg_name += " (ngoại suy xa)"
+                        elif is_primary:
+                            fc_leg_name += " ★"
+
+                        fig_fc.add_trace(go.Scatter(
+                            x=[x_hist[-1]] + x_fut_cut,
+                            y=[w_fit_end] + y_pred_w,
+                            mode="lines",
+                            name=fc_leg_name,
+                            line=dict(color=w_hex, width=2.8 if is_primary else 1.8, dash="dash"),
+                            opacity=1.0 if is_primary else 0.72,
+                            hovertemplate="%{y:,.2f}<extra>" + fc_leg_name + "</extra>"
+                        ))
+
+                        fig_fc.add_trace(go.Scatter(
+                            x=[x_fut_cut[-1]],
+                            y=[y_pred_w[-1]],
+                            mode="markers",
+                            showlegend=False,
+                            marker=dict(
+                                size=8 if is_primary else 6,
+                                color=w_hex,
+                                line=dict(color="#FFFFFF", width=1.5)
+                            ),
+                            hovertemplate=f"{y_pred_w[-1]:,.2f}<extra>Cuối kỳ (Fit {w_lbl})</extra>"
+                        ))
+
+                # Vạch đứng phân tách Lịch sử / Dự báo (dùng add_shape tương thích mọi phiên bản Plotly)
+                fig_fc.add_shape(
+                    type="line",
+                    x0=x_hist[-1], x1=x_hist[-1],
+                    y0=0, y1=1,
+                    xref="x", yref="paper",
+                    line=dict(color=primary_color, width=1.8, dash="dashdot")
+                )
+                fig_fc.add_annotation(
+                    x=x_hist[-1], y=1.01,
+                    xref="x", yref="paper",
+                    text="Mốc chốt lịch sử",
+                    showarrow=False,
+                    yanchor="bottom",
+                    font=dict(size=11, color=primary_color)
+                )
+
+                fig_fc.update_layout(
+                    height=440,
+                    hovermode="x unified",
+                    margin=dict(l=18, r=24, t=36, b=92),
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(255,255,255,0.72)",
+                    xaxis=dict(title="", gridcolor="rgba(148,163,184,0.16)"),
+                    yaxis=dict(
+                        title=fc_val_col,
+                        gridcolor="rgba(148,163,184,0.22)",
+                        zeroline=True,
+                        zerolinecolor="rgba(100,116,139,0.38)"
+                    ),
+                    legend=dict(
+                        orientation="h",
+                        yanchor="top",
+                        y=-0.16,
+                        xanchor="center",
+                        x=0.5,
+                        title_text="",
+                        font=dict(size=12)
+                    )
+                )
+                st.plotly_chart(fig_fc, use_container_width=True, config={"displaylogo": False})
+
+                # Chú thích tự động nếu kỳ cuối biến động mạnh hoặc có giá trị âm
+                if (not dropped_last_lbl) and _last_is_anomalous and _med_prev is not None:
+                    st.caption(
+                        f"💡 **Lưu ý dữ liệu:** Kỳ cuối (`{fc_suite_base['x_hist'][-1]}`) có giá trị **{_yh_b[-1]:,.2f}**, "
+                        f"lệch đáng kể so với trung vị các kỳ gần nhất (**{_med_prev:,.2f}**) — có thể là kỳ chưa chốt đủ. "
+                        "Đường dự báo đã tự nối mượt từ đường xu hướng hồi quy thay vì điểm nhiễu cuối; bạn có thể tích **✂️ Loại kỳ cuối chưa chốt** để kiểm tra lại độ dốc."
+                    )
+                if any(v < 0 for v in y_hist):
+                    st.caption("ℹ️ Chuỗi lịch sử có giá trị âm (ví dụ: đơn hoàn trả / điều chỉnh giảm), có thể làm kéo thấp đường xu hướng hoặc mở rộng biên sai số RMSE.")
+
+                # Lưu biểu đồ vào Dashboard (Tab 3) & Báo cáo Word/PDF (Tab 7)
+                fc_sig = hashlib.md5(f"FC|{fc_tbl_name}|{fc_time_col}|{fc_val_col}|{h_key}".encode("utf-8")).hexdigest()[:10]
+                fc_uid = f"fc_chart_{fc_sig}"
+                fc_export_df = pd.DataFrame({
+                    fc_time_col: x_hist + x_fut_cut,
+                    fc_val_col: y_hist + p_pred_cut
+                })
+                inc_fc_chart = st.checkbox(
+                    f"📌 Tick đưa biểu đồ dự báo [{fc_chart_title}] vào Dashboard (Tab 3) & Báo cáo Word/PDF (Tab 7)",
+                    value=(fc_uid in st.session_state[charts_store_key]),
+                    key=f"chk_fc_chart_{dataset_sig}_{fc_tbl_hash}_{fc_sig}"
+                )
+                if inc_fc_chart:
+                    st.session_state[charts_store_key][fc_uid] = {
+                        "uid": fc_uid,
+                        "title": fc_chart_title,
+                        "section": "Econometric Forecast",
+                        "chart_type": "Line",
+                        "x_col": fc_time_col,
+                        "y_col": fc_val_col,
+                        "color_col": None,
+                        "records": fc_export_df.tail(24).to_dict(orient="records")
+                    }
+                else:
+                    st.session_state[charts_store_key].pop(fc_uid, None)
+
+            with st.container(border=True):
+                st.markdown("#### 📊 Ma trận Kinh tế lượng: Cửa sổ Fit (1M / 3M / 6M) → Chân trời Dự báo (1M / 3M / 6M)")
+                st.dataframe(fc_suite["matrix_df"], use_container_width=True, hide_index=True)
+                st.caption("Biên sai số ±95% CI = `1.96 × RMSE × √(1 + h / N_fit)`. Nên ưu tiên đường Fit có quy mô cửa sổ tương ứng với tầm nhìn cần hoạch định.")
+                for diag_msg in fc_suite["diagnostics"]:
+                    st.markdown(f"- {diag_msg}")
+        else:
+            with st.container(border=True):
+                st.markdown(f"### 📈 Biểu đồ Dự báo Xu hướng Kinh tế lượng (`{fc_val_col}` theo `{fc_time_col}`)")
+                st.warning(f"⚠️ Không thể dựng biểu đồ dự báo chuỗi thời gian: {fc_suite_base.get('reason', '')}")
+
+        with st.expander("🧹 Giai đoạn 2: Kiểm toán Ô trống & Tự lập Công thức (Formula & Smart Auto-Fill)", expanded=autofill_result["has_nulls"]):
+            st.markdown(autofill_result["summary"])
+            for r_item in autofill_result["rules"]:
+                st.markdown(r_item)
+            if autofill_result["has_nulls"]:
+                st.dataframe(autofill_result["preview_df"], use_container_width=True, hide_index=True)
+
 
 
