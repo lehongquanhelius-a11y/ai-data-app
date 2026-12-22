@@ -3443,7 +3443,7 @@ BẮT BUỘC dùng đúng các thẻ đánh dấu sau (tiếng Việt có dấu 
         py_fb = dict(py_support)
         if usable and not py_fb.get("primary_analyses"):
             py_fb["primary_analyses"] = usable
-        note_line = f"*ℹ️ Chế độ tự động: Đã chuyển sang phân tích **Python thuần** ({friendly_error(e, 'API Key')}).*\n\n"
+        note_line = f"*ℹ️ Chế độ tự động: Đã chuyển sang phân tích **Với AI** ({friendly_error(e, 'API Key')}).*\n\n"
         if not py_fb.get("overview_md", "").startswith("*ℹ️ Chế độ tự động:"):
             py_fb["overview_md"] = note_line + py_fb.get("overview_md", "")
         if not py_fb.get("answer", "").startswith("*ℹ️ Chế độ tự động:"):
