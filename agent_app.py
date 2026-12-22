@@ -6507,7 +6507,7 @@ with tab8:
         chat_img_up = st.file_uploader(
             "Chọn ảnh để AI đọc và phân tích",
             type=["png", "jpg", "jpeg", "webp"],
-            key=f"chat_img_{st.session_state['active_chat_id']}"
+            key=f"chat_img_{st.session_state['current_chat_id']}"
         )
         img_bytes, img_mime, img_name = None, None, None
         if chat_img_up is not None:
@@ -6608,7 +6608,7 @@ with tab8:
                 show_chart_data = st.toggle(
                     "🔢 Bật / tắt số liệu biểu đồ (nhãn số & bảng)",
                     value=True,
-                    key=f"t8_show_data_{st.session_state['active_chat_id']}_{m_idx}"
+                    key=f"t8_show_data_{st.session_state['current_chat_id']}_{m_idx}"
                 )
 
                 if not insight_pairs:
@@ -6672,7 +6672,7 @@ with tab8:
                                     st.plotly_chart(
                                         fig_p,
                                         use_container_width=True,
-                                        key=f"t8_chart_{st.session_state['active_chat_id']}_{m_idx}_{p_idx}_{int(show_chart_data)}"
+                                        key=f"t8_chart_{st.session_state['current_chat_id']}_{m_idx}_{p_idx}_{int(show_chart_data)}"
                                     )
                                 if show_chart_data:
                                     t_recs = pair.get("table_records") or ch_spec.get("records") or []
