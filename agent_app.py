@@ -6306,13 +6306,14 @@ with tab8:
 
         has_strategy = any(k in q_norm for k in [
             "chien luoc", "strategy", "de xuat", "giai phap", "lo trinh",
-            "kha thi", "hanh dong", "uu tien", "pilot", "khuyen nghi"
+            "kha thi", "hanh dong", "uu tien", "pilot", "khuyen nghi", "coo"
         ])
 
         has_insight = any(k in q_norm for k in [
-            "insight", "insights", "nhan dinh", "phat hien", "tai sao", "vi sao",
-            "nghich ly", "bat thuong", "anomaly", "issue", "van de", "phan tich",
-            "dao sau", "giai thich", "nguyen nhan", "tinh hinh", "hieu qua", "bien dong"
+            "insight", "insights", "nhan dinh", "nhan xet", "danh gia", "phat hien",
+            "tai sao", "vi sao", "nghich ly", "bat thuong", "anomaly", "issue", "issues",
+            "van de", "diem nghen", "rui ro", "phan tich", "dao sau", "sau hon",
+            "chuyen sau", "giai thich", "nguyen nhan", "tinh hinh", "hieu qua", "bien dong"
         ])
 
         has_corr = any(k in q_norm for k in [
@@ -6346,13 +6347,10 @@ with tab8:
         m_rows = re.search(r"\b(\d{1,2})\s*dong\s*(?:dau|mau)\b", q_norm)
         preview_n = max(1, min(50, int(m_rows.group(1)))) if m_rows else 5
 
-        want_insights = has_insight or has_forecast or has_corr or has_chart
-        want_strategy = has_strategy
+        want_deep = has_insight or has_forecast or has_corr or has_chart or has_strategy
 
-        if want_strategy:
-            mode = "full"
-        elif want_insights:
-            mode = "insights"
+        if want_deep:
+            mode = "deep"
         elif is_overview_q:
             mode = "simple"
         elif is_direct_q:
@@ -6362,8 +6360,6 @@ with tab8:
 
         return {
             "mode": mode,
-            "want_insights": want_insights,
-            "want_strategy": want_strategy,
             "want_preview": want_preview,
             "preview_n": preview_n,
         }
@@ -6373,6 +6369,7 @@ with tab8:
             msg = "Hiện chưa có dữ liệu nào được tải lên. Bạn hãy bấm biểu tượng **📂** ở góc trên bên phải để nạp file Excel/CSV."
             return {
                 "answer": msg, "overview_md": msg, "insight_pairs": [],
+                "forensic_res": {}, "deep_insights_md": "",
                 "strategy_md": "", "primary_analyses": [], "charts": [],
                 "error": False, "is_vision": False,
                 "used_key": "Python thuần (Nhóm S)", "mode": "python_fallback", "intent_group": "S",
@@ -6407,7 +6404,7 @@ with tab8:
         schema_text = build_schema_description(tables)
         prompt_simple = f"""
 Bạn là trợ lý dữ liệu của La Roha Agent. Trả lời thẳng, ngắn gọn, tự nhiên, dễ hiểu bằng tiếng Việt đúng câu hỏi dưới đây.
-TUYỆT ĐỐI KHÔNG tự ý xuất mục Insights, biểu đồ, dự báo hay đề xuất chiến lược vì người dùng không yêu cầu.
+TUYỆT ĐỐI KHÔNG tự ý xuất mục Issues, Insights, biểu đồ, dự báo hay đề xuất chiến lược vì người dùng không yêu cầu.
 Nếu người dùng hỏi "tệp dữ liệu này có gì" thì mô tả ngắn gọn tệp nói về chủ đề gì, số bảng, số dòng/cột và nhóm các cột chính.
 
 CÂU HỎI: {q_text}
@@ -6422,6 +6419,8 @@ CẤU TRÚC DỮ LIỆU:
                 "answer": simple_ans,
                 "overview_md": simple_ans,
                 "insight_pairs": [],
+                "forensic_res": {},
+                "deep_insights_md": "",
                 "strategy_md": "",
                 "primary_analyses": preview_items,
                 "charts": [],
@@ -6436,6 +6435,8 @@ CẤU TRÚC DỮ LIỆU:
                 "answer": ov_fb,
                 "overview_md": ov_fb,
                 "insight_pairs": [],
+                "forensic_res": {},
+                "deep_insights_md": "",
                 "strategy_md": "",
                 "primary_analyses": preview_items,
                 "charts": [],
@@ -6485,6 +6486,8 @@ TABLES:
                     "answer": ov_clean,
                     "overview_md": ov_clean,
                     "insight_pairs": [],
+                    "forensic_res": {},
+                    "deep_insights_md": "",
                     "strategy_md": "",
                     "primary_analyses": py_a.get("primary_analyses") or [],
                     "charts": [],
@@ -6496,7 +6499,7 @@ TABLES:
             sql_preview = json.dumps(usable, ensure_ascii=False, default=str)[:4000]
             prompt_direct = f"""
 Trả lời trực tiếp, ngắn gọn bằng tiếng Việt câu hỏi sau dựa trên kết quả dữ liệu (không bịa số).
-TUYỆT ĐỐI KHÔNG thêm mục Insights, biểu đồ, dự báo hay Chiến lược vì người dùng không yêu cầu.
+TUYỆT ĐỐI KHÔNG thêm mục Issues, Insights, biểu đồ, dự báo hay Chiến lược vì người dùng không yêu cầu.
 
 CÂU HỎI: {q_text}
 KẾT QUẢ DỮ LIỆU:
@@ -6507,6 +6510,8 @@ KẾT QUẢ DỮ LIỆU:
                 "answer": direct_ans,
                 "overview_md": direct_ans,
                 "insight_pairs": [],
+                "forensic_res": {},
+                "deep_insights_md": "",
                 "strategy_md": "",
                 "primary_analyses": usable,
                 "charts": [],
@@ -6525,6 +6530,8 @@ KẾT QUẢ DỮ LIỆU:
                 "answer": ov_clean,
                 "overview_md": ov_clean,
                 "insight_pairs": [],
+                "forensic_res": {},
+                "deep_insights_md": "",
                 "strategy_md": "",
                 "primary_analyses": py_a.get("primary_analyses") or [],
                 "charts": [],
@@ -6532,6 +6539,200 @@ KẾT QUẢ DỮ LIỆU:
                 "used_key": "Python thuần (Nhóm A)",
                 "mode": "python_fallback", "intent_group": "A",
             }
+
+    def _tab8_answer_deep_pipeline(q_text: str, tables: dict, curr_history: list, cross_ctx: str) -> dict:
+        det_ctx = globals().get("detective_report") or run_data_detective_python(tables, "Dữ liệu đang mở")
+
+        # B0: Lấy biểu đồ & tổng quan từ agent (ưu tiên SQL đúng câu hỏi + biểu đồ bổ sung)
+        base_res = ask_agent_with_memory(
+            q_text, curr_history, cross_ctx, tables, detective_report=det_ctx
+        )
+        if not isinstance(base_res, dict):
+            base_res = {}
+
+        insight_pairs = list(base_res.get("insight_pairs") or [])
+        charts_list = [p["chart"] for p in insight_pairs if isinstance(p, dict) and p.get("chart")]
+
+        # Nếu chưa có biểu đồ nào thì fallback bằng Python thuần để đảm bảo luôn có dữ liệu quét Issues
+        if not charts_list and tables:
+            py_extra = run_tab8_python_architect(
+                q_text, tables, curr_history, cross_ctx, detective_report=det_ctx
+            )
+            insight_pairs = list(py_extra.get("insight_pairs") or [])
+            charts_list = [p["chart"] for p in insight_pairs if isinstance(p, dict) and p.get("chart")]
+            if not base_res.get("overview_md"):
+                base_res["overview_md"] = py_extra.get("overview_md", "")
+            if not base_res.get("primary_analyses"):
+                base_res["primary_analyses"] = py_extra.get("primary_analyses") or []
+
+        # B1: QUÉT ISSUES & PHÁP Y DỮ LIỆU TRƯỚC (giống Tab 4 — bao gồm cả Cross-Graph Divergence)
+        forensic_res = detect_issues_forensic_python(charts_list) if charts_list else {
+            "all_issues": [], "per_chart": {}, "divergence_issues": [], "total_fp_count": 0
+        }
+        all_issues = forensic_res.get("all_issues") or []
+
+        # B2 & B3: Từ ISSUES → DEEP CUSTOMER INSIGHTS (giống Tab 5) → CHIẾN LƯỢC & THẨM ĐỊNH COO (giống Tab 6)
+        py_insights_fb = build_python_customer_insights_fallback(charts_list, forensic_res)
+        py_strategy_fb = build_insight_anchored_strategy_python(py_insights_fb, forensic_res, det_ctx)
+
+        deep_insights_md = py_insights_fb
+        strategy_md = py_strategy_fb
+        used_key_deep = base_res.get("used_key") or "Python thuần"
+        mode_deep = base_res.get("mode") or "python_fallback"
+
+        if charts_list and has_any_api_key() and base_res.get("mode") != "python_fallback":
+            charts_digest = []
+            for idx_c, c_s in enumerate(charts_list, 1):
+                f_info = (forensic_res.get("per_chart") or {}).get(idx_c - 1) or {}
+                charts_digest.append({
+                    "chart_idx": idx_c,
+                    "title": c_s.get("title"),
+                    "chart_type": c_s.get("chart_type"),
+                    "x_col": c_s.get("x_col"),
+                    "y_col": c_s.get("y_col"),
+                    "data_points": (c_s.get("records") or [])[:20],
+                    "chart_audit": f_info.get("chart_audit", ""),
+                    "caveats": f_info.get("caveats") or [],
+                    "false_positives": f_info.get("false_positives") or [],
+                })
+
+            curr_hist_txt = "\n".join(
+                f"{msg['role']}: {str(msg.get('content', ''))[:320]}" for msg in curr_history[-6:]
+            )
+            prompt_deep = f"""
+Thực hiện CHUỖI PHÂN TÍCH CHUYÊN SÂU 2 PHẦN LIỀN NHAU (tiếng Việt có dấu chuẩn xác, KHÔNG bịa số liệu):
+
+BỐI CẢNH NGHIỆP VỤ (DATA DETECTIVE):
+- Ngành: {det_ctx.get('industry', 'Vận hành Kinh doanh')}
+- Mô hình hoạt động: {det_ctx.get('owner_model', 'Kinh doanh & Vận hành')}
+- Câu hỏi người dùng: {q_text}
+- Lịch sử gần đây: {curr_hist_txt or "(Trống)"}
+- Trí nhớ 2 đoạn chat trước: {cross_ctx or "(Không có)"}
+
+1) DỮ LIỆU CÁC BIỂU ĐỒ ĐÃ VẼ:
+{json.dumps(charts_digest, ensure_ascii=False, default=str)}
+
+2) ISSUES ĐÃ QUÉT BẰNG PHÁP Y DỮ LIỆU (BẮT BUỘC đi từ các Issues này ra Insights, KHÔNG bỏ sót mức Critical/High và cảnh báo phân kỳ):
+{json.dumps(all_issues, ensure_ascii=False, default=str)}
+
+==============================================================================
+YÊU CẦU ĐẦU RA — BẮT BUỘC DÙNG ĐÚNG 2 THẺ [[DEEP_INSIGHTS]] VÀ [[COO_STRATEGY]]:
+
+[[DEEP_INSIGHTS]]
+Áp dụng đầy đủ khung phân tích Senior Visual Customer Insights Specialist dưới đây.
+Mỗi mục "#### 🔴 Vùng Phát hiện #k: [Tên ngắn gọn] — Mức độ: [Critical / High / Medium]" BẮT BUỘC bắt nguồn trực tiếp từ Issue tương ứng ở danh sách (2), nêu rõ: Ranh giới vùng (trục X, trục Y, đối tượng), Bằng chứng số liệu (Fact trước–trong–sau), Issue phát hiện, Customer Insights chuyên sâu (Hành vi & điểm ma sát, Lệch kỳ vọng & nhu cầu ẩn, Tác động đến trải nghiệm/giữ chân), và Cách kiểm chứng giả thuyết. Tách bạch rõ Fact vs Hypothesis.
+
+{CUSTOMER_INSIGHTS_INSTRUCTIONS}
+
+[[COO_STRATEGY]]
+Áp dụng đầy đủ khung Giám đốc Chiến lược & COO dưới đây.
+BẮT BUỘC bám chặt 100% vào TỪNG Vùng Phát hiện & Customer Insight bạn vừa viết ở [[DEEP_INSIGHTS]] phía trên (tuyệt đối không viết chung chung tách rời Insight).
+Cuối phần [[COO_STRATEGY]], bổ sung thêm **Bảng Thẩm định Độ khả thi (Thang 1–5)** gồm các cột:
+| Sáng kiến | Kỹ thuật | Tài chính ROI | Vận hành | Nhân sự | Thị trường/Pháp lý | TB | Phán quyết |
+(gán nhãn [GO] / [MODIFY-PILOT] / [DEFER] / [DROP]).
+
+{STRATEGY_AND_COO_INSTRUCTIONS}
+"""
+            try:
+                raw_deep, used_k_d = ask_llm(prompt_deep)
+                m_di = re.search(r"\[\[DEEP_INSIGHTS\]\](.*?)(?=\[\[COO_STRATEGY\]\]|\Z)", raw_deep, flags=re.S)
+                m_cs = re.search(r"\[\[COO_STRATEGY\]\](.*)", raw_deep, flags=re.S)
+                if m_di and m_di.group(1).strip():
+                    deep_insights_md = m_di.group(1).strip()
+                elif raw_deep.strip() and "[[COO_STRATEGY]]" not in raw_deep:
+                    deep_insights_md = raw_deep.strip()
+                if m_cs and m_cs.group(1).strip():
+                    strategy_md = m_cs.group(1).strip()
+                else:
+                    # Nếu AI thiếu thẻ chiến lược thì tự đồng bộ Python từ đúng deep_insights_md vừa tạo
+                    strategy_md = build_insight_anchored_strategy_python(deep_insights_md, forensic_res, det_ctx)
+                used_key_deep = used_k_d or used_key_deep
+                mode_deep = "api"
+            except Exception as e:
+                note_fb = f"*ℹ️ Đã tự động dùng bộ sinh Python thuần cho phần Insights & Chiến lược ({friendly_error(e, 'API Key')}).*\n\n"
+                deep_insights_md = note_fb + py_insights_fb
+                strategy_md = py_strategy_fb
+
+        ov_md = base_res.get("overview_md") or ""
+        combined_answer = "\n\n".join(
+            part for part in [ov_md, deep_insights_md, strategy_md] if str(part or "").strip()
+        )
+        return {
+            **base_res,
+            "answer": combined_answer,
+            "overview_md": ov_md,
+            "insight_pairs": insight_pairs,
+            "forensic_res": forensic_res,
+            "deep_insights_md": deep_insights_md,
+            "strategy_md": strategy_md,
+            "charts": charts_list,
+            "used_key": used_key_deep,
+            "mode": mode_deep,
+        }
+
+    def _render_tab8_forensic_issues(f_res: dict, charts_list: list):
+        all_iss_list = (f_res or {}).get("all_issues") or []
+        per_chart_map = (f_res or {}).get("per_chart") or {}
+        div_iss = (f_res or {}).get("divergence_issues") or []
+        crit_cnt = sum(1 for x in all_iss_list if x.get("severity") == "Critical")
+        high_cnt = sum(1 for x in all_iss_list if x.get("severity") == "High")
+        med_cnt = sum(1 for x in all_iss_list if x.get("severity") == "Medium")
+        fp_cnt = (f_res or {}).get("total_fp_count", 0)
+
+        st.markdown(
+            f"**📊 Tổng kết quét pháp y ({len(charts_list)} biểu đồ):** "
+            f"🔴 Critical: **{crit_cnt}** &nbsp;|&nbsp; "
+            f"🟠 High: **{high_cnt}** &nbsp;|&nbsp; "
+            f"🟡 Medium: **{med_cnt}** &nbsp;|&nbsp; "
+            f"🛡️ False-Positive Watchlist: **{fp_cnt}**"
+        )
+
+        for idx_c, c_spec in enumerate(charts_list):
+            f_data = per_chart_map.get(idx_c) or per_chart_map.get(str(idx_c)) or {}
+            with st.container(border=True):
+                st.markdown(f"##### 🔬 Hồ sơ Pháp y Biểu đồ #{idx_c + 1}: {c_spec.get('title', '')}")
+
+                caveats_html = "".join(f"<li>{html.escape(str(cv))}</li>" for cv in (f_data.get("caveats") or []))
+                st.markdown(
+                    f"""
+                    <div class="forensic-audit-bar">
+                        <strong>1️⃣ Xác thực Biểu đồ & Cảnh báo Hiển thị (Chart Audit):</strong><br>
+                        {html.escape(str(f_data.get('chart_audit', '')))}
+                        <ul style="margin: 5px 0 0 18px; padding: 0;">{caveats_html}</ul>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
+                st.markdown("**2️⃣ Danh sách Issue Phát hiện được (Detected Issues):**")
+                render_forensic_issue_cards_ui(f_data.get("issues") or [])
+
+                fp_list = f_data.get("false_positives") or []
+                if fp_list:
+                    fp_items_html = "".join(f"<li>{html.escape(str(fp))}</li>" for fp in fp_list)
+                    st.markdown(
+                        f"""
+                        <div class="forensic-fp-box">
+                            <strong>3️⃣ Cảnh báo Bẫy Trực quan (False-Positive Watchlist):</strong>
+                            <ul style="margin: 5px 0 0 18px; padding: 0;">{fp_items_html}</ul>
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
+
+                if f_data.get("top_takeaway"):
+                    st.markdown(
+                        f"""
+                        <div class="forensic-takeaway-box">
+                            <strong>4️⃣ Ưu tiên Xử lý (Top Priority Takeaway):</strong> {html.escape(str(f_data.get('top_takeaway', '')))}
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
+
+        if div_iss:
+            st.markdown("##### 🔀 Cảnh báo Phân kỳ Bất lợi Chéo giữa các Biểu đồ (Cross-Graph Negative Divergence)")
+            render_forensic_issue_cards_ui(div_iss)
 
     for msg_idx, m in enumerate(history):
         with st.chat_message(m["role"]):
@@ -6545,7 +6746,7 @@ KẾT QUẢ DỮ LIỆU:
             if m["role"] == "assistant" and isinstance(res_obj, dict):
                 if res_obj.get("used_key"):
                     if res_obj.get("mode") == "python_fallback":
-                        st.caption(f"⚡ La Roha Core Engine")
+                        st.caption("⚡ La Roha Core Engine")
                     elif res_obj.get("mode") == "api":
                         st.caption(f"✨ Nguồn trả lời: API Key — `{res_obj.get('used_key')}`")
 
@@ -6558,7 +6759,15 @@ KẾT QUẢ DỮ LIỆU:
                         {"title": c.get("title", f"Biểu đồ #{i+1}"), "chart": c, "table_records": c.get("records") or [], "insight_md": ""}
                         for i, c in enumerate(old_charts)
                     ]
+                charts_for_disp = [p["chart"] for p in insight_pairs if isinstance(p, dict) and p.get("chart")]
+                deep_ins_md = (res_obj.get("deep_insights_md") or "").strip()
                 st_md = (res_obj.get("strategy_md") or "").strip()
+
+                # Với tin nhắn cũ từ Backup JSON có biểu đồ nhưng chưa lưu forensic_res thì quét bổ sung bằng Python (0 API)
+                f_res_disp = res_obj.get("forensic_res")
+                if (not f_res_disp or "per_chart" not in f_res_disp) and charts_for_disp:
+                    f_res_disp = detect_issues_forensic_python(charts_for_disp)
+                iss_cnt_disp = len((f_res_disp or {}).get("all_issues") or [])
 
                 def _render_tab8_ov(_ov_md, _res_obj):
                     st.markdown(_ov_md)
@@ -6568,67 +6777,90 @@ KẾT QUẢ DỮ LIỆU:
                             st.markdown(f"**{item.get('id', '')} — {item.get('title', '')}**")
                             st.dataframe(df_item, use_container_width=True, hide_index=True)
 
-                if not insight_pairs and not st_md:
-                    # Trả lời thẳng / câu hỏi thường — KHÔNG chia tab con
+                has_deep_panel = bool(insight_pairs or deep_ins_md or st_md)
+                if not has_deep_panel:
+                    # Trả lời thẳng / mô tả tệp — KHÔNG chia tab con, KHÔNG xuất Issues/Insights/Chiến lược
                     _render_tab8_ov(ov_md, res_obj)
                 else:
-                    tab_specs = [("ov", "📊 Tổng quan")]
-                    if insight_pairs:
-                        tab_specs.append(("ins", f"🧠 Insights ({len(insight_pairs)})"))
-                    if st_md:
-                        tab_specs.append(("st", "🎯 Chiến lược"))
+                    lbl_deep = f"🧠 Issues ({iss_cnt_disp}) → Insights & Chiến lược" if charts_for_disp else "🧠 Insights & Chiến lược"
+                    tab_ov, tab_deep = st.tabs(["📊 Tổng quan", lbl_deep])
 
-                    ui_tabs = st.tabs([lbl for _, lbl in tab_specs])
-                    for (t_key, _), t_obj in zip(tab_specs, ui_tabs):
-                        with t_obj:
-                            if t_key == "ov":
-                                _render_tab8_ov(ov_md, res_obj)
-                            elif t_key == "ins":
-                                lbl_key = f"tab8_show_nums_{st.session_state.current_chat_id}_{msg_idx}"
-                                if hasattr(st, "toggle"):
-                                    show_chart_data = st.toggle(
-                                        "🔢 Bật / tắt số liệu biểu đồ (nhãn số & bảng)",
-                                        value=True,
-                                        key=lbl_key
-                                    )
-                                else:
-                                    show_chart_data = st.checkbox(
-                                        "🔢 Bật / tắt số liệu biểu đồ (nhãn số & bảng)",
-                                        value=True,
-                                        key=lbl_key
-                                    )
+                    with tab_ov:
+                        _render_tab8_ov(ov_md, res_obj)
 
-                                for p_idx, pair in enumerate(insight_pairs, 1):
-                                    with st.container(border=True):
-                                        ch_spec = pair.get("chart")
-                                        if ch_spec:
-                                            try:
-                                                fig_chat = render_tab8_chart_spec(
-                                                    ch_spec,
-                                                    primary_color=primary_color,
-                                                    height=380,
-                                                    show_labels=show_chart_data
+                    with tab_deep:
+                        # PHẦN A: Biểu đồ & Bảng số liệu
+                        if insight_pairs:
+                            lbl_key = f"tab8_show_nums_{st.session_state.current_chat_id}_{msg_idx}"
+                            if hasattr(st, "toggle"):
+                                show_chart_data = st.toggle(
+                                    "🔢 Bật / tắt số liệu biểu đồ (nhãn số & bảng)",
+                                    value=True,
+                                    key=lbl_key
+                                )
+                            else:
+                                show_chart_data = st.checkbox(
+                                    "🔢 Bật / tắt số liệu biểu đồ (nhãn số & bảng)",
+                                    value=True,
+                                    key=lbl_key
+                                )
+
+                            for p_idx, pair in enumerate(insight_pairs, 1):
+                                with st.container(border=True):
+                                    ch_spec = pair.get("chart")
+                                    if ch_spec:
+                                        try:
+                                            fig_chat = render_tab8_chart_spec(
+                                                ch_spec,
+                                                primary_color=primary_color,
+                                                height=360,
+                                                show_labels=show_chart_data
+                                            )
+                                            if fig_chat is not None:
+                                                st.plotly_chart(
+                                                    fig_chat,
+                                                    use_container_width=True,
+                                                    config={"displaylogo": False},
+                                                    key=f"tab8_ch_{st.session_state.current_chat_id}_{msg_idx}_p{p_idx}_{'on' if show_chart_data else 'off'}"
                                                 )
-                                                if fig_chat is not None:
-                                                    st.plotly_chart(
-                                                        fig_chat,
-                                                        use_container_width=True,
-                                                        config={"displaylogo": False},
-                                                        key=f"tab8_ch_{st.session_state.current_chat_id}_{msg_idx}_p{p_idx}_{'on' if show_chart_data else 'off'}"
-                                                    )
-                                                else:
-                                                    st.warning(f"⚠️ Không dựng được biểu đồ #{p_idx}: {ch_spec.get('title', '')}")
-                                            except Exception as ch_err:
-                                                st.warning(f"⚠️ Lỗi vẽ biểu đồ #{p_idx}: {ch_err}")
+                                            else:
+                                                st.warning(f"⚠️ Không dựng được biểu đồ #{p_idx}: {ch_spec.get('title', '')}")
+                                        except Exception as ch_err:
+                                            st.warning(f"⚠️ Lỗi vẽ biểu đồ #{p_idx}: {ch_err}")
 
-                                        if show_chart_data:
-                                            tbl_recs = pair.get("table_records") or (ch_spec.get("records") if ch_spec else []) or []
-                                            if tbl_recs:
-                                                st.dataframe(pd.DataFrame(tbl_recs), use_container_width=True, hide_index=True)
+                                    if show_chart_data:
+                                        tbl_recs = pair.get("table_records") or (ch_spec.get("records") if ch_spec else []) or []
+                                        if tbl_recs:
+                                            st.dataframe(pd.DataFrame(tbl_recs), use_container_width=True, hide_index=True)
 
-                                        if pair.get("insight_md"):
-                                            st.markdown(pair["insight_md"])
-                            elif t_key == "st":
+                        # PHẦN B: BƯỚC 1 — QUÉT ISSUES & PHÁP Y DỮ LIỆU
+                        if charts_for_disp and f_res_disp:
+                            st.markdown("---")
+                            st.markdown("### 🔎 Bước 1: Quét Issues & Pháp y Dữ liệu")
+                            _render_tab8_forensic_issues(f_res_disp, charts_for_disp)
+
+                        # PHẦN C: BƯỚC 2 — CUSTOMER INSIGHTS CHUYÊN SÂU TỪ ISSUES
+                        st.markdown("---")
+                        st.markdown("### 🧠 Bước 2: Customer Insights Chuyên sâu từ Issues")
+                        if deep_ins_md:
+                            with st.container(border=True):
+                                st.markdown(deep_ins_md)
+                        else:
+                            # Tương thích tin nhắn cũ chỉ có insight_md ngắn trên từng biểu đồ
+                            any_old_ins = False
+                            for pair in insight_pairs:
+                                if pair.get("insight_md"):
+                                    any_old_ins = True
+                                    with st.container(border=True):
+                                        st.markdown(pair["insight_md"])
+                            if not any_old_ins:
+                                st.info("Chưa có phần Customer Insights chuyên sâu cho phản hồi cũ này.")
+
+                        # PHẦN D: BƯỚC 3 — CHIẾN LƯỢC BÁM SÁT INSIGHTS & THẨM ĐỊNH COO
+                        if st_md:
+                            st.markdown("---")
+                            st.markdown("### 🎯 Bước 3: Chiến lược Bám sát Customer Insights & Thẩm định COO")
+                            with st.container(border=True):
                                 st.markdown(st_md)
             else:
                 st.markdown(m.get("content", ""))
@@ -6650,7 +6882,7 @@ KẾT QUẢ DỮ LIỆU:
                 st.image(img_bytes, width=380)
             st.markdown(question)
 
-        with st.spinner("La Roha Agent đang tổng hợp ngữ cảnh & phân tích..."):
+        with st.spinner("La Roha Agent đang quét Issues → phân tích Insights → lập Chiến lược COO..."):
             if img_b64:
                 try:
                     vis_ans, used_k = ask_vision(question, img_b64, history, cross_chat_ctx_str)
@@ -6671,23 +6903,7 @@ KẾT QUẢ DỮ LIỆU:
                 elif reply_cfg["mode"] == "direct":
                     result = _tab8_answer_direct(question, active_tables, history, cross_chat_ctx_str)
                 else:
-                    result = ask_agent_with_memory(
-                        question,
-                        history,
-                        cross_chat_ctx_str,
-                        active_tables,
-                        detective_report=globals().get("detective_report"),
-                    )
-                    # Nếu chỉ hỏi Insights/biểu đồ/dự báo mà không hỏi Chiến lược thì ẩn tab Chiến lược
-                    if not reply_cfg["want_strategy"] and isinstance(result, dict):
-                        result = dict(result)
-                        orig_st = str(result.get("strategy_md") or "").strip()
-                        result["strategy_md"] = ""
-                        raw_ans = str(result.get("answer") or "")
-                        if "[[TAB_CHIEN_LUOC]]" in raw_ans:
-                            result["answer"] = raw_ans.split("[[TAB_CHIEN_LUOC]]")[0].strip()
-                        elif orig_st and orig_st in raw_ans:
-                            result["answer"] = raw_ans.replace(orig_st, "").strip()
+                    result = _tab8_answer_deep_pipeline(question, active_tables, history, cross_chat_ctx_str)
 
         history.append({"role": "user", "content": question, "image": img_b64})
         history.append({"role": "assistant", "content": result["answer"], "result": result})
@@ -6698,6 +6914,7 @@ KẾT QUẢ DỮ LIỆU:
             current_chat["title"] = clean_q[:30] + ("..." if len(clean_q) > 30 else "")
 
         st.rerun()
+
 
 
 # ==============================================================================
