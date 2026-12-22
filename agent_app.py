@@ -4996,43 +4996,424 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
 # ==============================================================================
 with tab1:
     st.markdown('<div class="section-banner">📋 ĐỌC DỮ LIỆU & SUY LUẬN NGHIỆP VỤ (DATA CONTEXT)</div>', unsafe_allow_html=True)
+    st.caption("Luồng đọc hiểu dữ liệu: Tổng quan & sức khỏe tệp → Chân dung nghiệp vụ & manh mối dữ liệu → Kiểm toán cấu trúc cột & xem mẫu từng bảng.")
 
+    # Chuyển markdown nhẹ (**đậm**, *nghiêng*, `code`) sang HTML an toàn (chống XSS)
+    def _t1_md_to_html(raw_txt: str) -> str:
+        _s = html.escape(str(raw_txt or ""))
+        _codes = []
+        def _keep_code(m):
+            _codes.append(
+                f"<code style='background:rgba(15,23,42,0.065);padding:1px 6px;border-radius:5px;"
+                f"font-size:0.86em;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;"
+                f"color:#0F172A;'>{m.group(1)}</code>"
+            )
+            return f"@@T1CODE{len(_codes)-1}@@"
+        _s = re.sub(r"`([^`]+)`", _keep_code, _s)
+        _s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", _s)
+        _s = re.sub(r"\*([^*\s](?:[^*]*?[^*\s])?)\*", r"<em>\1</em>", _s)
+        for _idx_c, _c_html in enumerate(_codes):
+            _s = _s.replace(f"@@T1CODE{_idx_c}@@", _c_html)
+        return _s
+
+    # Loại bỏ thụt lề đầu dòng để Streamlit Markdown không nhận nhầm thành code block
+    def _t1_clean_html(raw_html: str) -> str:
+        return "\n".join(line.lstrip() for line in raw_html.splitlines() if line.strip())
+
+    _t1_p = PALETTE["primary"]
+    _t1_accent = PALETTE["accent_text"]
+    _t1_border = PALETTE["border_tint"]
+    _t1_light = PALETTE["light"]
+
+    # Phân tích trước vai trò cột & sức khỏe toàn tệp (an toàn cả khi trùng tên cột)
+    _t1_all_cells_exact = 0
+    _t1_all_missing_exact = 0
+    _t1_role_totals = {"metrics": 0, "dates": 0, "categories": 0, "ids": 0}
+    _t1_cols_with_null = 0
+    _t1_table_meta = []
+
+    for _tname, _df_t in active_tables.items():
+        _cls_t = classify_table_columns(_df_t)
+        _n_rows = int(len(_df_t))
+        _n_cols = int(len(_df_t.columns))
+        _cells = _n_rows * _n_cols
+        _miss = int(_df_t.isna().sum().sum())
+        _t1_all_cells_exact += _cells
+        _t1_all_missing_exact += _miss
+
+        _metric_set = set(_cls_t["metrics"])
+        _date_set = set(_cls_t["dates"])
+        _id_set = set(_cls_t["ids"])
+        _c_rows = []
+        _tbl_null_cols = 0
+        for _c_i in range(_n_cols):
+            _col_name = _df_t.columns[_c_i]
+            _ser = _df_t.iloc[:, _c_i]
+            _n_miss_c = int(_ser.isna().sum())
+            _n_uniq_c = int(_ser.nunique(dropna=True))
+            if _n_miss_c > 0:
+                _tbl_null_cols += 1
+            if _col_name in _metric_set:
+                _role_lbl = "Chỉ số đo lường (Metric)"
+            elif _col_name in _date_set:
+                _role_lbl = "Thời gian (Date/Time)"
+            elif _col_name in _id_set:
+                _role_lbl = "Định danh (ID/Code)"
+            else:
+                _role_lbl = "Phân nhóm (Dimension)"
+            _pct_miss_c = (100.0 * _n_miss_c / _n_rows) if _n_rows > 0 else 0.0
+            _c_rows.append({
+                "Tên cột": str(_col_name),
+                "Vai trò": _role_lbl,
+                "Kiểu dữ liệu": str(_ser.dtype),
+                "Giá trị duy nhất": _n_uniq_c,
+                "Ô trống": _n_miss_c,
+                "% Thiếu": round(_pct_miss_c, 1),
+            })
+
+        _t1_cols_with_null += _tbl_null_cols
+        _t1_role_totals["metrics"] += len(_cls_t["metrics"])
+        _t1_role_totals["dates"] += len(_cls_t["dates"])
+        _t1_role_totals["categories"] += len(_cls_t["categories"])
+        _t1_role_totals["ids"] += len(_cls_t["ids"])
+
+        _t_complete = (100.0 * (1.0 - _miss / _cells)) if _cells > 0 else 100.0
+        _dup_cnt = None
+        if 0 < _n_rows <= 100_000:
+            try:
+                _dup_cnt = int(_df_t.duplicated().sum())
+            except Exception:
+                _dup_cnt = None
+
+        _t1_table_meta.append({
+            "tname": _tname,
+            "df": _df_t,
+            "cls": _cls_t,
+            "n_rows": _n_rows,
+            "n_cols": _n_cols,
+            "missing": _miss,
+            "null_cols": _tbl_null_cols,
+            "completeness": _t_complete,
+            "dup_cnt": _dup_cnt,
+            "col_rows": _c_rows,
+        })
+
+    _t1_completeness = (100.0 * (1.0 - _t1_all_missing_exact / _t1_all_cells_exact)) if _t1_all_cells_exact > 0 else 100.0
+    _t1_role_sum = max(1, sum(_t1_role_totals.values()))
+    _t1_w_m = 100.0 * _t1_role_totals["metrics"] / _t1_role_sum
+    _t1_w_d = 100.0 * _t1_role_totals["dates"] / _t1_role_sum
+    _t1_w_c = 100.0 * _t1_role_totals["categories"] / _t1_role_sum
+    _t1_w_i = 100.0 * _t1_role_totals["ids"] / _t1_role_sum
+
+    # ---- KHỐI 1: 4 THẺ KPI TỔNG QUAN TỆP ----
     file_overview_cards = [
         {"title": "📁 Tên nguồn dữ liệu", "value": dataset_label, "sub": f"{len(active_tables)} bảng / sheet"},
         {"title": "📏 Tổng số hàng (Rows)", "value": f"{detective_report['total_rows']:,}", "sub": "Tổng số bản ghi dữ liệu"},
-        {"title": "📐 Tổng số cột (Columns)", "value": f"{detective_report['total_cols']}", "sub": f"{detective_report['missing_total']:,} ô trống"},
-        {"title": "🕵️ Ngành suy luận", "value": detective_report["industry"].split("(")[0].strip()[:24], "sub": detective_report["confidence"]}
+        {"title": "📐 Tổng số cột (Columns)", "value": f"{detective_report['total_cols']}", "sub": f"{detective_report['missing_total']:,} ô trống · đầy đủ {_t1_completeness:.1f}%"},
+        {"title": "🕵️ Ngành suy luận", "value": detective_report["industry"].split("(")[0].strip()[:24], "sub": detective_report["confidence"]},
     ]
     render_powerbi_kpi_cards(file_overview_cards)
-    st.markdown("")
 
-    render_data_detective_ui(detective_report, dataset_label)
+    # ---- KHỐI 2: THANH SỨC KHỎE DỮ LIỆU & PHÂN BỔ VAI TRÒ BIẾN ----
+    if _t1_completeness >= 99.0:
+        _q_bg, _q_fg, _q_txt = "#ECFDF5", "#047857", "✅ Dữ liệu rất sạch"
+    elif _t1_completeness >= 90.0:
+        _q_bg, _q_fg, _q_txt = "#FFFBEB", "#B45309", "⚠️ Có ô trống cần lưu ý"
+    else:
+        _q_bg, _q_fg, _q_txt = "#FEF2F2", "#B91C1C", "🚨 Tỷ lệ thiếu khá cao"
 
-    st.markdown("---")
-    st.markdown("### 🔍 Chi tiết từng bảng & Cấu trúc các cột")
-    for tname, df_t in active_tables.items():
-        cls_t = classify_table_columns(df_t)
-        col_rows = []
-        for col in df_t.columns:
-            role = (
-                "Chỉ số đo lường (Metric)" if col in cls_t["metrics"]
-                else "Thời gian (Date/Time)" if col in cls_t["dates"]
-                else "Định danh (ID/Code)" if col in cls_t["ids"]
-                else "Phân nhóm (Dimension)"
+    _health_html = f"""
+<div style="background:#FFFFFF;border:1px solid {_t1_border};border-radius:14px;padding:14px 18px;margin:12px 0 14px 0;box-shadow:0 2px 10px rgba(15,23,42,0.04);">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+<span style="font-weight:700;color:#0F172A;font-size:0.95rem;">🩺 Sức khỏe dữ liệu &amp; Phân bổ vai trò biến</span>
+<span style="background:{_q_bg};color:{_q_fg};padding:2px 10px;border-radius:999px;font-size:0.78rem;font-weight:600;">{_q_txt} ({_t1_completeness:.1f}% đầy đủ)</span>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:0.78rem;font-weight:600;">
+<span style="background:#EFF6FF;color:#1D4ED8;padding:3px 9px;border-radius:8px;">📊 Metric: {_t1_role_totals['metrics']}</span>
+<span style="background:#ECFDF5;color:#047857;padding:3px 9px;border-radius:8px;">📅 Date: {_t1_role_totals['dates']}</span>
+<span style="background:#F5F3FF;color:#6D28D9;padding:3px 9px;border-radius:8px;">🏷️ Dimension: {_t1_role_totals['categories']}</span>
+<span style="background:#F1F5F9;color:#475569;padding:3px 9px;border-radius:8px;">🔑 ID: {_t1_role_totals['ids']}</span>
+<span style="background:{'#FEF3C7' if _t1_cols_with_null > 0 else '#F0FDF4'};color:{'#B45309' if _t1_cols_with_null > 0 else '#15803D'};padding:3px 9px;border-radius:8px;">🕳️ Cột có ô trống: {_t1_cols_with_null}</span>
+</div>
+</div>
+<div style="display:flex;width:100%;height:8px;border-radius:999px;overflow:hidden;background:#E2E8F0;gap:1px;">
+<div style="width:{_t1_w_m:.2f}%;background:#2563EB;" title="Metric: {_t1_role_totals['metrics']}"></div>
+<div style="width:{_t1_w_d:.2f}%;background:#059669;" title="Date: {_t1_role_totals['dates']}"></div>
+<div style="width:{_t1_w_c:.2f}%;background:#7C3AED;" title="Dimension: {_t1_role_totals['categories']}"></div>
+<div style="width:{_t1_w_i:.2f}%;background:#64748B;" title="ID: {_t1_role_totals['ids']}"></div>
+</div>
+</div>
+"""
+    st.markdown(_t1_clean_html(_health_html), unsafe_allow_html=True)
+
+    # ---- KHỐI 3: NGỮ CẢNH DỮ LIỆU (DATA CONTEXT — BỐ CỤC BENTO) ----
+    with st.container(border=True):
+        _ds_safe = html.escape(str(dataset_label))
+        _conf_safe = html.escape(str(detective_report["confidence"]))
+        _ind_html = _t1_md_to_html(detective_report["industry"])
+        _own_html = _t1_md_to_html(detective_report["owner_model"])
+        _nat_html = _t1_md_to_html(detective_report["event_nature"])
+
+        _clues_list = detective_report["variable_clues"]
+        _clues_items = "".join(
+            f"<div style='display:flex;gap:9px;align-items:flex-start;padding:8px 0;"
+            f"{'border-bottom:1px dashed rgba(148,163,184,0.34);' if _ic < len(_clues_list) - 1 else ''}'>"
+            f"<span style='flex-shrink:0;width:7px;height:7px;border-radius:999px;background:{_t1_p};margin-top:7px;'></span>"
+            f"<div style='font-size:0.885rem;line-height:1.52;color:#334155;'>{_t1_md_to_html(_cl)}</div></div>"
+            for _ic, _cl in enumerate(_clues_list)
+        ) or "<div style='font-size:0.88rem;color:#64748B;'>Chưa ghi nhận manh mối cụm biến đặc thù.</div>"
+
+        _purp_list = detective_report["collection_purposes"]
+        _purp_items = "".join(
+            f"<div style='display:flex;gap:10px;align-items:flex-start;padding:8px 0;"
+            f"{'border-bottom:1px dashed rgba(148,163,184,0.34);' if _ip < len(_purp_list) else ''}'>"
+            f"<span style='flex-shrink:0;width:22px;height:22px;border-radius:7px;background:{_t1_light};color:{_t1_accent};font-weight:700;font-size:0.78rem;display:flex;align-items:center;justify-content:center;margin-top:1px;'>{_ip}</span>"
+            f"<div style='font-size:0.885rem;line-height:1.52;color:#334155;'>{_t1_md_to_html(_pp)}</div></div>"
+            for _ip, _pp in enumerate(_purp_list, 1)
+        ) or "<div style='font-size:0.88rem;color:#64748B;'>Chưa ghi nhận mục đích thu thập dữ liệu.</div>"
+
+        _amb_items = "".join(
+            f"<div style='display:flex;gap:8px;align-items:flex-start;margin-top:6px;font-size:0.88rem;line-height:1.5;color:#78350F;'>"
+            f"<span style='flex-shrink:0;font-weight:700;'>•</span><div>{_t1_md_to_html(_am)}</div></div>"
+            for _am in detective_report["ambiguities"]
+        )
+        _amb_block_html = ""
+        if _amb_items:
+            _amb_block_html = (
+                f"<div style='margin-top:12px;background:#FFFBEB;border:1px solid #FDE68A;border-left:4px solid #D97706;"
+                f"border-radius:11px;padding:12px 15px;'>"
+                f"<div style='font-weight:700;color:#92400E;font-size:0.88rem;letter-spacing:0.2px;'>"
+                f"❓ 4. Giả định Cần Xác nhận (Ambiguities &amp; Verification)</div>"
+                f"{_amb_items}</div>"
             )
-            col_rows.append({
-                "Tên cột": col,
-                "Vai trò": role,
-                "Kiểu dữ liệu": str(df_t[col].dtype),
-                "Giá trị duy nhất": int(df_t[col].nunique(dropna=True)),
-                "Ô trống": int(df_t[col].isna().sum())
+
+        _bento_html = f"""
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px;">
+<div>
+<div style="font-size:1.14rem;font-weight:800;color:#0F172A;line-height:1.25;">🕵️ Ngữ cảnh dữ liệu (Data Context)</div>
+<div style="font-size:0.83rem;color:#64748B;margin-top:3px;">Suy luận tự động từ cấu trúc cột và mẫu giá trị thực tế của tệp <strong style="color:#334155;">{_ds_safe}</strong></div>
+</div>
+<span style="background:{_t1_light};color:{_t1_accent};border:1px solid {_t1_border};padding:4px 12px;border-radius:999px;font-size:0.78rem;font-weight:700;">Độ tự tin: {_conf_safe}</span>
+</div>
+<div style="font-size:0.82rem;font-weight:700;color:{_t1_accent};text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">1. Chân dung Nghiệp vụ &amp; Mô hình Hoạt động</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:11px;margin-bottom:14px;">
+<div style="background:#FFFFFF;border:1px solid rgba(15,23,42,0.08);border-top:3px solid {_t1_p};border-radius:11px;padding:12px 14px;">
+<div style="font-size:0.73rem;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:5px;">🏢 Ngành nghề / Lĩnh vực</div>
+<div style="font-size:0.92rem;font-weight:700;color:#0F172A;line-height:1.45;">{_ind_html}</div>
+</div>
+<div style="background:#FFFFFF;border:1px solid rgba(15,23,42,0.08);border-top:3px solid #2563EB;border-radius:11px;padding:12px 14px;">
+<div style="font-size:0.73rem;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:5px;">⚙️ Đơn vị sở hữu &amp; Mô hình</div>
+<div style="font-size:0.88rem;color:#334155;line-height:1.48;">{_own_html}</div>
+</div>
+<div style="background:#FFFFFF;border:1px solid rgba(15,23,42,0.08);border-top:3px solid #059669;border-radius:11px;padding:12px 14px;">
+<div style="font-size:0.73rem;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:5px;">🧾 Bản chất dữ liệu</div>
+<div style="font-size:0.88rem;color:#334155;line-height:1.48;">{_nat_html}</div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;">
+<div style="background:#FFFFFF;border:1px solid rgba(15,23,42,0.08);border-radius:11px;padding:13px 15px;">
+<div style="font-size:0.9rem;font-weight:700;color:#0F172A;margin-bottom:4px;">🔍 2. Manh mối từ Các Cụm Biến Đặc trưng</div>
+{_clues_items}
+</div>
+<div style="background:#FFFFFF;border:1px solid rgba(15,23,42,0.08);border-radius:11px;padding:13px 15px;">
+<div style="font-size:0.9rem;font-weight:700;color:#0F172A;margin-bottom:4px;">🎯 3. Mục đích Thu thập Dữ liệu</div>
+{_purp_items}
+</div>
+</div>
+{_amb_block_html}
+"""
+        st.markdown(_t1_clean_html(_bento_html), unsafe_allow_html=True)
+
+    # ---- KHỐI 4: CHI TIẾT TỪNG BẢNG & CẤU TRÚC CÁC CỘT ----
+    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+    st.markdown("### 🔍 Chi tiết từng bảng & Cấu trúc các cột")
+
+    if not _t1_table_meta:
+        st.info("Chưa có bảng dữ liệu nào để kiểm tra cấu trúc.")
+    elif len(_t1_table_meta) > 1:
+        _sum_tbl_rows = []
+        for _tm in _t1_table_meta:
+            _sum_tbl_rows.append({
+                "Tên bảng": _tm["tname"],
+                "Số hàng": _tm["n_rows"],
+                "Số cột": _tm["n_cols"],
+                "Ô trống": _tm["missing"],
+                "% Đầy đủ": round(_tm["completeness"], 1),
+                "Metric": len(_tm["cls"]["metrics"]),
+                "Date": len(_tm["cls"]["dates"]),
+                "Dimension": len(_tm["cls"]["categories"]),
+                "ID": len(_tm["cls"]["ids"]),
             })
-        with st.expander(f"Bảng `{tname}` — {len(df_t):,} hàng × {len(df_t.columns)} cột", expanded=False):
-            c_left, c_right = st.columns([1.1, 1.4])
-            with c_left:
-                st.dataframe(pd.DataFrame(col_rows), use_container_width=True, hide_index=True)
-            with c_right:
-                st.dataframe(df_t.head(20), use_container_width=True, hide_index=True)
+        _df_sum_tbl = pd.DataFrame(_sum_tbl_rows)
+        if hasattr(st, "column_config"):
+            st.dataframe(
+                _df_sum_tbl,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Số hàng": st.column_config.NumberColumn(format="%d"),
+                    "Ô trống": st.column_config.NumberColumn(format="%d"),
+                    "% Đầy đủ": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%"),
+                }
+            )
+        else:
+            st.dataframe(_df_sum_tbl, use_container_width=True, hide_index=True)
+
+    for _t_idx, _tm in enumerate(_t1_table_meta):
+        _tname = _tm["tname"]
+        _df_t = _tm["df"]
+        _cls_t = _tm["cls"]
+        _t_hash = hashlib.md5(str(_tname).encode("utf-8")).hexdigest()[:6]
+        _exp_title = (
+            f"📄 Bảng `{_tname}` — {_tm['n_rows']:,} hàng × {_tm['n_cols']} cột  "
+            f"|  Đầy đủ {_tm['completeness']:.1f}%"
+            + (f"  |  {_tm['null_cols']} cột có ô trống" if _tm["null_cols"] > 0 else "  |  Sạch")
+        )
+
+        with st.expander(_exp_title, expanded=(_t_idx == 0)):
+            _dup_txt = (
+                f"♻️ Trùng lặp: {_tm['dup_cnt']:,} dòng"
+                if _tm["dup_cnt"] is not None
+                else ("♻️ Trùng lặp: bỏ qua (>100k dòng)" if _tm["n_rows"] > 100_000 else "♻️ Trùng lặp: không xác định")
+            )
+            _badge_html = f"""
+<div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px;font-size:0.79rem;font-weight:600;">
+<span style="background:#F8FAFC;border:1px solid #E2E8F0;color:#0F172A;padding:3px 10px;border-radius:8px;">📏 {_tm['n_rows']:,} hàng</span>
+<span style="background:#F8FAFC;border:1px solid #E2E8F0;color:#0F172A;padding:3px 10px;border-radius:8px;">📐 {_tm['n_cols']} cột</span>
+<span style="background:#EFF6FF;color:#1D4ED8;padding:3px 10px;border-radius:8px;">📊 {len(_cls_t['metrics'])} Metric</span>
+<span style="background:#ECFDF5;color:#047857;padding:3px 10px;border-radius:8px;">📅 {len(_cls_t['dates'])} Date</span>
+<span style="background:#F5F3FF;color:#6D28D9;padding:3px 10px;border-radius:8px;">🏷️ {len(_cls_t['categories'])} Dim</span>
+<span style="background:#F1F5F9;color:#475569;padding:3px 10px;border-radius:8px;">🔑 {len(_cls_t['ids'])} ID</span>
+<span style="background:#FFFBEB;color:#B45309;padding:3px 10px;border-radius:8px;">{_dup_txt}</span>
+</div>
+"""
+            st.markdown(_t1_clean_html(_badge_html), unsafe_allow_html=True)
+
+            _view_mode = st.radio(
+                "Chế độ xem:",
+                [
+                    "📐 Cấu trúc & Chất lượng cột",
+                    "👀 Xem mẫu dữ liệu (20 dòng)",
+                    "📊 Thống kê nhanh chỉ số",
+                ],
+                horizontal=True,
+                label_visibility="collapsed",
+                key=f"t1_view_{dataset_sig}_{_t_hash}_{_t_idx}"
+            )
+
+            if _view_mode.startswith("📐"):
+                _df_schema = pd.DataFrame(_tm["col_rows"])
+                if _df_schema.empty:
+                    st.info("Bảng này không có cột nào.")
+                else:
+                    _f1, _f2 = st.columns([1.4, 1.2])
+                    with _f1:
+                        _role_filter = st.selectbox(
+                            "Lọc nhanh theo vai trò:",
+                            [
+                                "Tất cả các cột",
+                                "Chỉ số đo lường (Metric)",
+                                "Thời gian (Date/Time)",
+                                "Phân nhóm (Dimension)",
+                                "Định danh (ID/Code)",
+                                "⚠️ Chỉ cột có ô trống",
+                            ],
+                            key=f"t1_rflt_{dataset_sig}_{_t_hash}_{_t_idx}"
+                        )
+                    with _f2:
+                        _kw_col = st.text_input(
+                            "Tìm nhanh tên cột:",
+                            placeholder="Nhập từ khóa tên cột...",
+                            key=f"t1_search_{dataset_sig}_{_t_hash}_{_t_idx}"
+                        )
+
+                    _df_schema_disp = _df_schema
+                    if _role_filter == "⚠️ Chỉ cột có ô trống":
+                        _df_schema_disp = _df_schema_disp[_df_schema_disp["Ô trống"] > 0]
+                    elif _role_filter != "Tất cả các cột":
+                        _df_schema_disp = _df_schema_disp[_df_schema_disp["Vai trò"] == _role_filter]
+                    if _kw_col.strip():
+                        _df_schema_disp = _df_schema_disp[
+                            _df_schema_disp["Tên cột"].str.contains(_kw_col.strip(), case=False, na=False, regex=False)
+                        ]
+
+                    if _df_schema_disp.empty:
+                        st.info("Không có cột nào khớp bộ lọc hiện tại.")
+                    elif hasattr(st, "column_config"):
+                        st.dataframe(
+                            _df_schema_disp,
+                            use_container_width=True,
+                            hide_index=True,
+                            column_config={
+                                "Giá trị duy nhất": st.column_config.NumberColumn(format="%d"),
+                                "Ô trống": st.column_config.NumberColumn(format="%d"),
+                                "% Thiếu": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%"),
+                            }
+                        )
+                    else:
+                        st.dataframe(_df_schema_disp, use_container_width=True, hide_index=True)
+
+                    if _tm["null_cols"] > 0:
+                        _worst = _df_schema.sort_values("Ô trống", ascending=False).iloc[0]
+                        st.caption(
+                            f"Đang hiển thị **{len(_df_schema_disp)}/{len(_df_schema)}** cột · "
+                            f"Cột thiếu nhiều nhất: **`{_worst['Tên cột']}`** ({int(_worst['Ô trống']):,} ô trống — {_worst['% Thiếu']:.1f}%)."
+                        )
+                    else:
+                        st.caption(f"Đang hiển thị **{len(_df_schema_disp)}/{len(_df_schema)}** cột · Bảng không có ô trống.")
+
+            elif _view_mode.startswith("👀"):
+                _sample_mode = st.radio(
+                    "Vị trí mẫu:",
+                    ["20 dòng đầu", "20 dòng cuối", "20 dòng ngẫu nhiên"],
+                    horizontal=True,
+                    label_visibility="collapsed",
+                    key=f"t1_smode_{dataset_sig}_{_t_hash}_{_t_idx}"
+                )
+                if _sample_mode == "20 dòng đầu":
+                    _df_prev = _df_t.head(20)
+                elif _sample_mode == "20 dòng cuối":
+                    _df_prev = _df_t.tail(20)
+                else:
+                    _df_prev = _df_t.sample(min(20, len(_df_t)), random_state=42) if len(_df_t) > 0 else _df_t
+                st.dataframe(_df_prev, use_container_width=True, hide_index=True)
+
+            else:
+                _metric_set_stat = set(_cls_t["metrics"])
+                _stat_rows = []
+                _neg_cols = []
+                for _c_i in range(_tm["n_cols"]):
+                    _mc = _df_t.columns[_c_i]
+                    if _mc not in _metric_set_stat:
+                        continue
+                    _ms = _df_t.iloc[:, _c_i]
+                    if pd.api.types.is_bool_dtype(_ms) or not pd.api.types.is_numeric_dtype(_ms):
+                        continue
+                    _ms_clean = pd.to_numeric(_ms, errors="coerce").dropna()
+                    if _ms_clean.empty:
+                        continue
+                    _min_v = float(_ms_clean.min())
+                    if _min_v < 0:
+                        _neg_cols.append(str(_mc))
+                    _stat_rows.append({
+                        "Chỉ số (Metric)": str(_mc),
+                        "Số mẫu hợp lệ": int(len(_ms_clean)),
+                        "Nhỏ nhất (Min)": round(_min_v, 2),
+                        "P25": round(float(_ms_clean.quantile(0.25)), 2),
+                        "Trung vị (Median)": round(float(_ms_clean.median()), 2),
+                        "Trung bình (Mean)": round(float(_ms_clean.mean()), 2),
+                        "P75": round(float(_ms_clean.quantile(0.75)), 2),
+                        "Lớn nhất (Max)": round(float(_ms_clean.max()), 2),
+                        "Độ lệch chuẩn": round(float(_ms_clean.std(ddof=1)), 2) if len(_ms_clean) > 1 else 0.0,
+                    })
+                if not _stat_rows:
+                    st.info("Bảng này không có cột chỉ số số học (Metric) để thống kê.")
+                else:
+                    st.dataframe(pd.DataFrame(_stat_rows), use_container_width=True, hide_index=True)
+                    if _neg_cols:
+                        st.caption("ℹ️ Phát hiện giá trị âm ở các cột: " + ", ".join(f"`{c}`" for c in _neg_cols) + " (có thể là giao dịch hoàn trả, hủy đơn hoặc điều chỉnh giảm).")
+
 
 # ==============================================================================
 # TAB 2: VISUALIZE GRAPH (KHUNG 1: POWER BI VISUALS + KHUNG 2: PIVOT TABLE)
