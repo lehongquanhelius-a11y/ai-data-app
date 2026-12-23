@@ -6474,82 +6474,479 @@ with tab3:
 # ==============================================================================
 # TAB 4: VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON THUẦN 0 API)
 # ==============================================================================
-selected_charts_final = list(st.session_state[charts_store_key].values())
+selected_charts_final = list(st.session_state.get(charts_store_key, {}).values())
 forensic_result = detect_issues_forensic_python(selected_charts_final)
 
 with tab4:
-    st.markdown('<div class="section-banner">⚠️ VISUAL DATA FORENSICS & ISSUE DETECTION</div>', unsafe_allow_html=True)
-    st.caption(
-        "Quy trình pháp y dữ liệu 5 bước: (1) Giải phẫu thang đo → (2) Bẫy trực quan & False-Positive → "
-        "(3) Quét 6 dạng Issue đặc trưng → (4) Khóa bằng chứng Fact vs Hypothesis → (5) Xếp hạng & Kiểm chứng."
+    def _fr4_html(raw_html: str) -> None:
+        """Render HTML an toàn trong Streamlit (xóa dòng trống & thụt lề ≥ 4 spaces)."""
+        clean_html = "\n".join(
+            line.strip() for line in raw_html.splitlines() if line.strip()
+        )
+        st.markdown(clean_html, unsafe_allow_html=True)
+
+    def _fr4_esc(val) -> str:
+        return html.escape("" if val is None else str(val))
+
+    def _fr4_sev_meta(level: str) -> dict:
+        meta_map = {
+            "Critical": {
+                "label": "Nghiêm trọng",
+                "status": "Cần can thiệp khẩn",
+                "color": "#DC2626",
+                "bg": "#FEF2F2",
+                "border": "#FECACA",
+                "dot": "🔴",
+                "rank": 3,
+            },
+            "High": {
+                "label": "Cao",
+                "status": "Cảnh báo rủi ro cao",
+                "color": "#EA580C",
+                "bg": "#FFF7ED",
+                "border": "#FED7AA",
+                "dot": "🟠",
+                "rank": 2,
+            },
+            "Medium": {
+                "label": "Trung bình",
+                "status": "Cần theo dõi thêm",
+                "color": "#D97706",
+                "bg": "#FFFBEB",
+                "border": "#FDE68A",
+                "dot": "🟡",
+                "rank": 1,
+            },
+            "Clean": {
+                "label": "Ổn định",
+                "status": "Chưa ghi nhận Issue",
+                "color": "#059669",
+                "bg": "#ECFDF5",
+                "border": "#A7F3D0",
+                "dot": "🟢",
+                "rank": 0,
+            },
+        }
+        return meta_map.get(level, meta_map["Clean"])
+
+    def _fr4_render_dossier_body(rec: dict) -> None:
+        f_data = rec["f_data"]
+        sev_m = _fr4_sev_meta(rec["max_sev"])
+        f_issues = rec["issues"]
+        fp_list = rec["false_positives"]
+        caveats = f_data.get("caveats") or []
+        audit_text = f_data.get("chart_audit") or "Không có ghi chú kiểm toán bổ sung."
+        takeaway_text = f_data.get("top_takeaway") or ""
+
+        # Header hồ sơ biểu đồ (nhãn nguồn + tiêu đề + badges số lượng)
+        chips = []
+        if rec["crit"]:
+            chips.append(f'<span class="fr4-chip fr4-chip-crit">🔴 Critical: {rec["crit"]}</span>')
+        if rec["high"]:
+            chips.append(f'<span class="fr4-chip fr4-chip-high">🟠 High: {rec["high"]}</span>')
+        if rec["med"]:
+            chips.append(f'<span class="fr4-chip fr4-chip-med">🟡 Medium: {rec["med"]}</span>')
+        if rec["fp"]:
+            chips.append(f'<span class="fr4-chip fr4-chip-fp">🛡️ FP: {rec["fp"]}</span>')
+        if not chips:
+            chips.append('<span class="fr4-chip fr4-chip-clean">✅ Không phát hiện Issue</span>')
+
+        _fr4_html(
+            f'<div class="fr4-dossier-head" style="border-left-color:{sev_m["color"]};">'
+            f'<div class="fr4-dossier-head-left">'
+            f'<div class="fr4-dossier-meta">'
+            f'<span class="fr4-idx-badge">Hồ sơ #{rec["idx"] + 1}</span>'
+            f'<span class="fr4-sec-badge">{_fr4_esc(rec["section"])}</span>'
+            f'</div>'
+            f'<div class="fr4-dossier-title">🔬 {_fr4_esc(rec["title"])}</div>'
+            f'</div>'
+            f'<div class="fr4-dossier-chips">{"".join(chips)}</div>'
+            f'</div>'
+        )
+
+        # Bước 1: Xác thực biểu đồ & cảnh báo hiển thị
+        if caveats:
+            cv_items = "".join(f"<li>{_fr4_esc(cv)}</li>" for cv in caveats)
+            caveats_block = f'<ul class="fr4-list">{cv_items}</ul>'
+        else:
+            caveats_block = '<div class="fr4-muted-note">Không có cảnh báo sai lệch thang đo hoặc hiển thị.</div>'
+
+        _fr4_html(
+            f'<div class="forensic-audit-bar fr4-step-box fr4-audit-box">'
+            f'<div class="fr4-step-title">1️⃣ Xác thực Biểu đồ &amp; Cảnh báo Hiển thị (Chart Audit)</div>'
+            f'<div class="fr4-audit-text">{audit_text}</div>'
+            f'{caveats_block}'
+            f'</div>'
+        )
+
+        # Bước 2: Danh sách Issue phát hiện được (giữ nguyên hàm render gốc)
+        _fr4_html(
+            f'<div class="fr4-subhead-row">'
+            f'<span class="fr4-subhead-title">2️⃣ Danh sách Issue Phát hiện được (Detected Issues)</span>'
+            f'<span class="fr4-count-pill">{len(f_issues)} issue</span>'
+            f'</div>'
+        )
+        render_forensic_issue_cards_ui(f_issues)
+
+        # Bước 3: False-Positive Watchlist (chỉ hiển thị khi có)
+        if fp_list:
+            fp_items = "".join(f"<li>{_fr4_esc(fp)}</li>" for fp in fp_list)
+            _fr4_html(
+                f'<div class="forensic-fp-box fr4-step-box fr4-fp-box">'
+                f'<div class="fr4-step-title">3️⃣ Những Điểm Nhìn Có Vẻ Bất Thường Nhưng Cần Thận Trọng (False-Positive Watchlist)</div>'
+                f'<ul class="fr4-list">{fp_items}</ul>'
+                f'</div>'
+            )
+
+        # Bước 4: Tóm tắt ưu tiên xử lý
+        _fr4_html(
+            f'<div class="forensic-takeaway-box fr4-step-box fr4-takeaway-box" '
+            f'style="background:{sev_m["bg"]};border-color:{sev_m["border"]};border-left-color:{sev_m["color"]};">'
+            f'<div class="fr4-step-title" style="color:{sev_m["color"]};">4️⃣ Tóm tắt Ưu tiên Xử lý (Top Priority Takeaway)</div>'
+            f'<div class="fr4-takeaway-text">{_fr4_esc(takeaway_text) if takeaway_text else "Chưa có khuyến nghị ưu tiên."}</div>'
+            f'</div>'
+        )
+
+    # CSS scoped riêng cho Tab 4 (màu nền & màu chữ tường minh để tương thích cả Light/Dark mode)
+    _fr4_html("""
+<style>
+.fr4-pipeline { display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:10px 14px; margin:6px 0 16px 0; }
+.fr4-pipe-step { display:inline-flex; align-items:center; gap:6px; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:999px; padding:4px 11px; font-size:0.78rem; color:#1E293B; font-weight:600; }
+.fr4-pipe-num { background:#1E293B; color:#FFFFFF; border-radius:999px; padding:1px 6px; font-size:0.70rem; font-weight:700; }
+.fr4-pipe-arrow { color:#94A3B8; font-weight:700; font-size:0.85rem; }
+.fr4-empty-card { background:#F8FAFC; border:1.5px dashed #94A3B8; border-radius:14px; padding:28px 24px; text-align:center; color:#334155; margin-top:8px; }
+.fr4-empty-title { font-size:1.05rem; font-weight:700; color:#0F172A; margin:6px 0 8px 0; }
+.fr4-empty-desc { font-size:0.88rem; color:#475569; margin:0; line-height:1.6; }
+.fr4-sec-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:18px 0 10px 0; padding:8px 14px; background:#F1F5F9; border-left:4px solid #334155; border-radius:0 10px 10px 0; }
+.fr4-sec-header-div { background:#EEF2FF; border-left-color:#4F46E5; }
+.fr4-sec-title { font-size:0.96rem; font-weight:700; color:#0F172A; }
+.fr4-sec-sub { font-size:0.76rem; color:#475569; font-weight:600; }
+.fr4-dist-card { background:#FFFFFF; border:1px solid #E2E8F0; border-radius:12px; padding:14px 16px; margin:10px 0 14px 0; }
+.fr4-dist-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.fr4-dist-label { font-size:0.84rem; font-weight:700; color:#0F172A; }
+.fr4-status-pill { font-size:0.76rem; font-weight:700; padding:3px 10px; border-radius:999px; border:1px solid; }
+.fr4-bar-track { display:flex; width:100%; height:11px; background:#E2E8F0; border-radius:999px; overflow:hidden; margin-bottom:8px; }
+.fr4-bar-seg { height:100%; }
+.fr4-dist-legend { display:flex; flex-wrap:wrap; gap:14px; font-size:0.77rem; color:#475569; font-weight:500; }
+.fr4-table-wrap { overflow-x:auto; border:1px solid #E2E8F0; border-radius:10px; background:#FFFFFF; }
+.fr4-triage-table { width:100%; border-collapse:collapse; font-size:0.81rem; color:#1E293B; }
+.fr4-triage-table th { background:#F8FAFC; color:#334155; font-weight:700; text-align:left; padding:9px 11px; border-bottom:1px solid #CBD5E1; white-space:nowrap; }
+.fr4-triage-table td { padding:8px 11px; border-bottom:1px solid #F1F5F9; vertical-align:middle; }
+.fr4-triage-table tr:last-child td { border-bottom:none; }
+.fr4-triage-table tr:hover td { background:#F8FAFC; }
+.fr4-center { text-align:center !important; }
+.fr4-dossier-head { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; background:#F8FAFC; border:1px solid #E2E8F0; border-left:5px solid #334155; border-radius:10px; padding:12px 14px; margin-bottom:12px; }
+.fr4-dossier-head-left { flex:1; min-width:220px; }
+.fr4-dossier-meta { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px; }
+.fr4-idx-badge { background:#0F172A; color:#FFFFFF; font-size:0.70rem; font-weight:700; padding:2px 8px; border-radius:999px; }
+.fr4-sec-badge { background:#E0E7FF; color:#3730A3; font-size:0.70rem; font-weight:700; padding:2px 8px; border-radius:999px; }
+.fr4-dossier-title { font-size:1.0rem; font-weight:700; color:#0F172A; line-height:1.35; }
+.fr4-dossier-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.fr4-chip { font-size:0.72rem; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap; border:1px solid transparent; }
+.fr4-chip-crit { background:#FEF2F2; color:#B91C1C; border-color:#FECACA; }
+.fr4-chip-high { background:#FFF7ED; color:#C2410C; border-color:#FED7AA; }
+.fr4-chip-med { background:#FFFBEB; color:#B45309; border-color:#FDE68A; }
+.fr4-chip-fp { background:#EFF6FF; color:#1D4ED8; border-color:#BFDBFE; }
+.fr4-chip-clean { background:#ECFDF5; color:#047857; border-color:#A7F3D0; }
+.fr4-step-box { border-radius:10px; padding:11px 14px; margin:8px 0 12px 0; border:1px solid #E2E8F0; border-left-width:4px; }
+.fr4-audit-box { background:#F8FAFC; border-color:#CBD5E1; border-left-color:#2563EB; color:#1E293B; }
+.fr4-fp-box { background:#FFFBEB; border-color:#FDE68A; border-left-color:#D97706; color:#451A03; }
+.fr4-takeaway-box { color:#0F172A; }
+.fr4-step-title { font-size:0.84rem; font-weight:700; margin-bottom:5px; color:#0F172A; }
+.fr4-audit-text { font-size:0.84rem; color:#1E293B; line-height:1.55; }
+.fr4-takeaway-text { font-size:0.86rem; color:#0F172A; line-height:1.55; font-weight:500; }
+.fr4-muted-note { font-size:0.78rem; color:#64748B; font-style:italic; margin-top:4px; }
+.fr4-list { margin:6px 0 0 18px; padding:0; font-size:0.82rem; line-height:1.55; }
+.fr4-list li { margin-bottom:3px; }
+.fr4-subhead-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:12px 0 8px 0; padding-bottom:4px; border-bottom:1px solid #E2E8F0; }
+.fr4-subhead-title { font-size:0.86rem; font-weight:700; color:#0F172A; }
+.fr4-count-pill { background:#E2E8F0; color:#0F172A; font-size:0.72rem; font-weight:700; padding:2px 9px; border-radius:999px; }
+</style>
+""")
+
+    # Banner tiêu đề + Thanh quy trình 5 bước trực quan
+    _fr4_html('<div class="section-banner">⚠️ VISUAL DATA FORENSICS &amp; ISSUE DETECTION</div>')
+    _fr4_html(
+        '<div class="fr4-pipeline">'
+        '<span class="fr4-pipe-step"><span class="fr4-pipe-num">1</span>Giải phẫu thang đo</span>'
+        '<span class="fr4-pipe-arrow">→</span>'
+        '<span class="fr4-pipe-step"><span class="fr4-pipe-num">2</span>Bẫy trực quan &amp; False-Positive</span>'
+        '<span class="fr4-pipe-arrow">→</span>'
+        '<span class="fr4-pipe-step"><span class="fr4-pipe-num">3</span>Quét 6 dạng Issue đặc trưng</span>'
+        '<span class="fr4-pipe-arrow">→</span>'
+        '<span class="fr4-pipe-step"><span class="fr4-pipe-num">4</span>Khóa bằng chứng Fact vs Hypothesis</span>'
+        '<span class="fr4-pipe-arrow">→</span>'
+        '<span class="fr4-pipe-step"><span class="fr4-pipe-num">5</span>Xếp hạng &amp; Kiểm chứng</span>'
+        '</div>'
     )
 
     if not selected_charts_final:
-        st.warning("⚠️ Bạn chưa tick chọn biểu đồ nào ở Tab 2 hoặc Tab 3. Hãy tick chọn ít nhất 1 biểu đồ để hệ thống quét Issues.")
+        _fr4_html(
+            '<div class="fr4-empty-card">'
+            '<div style="font-size:2rem;">📭</div>'
+            '<div class="fr4-empty-title">Chưa có biểu đồ nào được chọn để kiểm toán</div>'
+            '<p class="fr4-empty-desc">'
+            'Hãy tick chọn ít nhất <b>1 biểu đồ</b> ở <b>Tab 2 (Visualize graph)</b> '
+            'hoặc bấm <b>Agent tự dựng Dashboard</b> ở <b>Tab 3 (Executive Dashboard)</b> '
+            'để hệ thống tự động quét Issues và lập Hồ sơ Pháp y.'
+            '</p>'
+            '</div>'
+        )
     else:
+        # Tổng hợp số liệu kiểm toán toàn cục
         all_iss_list = forensic_result.get("all_issues") or []
-        crit_cnt = sum(1 for x in all_iss_list if x["severity"] == "Critical")
-        high_cnt = sum(1 for x in all_iss_list if x["severity"] == "High")
-        med_cnt = sum(1 for x in all_iss_list if x["severity"] == "Medium")
+        crit_cnt = sum(1 for x in all_iss_list if x.get("severity") == "Critical")
+        high_cnt = sum(1 for x in all_iss_list if x.get("severity") == "High")
+        med_cnt = sum(1 for x in all_iss_list if x.get("severity") == "Medium")
         fp_cnt = forensic_result.get("total_fp_count", 0)
+        total_iss = crit_cnt + high_cnt + med_cnt
+        div_iss = forensic_result.get("divergence_issues") or []
+
+        if crit_cnt > 0:
+            global_sev = "Critical"
+        elif high_cnt > 0:
+            global_sev = "High"
+        elif med_cnt > 0:
+            global_sev = "Medium"
+        else:
+            global_sev = "Clean"
+        g_meta = _fr4_sev_meta(global_sev)
+
+        # Tổng hợp chỉ số cho từng biểu đồ để phục vụ bảng xếp hạng & lọc
+        per_chart_map = forensic_result.get("per_chart") or {}
+        chart_records = []
+        for idx_c, c_spec in enumerate(selected_charts_final):
+            f_data = per_chart_map.get(idx_c) or {}
+            f_issues = f_data.get("issues") or []
+            fp_list = f_data.get("false_positives") or []
+            c_crit = sum(1 for x in f_issues if x.get("severity") == "Critical")
+            c_high = sum(1 for x in f_issues if x.get("severity") == "High")
+            c_med = sum(1 for x in f_issues if x.get("severity") == "Medium")
+
+            if c_crit > 0:
+                max_sev = "Critical"
+            elif c_high > 0:
+                max_sev = "High"
+            elif c_med > 0:
+                max_sev = "Medium"
+            else:
+                max_sev = "Clean"
+
+            chart_records.append(
+                {
+                    "idx": idx_c,
+                    "title": c_spec.get("title") or f"Biểu đồ #{idx_c + 1}",
+                    "section": c_spec.get("section") or "Power BI",
+                    "f_data": f_data,
+                    "issues": f_issues,
+                    "false_positives": fp_list,
+                    "crit": c_crit,
+                    "high": c_high,
+                    "med": c_med,
+                    "fp": len(fp_list),
+                    "total_iss": len(f_issues),
+                    "max_sev": max_sev,
+                    "risk_score": c_crit * 100 + c_high * 15 + c_med * 3 + len(fp_list),
+                }
+            )
+
+        # ------------------------------------------------------------------
+        # PHẦN A: TỔNG QUAN KIỂM TOÁN & PHÂN BỔ MỨC ĐỘ RỦI RO
+        # ------------------------------------------------------------------
+        _fr4_html(
+            '<div class="fr4-sec-header">'
+            '<span class="fr4-sec-title">PHẦN A · TỔNG QUAN KIỂM TOÁN &amp; PHÂN BỔ RỦI RO</span>'
+            f'<span class="fr4-sec-sub">{len(selected_charts_final)} biểu đồ • {total_iss} issues • {fp_cnt} cảnh báo FP</span>'
+            '</div>'
+        )
 
         issue_kpi_cards = [
             {"title": "📊 Biểu đồ đang kiểm toán", "value": f"{len(selected_charts_final)}", "sub": "Từ Tab 2 & Tab 3"},
             {"title": "🔴 Mức độ Critical", "value": f"{crit_cnt}", "sub": "Rủi ro nghiêm trọng / Âm sâu"},
             {"title": "🟠 Mức độ High", "value": f"{high_cnt}", "sub": "Đột biến / Đứt gãy / Phân kỳ"},
             {"title": "🟡 Mức độ Medium", "value": f"{med_cnt}", "sub": "Dao động giật cục / Biến thiên"},
-            {"title": "🛡️ False-Positive Watchlist", "value": f"{fp_cnt}", "sub": "Cảnh báo bẫy trực quan"}
+            {"title": "🛡️ False-Positive Watchlist", "value": f"{fp_cnt}", "sub": "Cảnh báo bẫy trực quan"},
         ]
         render_powerbi_kpi_cards(issue_kpi_cards)
-        st.markdown("")
 
-        per_chart_map = forensic_result.get("per_chart") or {}
-        for idx_c, c_spec in enumerate(selected_charts_final):
-            f_data = per_chart_map.get(idx_c) or {}
-            with st.container(border=True):
-                st.markdown(f"#### 🔬 Hồ sơ Pháp y Biểu đồ #{idx_c + 1} [{c_spec.get('section', 'Power BI')}]: {c_spec.get('title', '')}")
+        # Thanh tỷ trọng mức độ nghiêm trọng
+        if total_iss > 0:
+            p_crit = round(crit_cnt * 100 / total_iss, 1)
+            p_high = round(high_cnt * 100 / total_iss, 1)
+            p_med = round(max(0.0, 100.0 - p_crit - p_high), 1)
+            bar_html = (
+                f'<div class="fr4-bar-seg" style="width:{p_crit}%;background:#DC2626;" title="Critical: {crit_cnt}"></div>'
+                f'<div class="fr4-bar-seg" style="width:{p_high}%;background:#EA580C;" title="High: {high_cnt}"></div>'
+                f'<div class="fr4-bar-seg" style="width:{p_med}%;background:#D97706;" title="Medium: {med_cnt}"></div>'
+            )
+            legend_html = (
+                f'<span>🔴 Critical: <b>{crit_cnt}</b> ({p_crit}%)</span>'
+                f'<span>🟠 High: <b>{high_cnt}</b> ({p_high}%)</span>'
+                f'<span>🟡 Medium: <b>{med_cnt}</b> ({p_med}%)</span>'
+                f'<span>🛡️ False-Positive: <b>{fp_cnt}</b></span>'
+            )
+        else:
+            bar_html = '<div class="fr4-bar-seg" style="width:100%;background:#10B981;"></div>'
+            legend_html = (
+                f'<span>🟢 Chưa phát hiện bất thường đáng kể trên {len(selected_charts_final)} biểu đồ.</span>'
+                f'<span>🛡️ False-Positive: <b>{fp_cnt}</b></span>'
+            )
 
-                caveats_html = "".join(f"<li>{html.escape(cv)}</li>" for cv in (f_data.get("caveats") or []))
-                st.markdown(
-                    f"""
-                    <div class="forensic-audit-bar">
-                        <strong>1️⃣ Xác thực Biểu đồ & Cảnh báo Hiển thị (Chart Audit):</strong><br>
-                        {f_data.get('chart_audit', '')}
-                        <ul style="margin: 5px 0 0 18px; padding: 0;">{caveats_html}</ul>
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
+        _fr4_html(
+            '<div class="fr4-dist-card">'
+            '<div class="fr4-dist-top">'
+            '<span class="fr4-dist-label">Phân bổ mức độ nghiêm trọng toàn bộ Issue</span>'
+            f'<span class="fr4-status-pill" style="background:{g_meta["bg"]};color:{g_meta["color"]};border-color:{g_meta["border"]};">'
+            f'{g_meta["dot"]} Trạng thái: {g_meta["status"]}'
+            '</span>'
+            '</div>'
+            f'<div class="fr4-bar-track">{bar_html}</div>'
+            f'<div class="fr4-dist-legend">{legend_html}</div>'
+            '</div>'
+        )
 
-                st.markdown("**2️⃣ Danh sách Issue Phát hiện được (Detected Issues):**")
-                render_forensic_issue_cards_ui(f_data.get("issues") or [])
+        # Bảng ma trận xếp hạng nhanh các biểu đồ (Sắp theo mức độ rủi ro)
+        triage_sorted = sorted(chart_records, key=lambda r: (-r["risk_score"], r["idx"]))
+        triage_rows = []
+        for r in triage_sorted:
+            rm = _fr4_sev_meta(r["max_sev"])
+            triage_rows.append(
+                '<tr>'
+                f'<td class="fr4-center"><b>#{r["idx"] + 1}</b></td>'
+                f'<td><span class="fr4-sec-badge">{_fr4_esc(r["section"])}</span></td>'
+                f'<td><b>{_fr4_esc(r["title"])}</b></td>'
+                f'<td class="fr4-center">{r["crit"] if r["crit"] else "–"}</td>'
+                f'<td class="fr4-center">{r["high"] if r["high"] else "–"}</td>'
+                f'<td class="fr4-center">{r["med"] if r["med"] else "–"}</td>'
+                f'<td class="fr4-center">{r["fp"] if r["fp"] else "–"}</td>'
+                f'<td class="fr4-center">'
+                f'<span class="fr4-chip" style="background:{rm["bg"]};color:{rm["color"]};border-color:{rm["border"]};">'
+                f'{rm["dot"]} {rm["label"]}'
+                '</span></td>'
+                '</tr>'
+            )
 
-                fp_list = f_data.get("false_positives") or []
-                if fp_list:
-                    fp_items_html = "".join(f"<li>{html.escape(fp)}</li>" for fp in fp_list)
-                    st.markdown(
-                        f"""
-                        <div class="forensic-fp-box">
-                            <strong>3️⃣ Những Điểm Nhìn Có Vẻ Bất Thường Nhưng Cần Thận Trọng (False-Positive Watchlist):</strong>
-                            <ul style="margin: 5px 0 0 18px; padding: 0;">{fp_items_html}</ul>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
+        with st.expander("📋 Bảng Xếp hạng Ưu tiên Kiểm toán nhanh (theo mức độ rủi ro)", expanded=len(chart_records) <= 8):
+            _fr4_html(
+                '<div class="fr4-table-wrap">'
+                '<table class="fr4-triage-table">'
+                '<thead><tr>'
+                '<th class="fr4-center">#</th>'
+                '<th>Nguồn</th>'
+                '<th>Biểu đồ</th>'
+                '<th class="fr4-center">Critical</th>'
+                '<th class="fr4-center">High</th>'
+                '<th class="fr4-center">Medium</th>'
+                '<th class="fr4-center">FP</th>'
+                '<th class="fr4-center">Mức độ</th>'
+                '</tr></thead>'
+                f'<tbody>{"".join(triage_rows)}</tbody>'
+                '</table>'
+                '</div>'
+            )
 
-                st.markdown(
-                    f"""
-                    <div class="forensic-takeaway-box">
-                        <strong>4️⃣ Tóm tắt Ưu tiên Xử lý (Top Priority Takeaway):</strong> {html.escape(f_data.get('top_takeaway', ''))}
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
-
-        div_iss = forensic_result.get("divergence_issues") or []
+        # ------------------------------------------------------------------
+        # PHẦN B: CẢNH BÁO PHÂN KỲ BẤT LỢI CHÉO (NẾU CÓ)
+        # ------------------------------------------------------------------
         if div_iss:
-            st.markdown("### 🔀 Cảnh báo Phân kỳ Bất lợi Chéo giữa các Biểu đồ (Cross-Graph Negative Divergence)")
-            render_forensic_issue_cards_ui(div_iss)
+            _fr4_html(
+                '<div class="fr4-sec-header fr4-sec-header-div">'
+                '<span class="fr4-sec-title">PHẦN B · 🔀 CẢNH BÁO PHÂN KỲ BẤT LỢI CHÉO (CROSS-GRAPH NEGATIVE DIVERGENCE)</span>'
+                f'<span class="fr4-sec-sub">{len(div_iss)} cảnh báo chéo</span>'
+                '</div>'
+            )
+            with st.container(border=True):
+                render_forensic_issue_cards_ui(div_iss)
+
+        # ------------------------------------------------------------------
+        # PHẦN C: HỒ SƠ PHÁP Y CHI TIẾT TỪNG BIỂU ĐỒ
+        # ------------------------------------------------------------------
+        _fr4_html(
+            '<div class="fr4-sec-header">'
+            '<span class="fr4-sec-title">PHẦN C · 🔬 HỒ SƠ PHÁP Y CHI TIẾT TỪNG BIỂU ĐỒ</span>'
+            f'<span class="fr4-sec-sub">{len(chart_records)} hồ sơ sẵn sàng</span>'
+            '</div>'
+        )
+
+        # Thanh lọc & sắp xếp hiển thị
+        f_col1, f_col2, f_col3, f_col4 = st.columns([1.35, 1.35, 1.6, 0.85])
+        with f_col1:
+            sev_filter = st.selectbox(
+                "Lọc theo mức độ:",
+                [
+                    "Tất cả biểu đồ",
+                    "Có Critical",
+                    "Có High",
+                    "Có Medium",
+                    "Có False-Positive",
+                    "Không có Issue",
+                ],
+                key="fr4_sev_filter",
+            )
+        with f_col2:
+            sort_mode = st.selectbox(
+                "Sắp xếp hồ sơ:",
+                [
+                    "Thứ tự gốc (#1 → #N)",
+                    "Rủi ro cao nhất trước",
+                    "Nhiều Issue nhất trước",
+                ],
+                key="fr4_sort_mode",
+            )
+        with f_col3:
+            search_kw = st.text_input(
+                "Tìm biểu đồ:",
+                placeholder="Nhập tên biểu đồ hoặc nguồn...",
+                key="fr4_search_kw",
+            ).strip().lower()
+        with f_col4:
+            st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+            compact_mode = st.toggle("Thu gọn", value=False, key="fr4_compact_mode")
+
+        filtered_records = chart_records
+        if sev_filter == "Có Critical":
+            filtered_records = [r for r in filtered_records if r["crit"] > 0]
+        elif sev_filter == "Có High":
+            filtered_records = [r for r in filtered_records if r["high"] > 0]
+        elif sev_filter == "Có Medium":
+            filtered_records = [r for r in filtered_records if r["med"] > 0]
+        elif sev_filter == "Có False-Positive":
+            filtered_records = [r for r in filtered_records if r["fp"] > 0]
+        elif sev_filter == "Không có Issue":
+            filtered_records = [r for r in filtered_records if r["total_iss"] == 0]
+
+        if search_kw:
+            filtered_records = [
+                r
+                for r in filtered_records
+                if search_kw in r["title"].lower() or search_kw in r["section"].lower()
+            ]
+
+        if sort_mode == "Rủi ro cao nhất trước":
+            filtered_records = sorted(filtered_records, key=lambda r: (-r["risk_score"], r["idx"]))
+        elif sort_mode == "Nhiều Issue nhất trước":
+            filtered_records = sorted(filtered_records, key=lambda r: (-r["total_iss"], -r["risk_score"], r["idx"]))
+        else:
+            filtered_records = sorted(filtered_records, key=lambda r: r["idx"])
+
+        st.caption(f"Đang hiển thị **{len(filtered_records)} / {len(chart_records)}** hồ sơ pháp y.")
+
+        if not filtered_records:
+            st.info("Không có hồ sơ biểu đồ nào khớp bộ lọc hiện tại. Hãy thử đổi điều kiện lọc hoặc xóa từ khóa tìm kiếm.")
+        else:
+            for rec in filtered_records:
+                if compact_mode:
+                    rm = _fr4_sev_meta(rec["max_sev"])
+                    exp_label = (
+                        f"{rm['dot']} Hồ sơ #{rec['idx'] + 1} [{rec['section']}] — {rec['title']} "
+                        f"(Crit: {rec['crit']} | High: {rec['high']} | Med: {rec['med']} | FP: {rec['fp']})"
+                    )
+                    with st.expander(exp_label, expanded=rec["crit"] > 0):
+                        _fr4_render_dossier_body(rec)
+                else:
+                    with st.container(border=True):
+                        _fr4_render_dossier_body(rec)
+
 
 # ==============================================================================
 # TAB 5: CUSTOMER INSIGHTS (MỤC 12 — CHỈ THÊM INSTRUCTIONS, BỎ KHOANH ĐỎ)
