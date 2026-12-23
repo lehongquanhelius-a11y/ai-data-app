@@ -4737,6 +4737,134 @@ else:
     dataset_sig = "default_sqlite_db"
     if active_tables:
         st.caption(f"🗄️ Nguồn dữ liệu mặc định ({len(active_tables)} bảng) — Bấm biểu tượng **📂** góc trên phải để tải file Excel/CSV.")
+# ==============================================================================
+# KHU VỰC CẤU HÌNH 3 API KEYS (ĐẶT NGAY DƯỚI HEADER / DÒNG NGUỒN DỮ LIỆU 📁)
+# Đặt phía trên dòng khai báo tabs = st.tabs([...]) để giữ khóa xuyên suốt Tab 1 → Tab 8
+# ==============================================================================
+API_KEY_SLOTS = (
+    ("api_key_query", "API 1 · Chính (Tab 8 & chung)"),
+    ("api_key_insight", "API 2 · Insights (Tab 5)"),
+    ("api_key_strategy", "API 3 · Chiến lược (Tab 6)"),
+)
+
+for _k_name, _ in API_KEY_SLOTS:
+    if _k_name not in st.session_state:
+        st.session_state[_k_name] = ""
+
+def _cfg_html(raw_html: str) -> None:
+    clean_html = "\n".join(line.strip() for line in raw_html.splitlines() if line.strip())
+    st.markdown(clean_html, unsafe_allow_html=True)
+
+def _cfg_clean_key(val) -> str:
+    return ("" if val is None else str(val)).strip()
+
+def _clear_all_api_keys() -> None:
+    for _k_name, _ in API_KEY_SLOTS:
+        st.session_state[_k_name] = ""
+
+def get_api_key_map() -> dict:
+    return {
+        "query": _cfg_clean_key(st.session_state.get("api_key_query")),
+        "insight": _cfg_clean_key(st.session_state.get("api_key_insight")),
+        "strategy": _cfg_clean_key(st.session_state.get("api_key_strategy")),
+    }
+
+def has_any_api_key() -> bool:
+    return any(get_api_key_map().values())
+
+def get_ordered_api_keys(role: str = "query") -> list:
+    """Trả về [(nhãn, key)] ưu tiên đúng vai trò, sau đó tự xoay sang khóa dự phòng."""
+    kmap = get_api_key_map()
+    labels = {
+        "query": "API 1 (Chính)",
+        "insight": "API 2 (Insights)",
+        "strategy": "API 3 (Chiến lược)",
+    }
+    order_map = {
+        "query": ("query", "insight", "strategy"),
+        "insight": ("insight", "query", "strategy"),
+        "strategy": ("strategy", "query", "insight"),
+    }
+    seq = order_map.get(role, ("query", "insight", "strategy"))
+    return [(labels[r], kmap[r]) for r in seq if kmap[r]]
+
+_cfg_html("""
+<style>
+.ak-strip { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:8px 12px; margin:2px 0 10px 0; }
+.ak-strip-title { font-size:0.80rem; font-weight:700; color:#0F172A; }
+.ak-pills { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.ak-pill { font-size:0.72rem; font-weight:700; padding:2px 9px; border-radius:999px; border:1px solid #CBD5E1; background:#FFFFFF; color:#64748B; white-space:nowrap; }
+.ak-pill-on { background:#ECFDF5; border-color:#A7F3D0; color:#047857; }
+.ak-slot-hint { font-size:0.72rem; color:#64748B; margin-top:-6px; margin-bottom:4px; }
+</style>
+""")
+
+_kmap_now = get_api_key_map()
+_filled_cnt = sum(1 for v in _kmap_now.values() if v)
+_pills_html = "".join(
+    f'<span class="ak-pill{" ak-pill-on" if _kmap_now[r] else ""}">'
+    f'{"●" if _kmap_now[r] else "○"} {lbl}'
+    '</span>'
+    for r, lbl in (
+        ("query", "API 1 · Chính"),
+        ("insight", "API 2 · Insights"),
+        ("strategy", "API 3 · Chiến lược"),
+    )
+)
+
+with st.expander(
+    f"🔑 Cấu hình API Keys ({_filled_cnt}/3 đã nhập)",
+    expanded=(_filled_cnt == 0),
+):
+    _cfg_html(
+        '<div class="ak-strip">'
+        '<span class="ak-strip-title">Phân luồng theo tác vụ (tự chuyển khóa dự phòng nếu ô ưu tiên trống)</span>'
+        f'<div class="ak-pills">{_pills_html}</div>'
+        '</div>'
+    )
+
+    ak_c1, ak_c2, ak_c3 = st.columns(3)
+    with ak_c1:
+        st.text_input(
+            "API 1 · Chính (Tab 8 & chung)",
+            type="password",
+            placeholder="Dán API Key 1...",
+            key="api_key_query",
+        )
+        _cfg_html('<div class="ak-slot-hint">Ưu tiên cho hỏi đáp Tab 8 &amp; dự phòng chung.</div>')
+
+    with ak_c2:
+        st.text_input(
+            "API 2 · Insights (Tab 5)",
+            type="password",
+            placeholder="Dán API Key 2...",
+            key="api_key_insight",
+        )
+        _cfg_html('<div class="ak-slot-hint">Ưu tiên chạy phân tích Customer Insights (Tab 5).</div>')
+
+    with ak_c3:
+        st.text_input(
+            "API 3 · Chiến lược (Tab 6)",
+            type="password",
+            placeholder="Dán API Key 3...",
+            key="api_key_strategy",
+        )
+        _cfg_html('<div class="ak-slot-hint">Ưu tiên chạy Chiến lược &amp; Thẩm định COO (Tab 6).</div>')
+
+    ak_foot_l, ak_foot_r = st.columns([3.4, 1.0])
+    with ak_foot_l:
+        if _filled_cnt == 0:
+            st.caption("Nhập ít nhất 1 khóa để bật hỏi đáp Tab 8 và phân tích chuyên sâu.")
+        else:
+            st.caption(f"Đang sẵn sàng **{_filled_cnt}/3** khóa trong phiên làm việc hiện tại.")
+    with ak_foot_r:
+        st.button(
+            "🗑️ Xóa 3 khóa",
+            key="btn_clear_all_api_keys",
+            use_container_width=True,
+            disabled=(_filled_cnt == 0),
+            on_click=_clear_all_api_keys,
+        )
 
 
 # ==============================================================================
