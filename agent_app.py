@@ -6949,26 +6949,257 @@ with tab4:
 
 
 # ==============================================================================
-# TAB 5: CUSTOMER INSIGHTS (MỤC 12 — CHỈ THÊM INSTRUCTIONS, BỎ KHOANH ĐỎ)
+# TAB 5: VISUAL CUSTOMER INSIGHTS SPECIALIST
 # ==============================================================================
 insights_store_key = f"customer_insights_md_{dataset_sig}"
+insights_meta_key = f"customer_insights_meta_{dataset_sig}"
+
 if insights_store_key not in st.session_state:
-    st.session_state[insights_store_key] = build_python_customer_insights_fallback(selected_charts_final, forensic_result)
+    st.session_state[insights_store_key] = build_python_customer_insights_fallback(
+        selected_charts_final, forensic_result
+    )
 
 with tab5:
-    st.markdown('<div class="section-banner">🧠 VISUAL CUSTOMER INSIGHTS SPECIALIST (SELF-DIRECTED ANOMALY & INSIGHT)</div>', unsafe_allow_html=True)
-    st.caption("Áp dụng khung phân tích Senior Visual Customer Insights Specialist (Quy trình 5 bước quét điểm bất thường & giải mã tâm lý/hành vi khách hàng).")
+    def _ci5_html(raw_html: str) -> None:
+        """Render HTML an toàn trong Streamlit (xóa dòng trống & thụt lề >= 4 spaces)."""
+        clean_html = "\n".join(
+            line.strip() for line in raw_html.splitlines() if line.strip()
+        )
+        st.markdown(clean_html, unsafe_allow_html=True)
+
+    def _ci5_esc(val) -> str:
+        return html.escape("" if val is None else str(val))
+
+    def _ci5_extract_outline(md_text: str) -> list:
+        """Trích xuất danh sách đề mục từ nội dung báo cáo Markdown."""
+        headings = []
+        in_code_block = False
+        for raw_line in (md_text or "").splitlines():
+            s = raw_line.strip()
+            if s.startswith("```"):
+                in_code_block = not in_code_block
+                continue
+            if in_code_block or not s.startswith("#"):
+                continue
+            level = len(s) - len(s.lstrip("#"))
+            if 1 <= level <= 3 and len(s) > level and s[level] == " ":
+                title = s[level:].strip().strip("*").strip()
+                if title:
+                    headings.append((level, title))
+        return headings
+
+    # CSS scoped riêng cho Tab 5 (đồng bộ tông Indigo/Slate, rõ nét trên cả Light/Dark mode)
+    _ci5_html("""
+<style>
+.ci5-pipeline { display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:10px 14px; margin:6px 0 16px 0; }
+.ci5-pipe-step { display:inline-flex; align-items:center; gap:6px; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:999px; padding:4px 11px; font-size:0.78rem; color:#1E293B; font-weight:600; }
+.ci5-pipe-num { background:#4F46E5; color:#FFFFFF; border-radius:999px; padding:1px 6px; font-size:0.70rem; font-weight:700; }
+.ci5-pipe-arrow { color:#94A3B8; font-weight:700; font-size:0.85rem; }
+.ci5-empty-card { background:#F8FAFC; border:1.5px dashed #94A3B8; border-radius:14px; padding:30px 24px; text-align:center; color:#334155; margin-top:8px; }
+.ci5-empty-title { font-size:1.05rem; font-weight:700; color:#0F172A; margin:6px 0 8px 0; }
+.ci5-empty-desc { font-size:0.88rem; color:#475569; margin:0; line-height:1.6; }
+.ci5-sec-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:18px 0 10px 0; padding:8px 14px; background:#EEF2FF; border-left:4px solid #4F46E5; border-radius:0 10px 10px 0; }
+.ci5-sec-header-neutral { background:#F1F5F9; border-left-color:#334155; }
+.ci5-sec-title { font-size:0.95rem; font-weight:700; color:#0F172A; }
+.ci5-sec-sub { font-size:0.76rem; color:#4338CA; font-weight:600; }
+.ci5-sec-sub-neutral { color:#475569; }
+.ci5-ctx-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:10px; margin:6px 0 12px 0; }
+.ci5-ctx-card { background:#FFFFFF; border:1px solid #E2E8F0; border-top:3px solid #4F46E5; border-radius:10px; padding:11px 13px; }
+.ci5-ctx-card-slate { border-top-color:#334155; }
+.ci5-ctx-card-emerald { border-top-color:#059669; }
+.ci5-ctx-card-amber { border-top-color:#D97706; }
+.ci5-ctx-label { font-size:0.73rem; font-weight:700; color:#64748B; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:4px; }
+.ci5-ctx-value { font-size:0.96rem; font-weight:700; color:#0F172A; line-height:1.3; word-break:break-word; }
+.ci5-ctx-sub { font-size:0.74rem; color:#475569; margin-top:4px; }
+.ci5-table-wrap { overflow-x:auto; border:1px solid #E2E8F0; border-radius:10px; background:#FFFFFF; }
+.ci5-chart-table { width:100%; border-collapse:collapse; font-size:0.81rem; color:#1E293B; }
+.ci5-chart-table th { background:#F8FAFC; color:#334155; font-weight:700; text-align:left; padding:9px 11px; border-bottom:1px solid #CBD5E1; white-space:nowrap; }
+.ci5-chart-table td { padding:8px 11px; border-bottom:1px solid #F1F5F9; vertical-align:middle; }
+.ci5-chart-table tr:last-child td { border-bottom:none; }
+.ci5-chart-table tr:hover td { background:#F8FAFC; }
+.ci5-center { text-align:center !important; }
+.ci5-badge { display:inline-block; background:#E0E7FF; color:#3730A3; font-size:0.71rem; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+.ci5-badge-type { background:#F1F5F9; color:#334155; }
+.ci5-action-note { background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:9px 13px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.ci5-action-text { font-size:0.82rem; color:#334155; line-height:1.45; }
+.ci5-status-pill { font-size:0.73rem; font-weight:700; padding:3px 10px; border-radius:999px; background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; white-space:nowrap; }
+.ci5-status-pill-indigo { background:#EEF2FF; color:#3730A3; border-color:#C7D2FE; }
+.ci5-report-head { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:10px; background:linear-gradient(135deg, #EEF2FF 0%, #F8FAFC 100%); border:1px solid #C7D2FE; border-left:5px solid #4F46E5; border-radius:10px; padding:13px 16px; margin-bottom:12px; }
+.ci5-report-title { font-size:1.02rem; font-weight:700; color:#0F172A; margin-bottom:3px; }
+.ci5-report-sub { font-size:0.79rem; color:#475569; }
+.ci5-report-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.ci5-chip { font-size:0.72rem; font-weight:700; padding:3px 9px; border-radius:999px; background:#FFFFFF; color:#334155; border:1px solid #CBD5E1; white-space:nowrap; }
+.ci5-chip-accent { background:#4F46E5; color:#FFFFFF; border-color:#4F46E5; }
+.ci5-outline-box { background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:10px 13px; margin-bottom:14px; }
+.ci5-outline-title { font-size:0.76rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:7px; }
+.ci5-outline-pills { display:flex; flex-wrap:wrap; gap:6px; }
+.ci5-outline-pill { display:inline-block; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:999px; padding:3px 10px; font-size:0.76rem; color:#1E293B; font-weight:500; }
+.ci5-outline-pill-main { border-color:#A5B4FC; background:#EEF2FF; color:#312E81; font-weight:600; }
+</style>
+""")
+
+    # Banner tiêu đề + Thanh quy trình phân tích 5 bước
+    _ci5_html(
+        '<div class="section-banner">'
+        '🧠 VISUAL CUSTOMER INSIGHTS SPECIALIST (SELF-DIRECTED ANOMALY &amp; INSIGHT)'
+        '</div>'
+    )
+    _ci5_html(
+        '<div class="ci5-pipeline">'
+        '<span class="ci5-pipe-step"><span class="ci5-pipe-num">1</span>Quét điểm bất thường</span>'
+        '<span class="ci5-pipe-arrow">→</span>'
+        '<span class="ci5-pipe-step"><span class="ci5-pipe-num">2</span>Giải mã tâm lý &amp; hành vi</span>'
+        '<span class="ci5-pipe-arrow">→</span>'
+        '<span class="ci5-pipe-step"><span class="ci5-pipe-num">3</span>Đối chiếu chéo biểu đồ</span>'
+        '<span class="ci5-pipe-arrow">→</span>'
+        '<span class="ci5-pipe-step"><span class="ci5-pipe-num">4</span>Đúc kết Customer Insights</span>'
+        '<span class="ci5-pipe-arrow">→</span>'
+        '<span class="ci5-pipe-step"><span class="ci5-pipe-num">5</span>Gợi ý hành động kinh doanh</span>'
+        '</div>'
+    )
 
     if not selected_charts_final:
-        st.warning("⚠️ Bạn chưa tick chọn biểu đồ nào ở Tab 2 hoặc Tab 3. Hãy tick chọn biểu đồ để hệ thống tìm Customer Insights.")
+        _ci5_html(
+            '<div class="ci5-empty-card">'
+            '<div style="font-size:2rem;">🧭</div>'
+            '<div class="ci5-empty-title">Chưa có biểu đồ nào để phân tích Customer Insights</div>'
+            '<p class="ci5-empty-desc">'
+            'Hãy tick chọn ít nhất <b>1 biểu đồ</b> ở <b>Tab 2 (Visualize graph)</b> '
+            'hoặc dựng nhanh ở <b>Tab 3 (Executive Dashboard)</b> '
+            'để chuyên gia tự động quét điểm bất thường và giải mã hành vi khách hàng.'
+            '</p>'
+            '</div>'
+        )
     else:
-        col_ins_btn1, col_ins_btn2 = st.columns([1.4, 2.6])
-        with col_ins_btn1:
-            run_ai_insights = st.button("✨ Customer Insights", type="primary", use_container_width=True, key=f"btn_ai_ins_{dataset_sig}")
-        with col_ins_btn2:
-            if st.button("🔄 Tạo lại bản phân tích", use_container_width=True, key=f"btn_py_ins_{dataset_sig}"):
-                st.session_state[insights_store_key] = build_python_customer_insights_fallback(selected_charts_final, forensic_result)
-                st.rerun()
+        det_info = detective_report or {}
+        fr_info = forensic_result or {}
+        industry_lbl = det_info.get("industry") or "Chưa xác định"
+        model_lbl = det_info.get("owner_model") or "Chưa xác định"
+        all_iss_count = len(fr_info.get("all_issues") or [])
+        fp_count = fr_info.get("total_fp_count", 0)
+        div_count = len(fr_info.get("divergence_issues") or [])
+
+        # ------------------------------------------------------------------
+        # PHẦN A: BỐI CẢNH NGHIỆP VỤ & PHẠM VI PHÂN TÍCH
+        # ------------------------------------------------------------------
+        _ci5_html(
+            '<div class="ci5-sec-header ci5-sec-header-neutral">'
+            '<span class="ci5-sec-title">PHẦN A · BỐI CẢNH NGHIỆP VỤ &amp; PHẠM VI PHÂN TÍCH</span>'
+            f'<span class="ci5-sec-sub ci5-sec-sub-neutral">{len(selected_charts_final)} biểu đồ đang chọn</span>'
+            '</div>'
+        )
+
+        _ci5_html(
+            '<div class="ci5-ctx-grid">'
+            '<div class="ci5-ctx-card">'
+            '<div class="ci5-ctx-label">🏭 Ngành nghề</div>'
+            f'<div class="ci5-ctx-value">{_ci5_esc(industry_lbl)}</div>'
+            '<div class="ci5-ctx-sub">Nhận diện từ hồ sơ dữ liệu</div>'
+            '</div>'
+            '<div class="ci5-ctx-card ci5-ctx-card-slate">'
+            '<div class="ci5-ctx-label">🧩 Mô hình kinh doanh</div>'
+            f'<div class="ci5-ctx-value">{_ci5_esc(model_lbl)}</div>'
+            '<div class="ci5-ctx-sub">Ngữ cảnh diễn giải hành vi</div>'
+            '</div>'
+            '<div class="ci5-ctx-card ci5-ctx-card-emerald">'
+            '<div class="ci5-ctx-label">📊 Nguồn biểu đồ</div>'
+            f'<div class="ci5-ctx-value">{len(selected_charts_final)} biểu đồ</div>'
+            '<div class="ci5-ctx-sub">Đồng bộ từ Tab 2 &amp; Tab 3</div>'
+            '</div>'
+            '<div class="ci5-ctx-card ci5-ctx-card-amber">'
+            '<div class="ci5-ctx-label">⚠️ Tín hiệu kiểm toán</div>'
+            f'<div class="ci5-ctx-value">{all_iss_count} Issues · {fp_count} FP</div>'
+            f'<div class="ci5-ctx-sub">{div_count} cảnh báo phân kỳ chéo</div>'
+            '</div>'
+            '</div>'
+        )
+
+        # Bảng tóm tắt danh sách biểu đồ đưa vào phân tích
+        chart_rows = []
+        for idx_c, c_s in enumerate(selected_charts_final):
+            rec_len = len(c_s.get("records") or [])
+            chart_rows.append(
+                '<tr>'
+                f'<td class="ci5-center"><b>#{idx_c + 1}</b></td>'
+                f'<td><span class="ci5-badge">{_ci5_esc(c_s.get("section") or "Power BI")}</span></td>'
+                f'<td><b>{_ci5_esc(c_s.get("title") or f"Biểu đồ #{idx_c + 1}")}</b></td>'
+                f'<td class="ci5-center"><span class="ci5-badge ci5-badge-type">{_ci5_esc(c_s.get("chart_type") or "—")}</span></td>'
+                f'<td><code>{_ci5_esc(c_s.get("x_col") or "—")}</code> → <code>{_ci5_esc(c_s.get("y_col") or "—")}</code></td>'
+                f'<td class="ci5-center">{rec_len}</td>'
+                '</tr>'
+            )
+
+        with st.expander(
+            f"📋 Xem danh sách biểu đồ đầu vào ({len(selected_charts_final)} biểu đồ)",
+            expanded=False,
+        ):
+            _ci5_html(
+                '<div class="ci5-table-wrap">'
+                '<table class="ci5-chart-table">'
+                '<thead><tr>'
+                '<th class="ci5-center">#</th>'
+                '<th>Nguồn</th>'
+                '<th>Tên biểu đồ</th>'
+                '<th class="ci5-center">Loại</th>'
+                '<th>Trục phân tích (X → Y)</th>'
+                '<th class="ci5-center">Điểm dữ liệu</th>'
+                '</tr></thead>'
+                f'<tbody>{"".join(chart_rows)}</tbody>'
+                '</table>'
+                '</div>'
+            )
+
+        # ------------------------------------------------------------------
+        # PHẦN B: ĐIỀU KHIỂN PHÂN TÍCH
+        # ------------------------------------------------------------------
+        _ci5_html(
+            '<div class="ci5-sec-header">'
+            '<span class="ci5-sec-title">PHẦN B · ⚡ KHỞI CHẠY &amp; LÀM MỚI PHÂN TÍCH</span>'
+            '<span class="ci5-sec-sub">Khung Senior Visual Customer Insights Specialist</span>'
+            '</div>'
+        )
+
+        active_meta = st.session_state.get(insights_meta_key)
+        if active_meta:
+            status_badge_html = (
+                f'<span class="ci5-status-pill ci5-status-pill-indigo">'
+                f'✨ Bản phân tích chuyên sâu ({_ci5_esc(active_meta)})'
+                '</span>'
+            )
+        else:
+            status_badge_html = (
+                '<span class="ci5-status-pill">📊 Bản phân tích tổng hợp sẵn sàng</span>'
+            )
+
+        with st.container(border=True):
+            _ci5_html(
+                '<div class="ci5-action-note">'
+                '<span class="ci5-action-text">'
+                'Chạy phân tích chuyên sâu trên tập biểu đồ đang chọn hoặc tạo lại bản tổng hợp mới nhất khi dữ liệu thay đổi.'
+                '</span>'
+                f'{status_badge_html}'
+                '</div>'
+            )
+
+            col_ins_btn1, col_ins_btn2 = st.columns([1.4, 2.6])
+            with col_ins_btn1:
+                run_ai_insights = st.button(
+                    "✨ Customer Insights",
+                    type="primary",
+                    use_container_width=True,
+                    key=f"btn_ai_ins_{dataset_sig}",
+                )
+            with col_ins_btn2:
+                if st.button(
+                    "🔄 Tạo lại bản phân tích",
+                    use_container_width=True,
+                    key=f"btn_py_ins_{dataset_sig}",
+                ):
+                    st.session_state[insights_store_key] = build_python_customer_insights_fallback(
+                        selected_charts_final, forensic_result
+                    )
+                    st.session_state.pop(insights_meta_key, None)
+                    st.rerun()
 
         if run_ai_insights:
             if not has_any_api_key():
@@ -6976,32 +7207,89 @@ with tab5:
             else:
                 charts_digest = []
                 for c_s in selected_charts_final:
-                    charts_digest.append({
-                        "title": c_s.get("title"),
-                        "chart_type": c_s.get("chart_type"),
-                        "x_col": c_s.get("x_col"),
-                        "y_col": c_s.get("y_col"),
-                        "data_points": (c_s.get("records") or [])[:20]
-                    })
-                prompt_ci = f"""
-{CUSTOMER_INSIGHTS_INSTRUCTIONS}
+                    charts_digest.append(
+                        {
+                            "title": c_s.get("title"),
+                            "chart_type": c_s.get("chart_type"),
+                            "x_col": c_s.get("x_col"),
+                            "y_col": c_s.get("y_col"),
+                            "data_points": (c_s.get("records") or [])[:20],
+                        }
+                    )
 
-DỮ LIỆU CÁC BIỂU ĐỒ ĐÃ CHỌN:
-{json.dumps(charts_digest, ensure_ascii=False, default=str)}
-
-BỐI CẢNH NGHIỆP VỤ (DATA DETECTIVE):
-Ngành: {detective_report['industry']} | Mô hình: {detective_report['owner_model']}
-"""
+                prompt_ci = (
+                    f"\n{CUSTOMER_INSIGHTS_INSTRUCTIONS}\n\n"
+                    f"DỮ LIỆU CÁC BIỂU ĐỒ ĐÃ CHỌN:\n"
+                    f"{json.dumps(charts_digest, ensure_ascii=False, default=str)}\n\n"
+                    f"BỐI CẢNH NGHIỆP VỤ (DATA DETECTIVE):\n"
+                    f"Ngành: {industry_lbl} | Mô hình: {model_lbl}\n"
+                )
                 with st.spinner("🧠 Senior Visual Customer Insights Specialist đang phân tích hành vi khách hàng..."):
                     try:
                         ci_resp, used_k = ask_llm(prompt_ci)
                         st.session_state[insights_store_key] = ci_resp
+                        st.session_state[insights_meta_key] = used_k
                         st.success(f"✅ Đã cập nhật Customer Insights chuyên sâu ({used_k}).")
                     except Exception as e:
                         st.error(friendly_error(e, "Customer Insights"))
 
+        # ------------------------------------------------------------------
+        # PHẦN C: BÁO CÁO CUSTOMER INSIGHTS CHI TIẾT
+        # ------------------------------------------------------------------
+        report_md = (st.session_state.get(insights_store_key) or "").strip()
+        word_count = len(report_md.split())
+        read_mins = max(1, round(word_count / 220)) if word_count else 0
+        outline_items = _ci5_extract_outline(report_md)
+
+        _ci5_html(
+            '<div class="ci5-sec-header">'
+            '<span class="ci5-sec-title">PHẦN C · 📄 BÁO CÁO CUSTOMER INSIGHTS CHI TIẾT</span>'
+            f'<span class="ci5-sec-sub">{len(outline_items)} đề mục • {word_count:,} từ</span>'
+            '</div>'
+        )
+
         with st.container(border=True):
-            st.markdown(st.session_state[insights_store_key])
+            latest_meta = st.session_state.get(insights_meta_key)
+            mode_label = (
+                f"Chuyên sâu · {_ci5_esc(latest_meta)}"
+                if latest_meta
+                else "Bản tổng hợp"
+            )
+            _ci5_html(
+                '<div class="ci5-report-head">'
+                '<div>'
+                '<div class="ci5-report-title">🧠 Báo cáo Hành vi &amp; Điểm bất thường Khách hàng</div>'
+                f'<div class="ci5-report-sub">Ngành: <b>{_ci5_esc(industry_lbl)}</b> · Mô hình: <b>{_ci5_esc(model_lbl)}</b></div>'
+                '</div>'
+                '<div class="ci5-report-chips">'
+                f'<span class="ci5-chip ci5-chip-accent">{mode_label}</span>'
+                f'<span class="ci5-chip">~{read_mins} phút đọc</span>'
+                f'<span class="ci5-chip">{word_count:,} từ</span>'
+                '</div>'
+                '</div>'
+            )
+
+            if not report_md:
+                st.info("Chưa có nội dung báo cáo. Hãy bấm nút **🔄 Tạo lại bản phân tích** hoặc **✨ Customer Insights** ở trên.")
+            else:
+                if outline_items:
+                    pills_html = "".join(
+                        f'<span class="ci5-outline-pill{" ci5-outline-pill-main" if lvl <= 2 else ""}">'
+                        f'{_ci5_esc(t)}'
+                        '</span>'
+                        for lvl, t in outline_items[:12]
+                    )
+                    if len(outline_items) > 12:
+                        pills_html += f'<span class="ci5-outline-pill">+{len(outline_items) - 12} mục khác</span>'
+                    _ci5_html(
+                        '<div class="ci5-outline-box">'
+                        '<div class="ci5-outline-title">📑 Cấu trúc báo cáo nhanh</div>'
+                        f'<div class="ci5-outline-pills">{pills_html}</div>'
+                        '</div>'
+                    )
+
+                st.markdown(report_md)
+
 
 # ==============================================================================
 # TAB 6: CHIẾN LƯỢC BÁM SÁT CUSTOMER INSIGHTS & THẨM ĐỊNH COO (GIỮ NHƯ CŨ)
