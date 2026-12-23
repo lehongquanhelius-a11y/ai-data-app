@@ -7292,59 +7292,401 @@ with tab5:
 
 
 # ==============================================================================
-# TAB 6: CHIẾN LƯỢC BÁM SÁT CUSTOMER INSIGHTS & THẨM ĐỊNH COO (GIỮ NHƯ CŨ)
+# TAB 6: HOẠCH ĐỊNH CHIẾN LƯỢC BÁM SÁT CUSTOMER INSIGHTS & THẨM ĐỊNH COO
 # ==============================================================================
 strategy_store_key = f"strategy_coo_md_{dataset_sig}"
+strategy_meta_key = f"strategy_coo_meta_{dataset_sig}"
+
 if strategy_store_key not in st.session_state:
     st.session_state[strategy_store_key] = build_insight_anchored_strategy_python(
-        st.session_state[insights_store_key],
+        st.session_state.get(insights_store_key, ""),
         forensic_result,
-        detective_report
+        detective_report,
     )
 
 with tab6:
-    st.markdown('<div class="section-banner">🎯 HOẠCH ĐỊNH CHIẾN LƯỢC  & THẨM ĐỊNH</div>', unsafe_allow_html=True)
-    st.caption("Mỗi trụ cột chiến lược được xây dựng trực tiếp từ từng Customer Insight đã tìm được ở Tab 5, sau đó thẩm định tính khả thi vận hành dưới góc nhìn COO.")
+    def _st6_clean_html(raw_html: str) -> str:
+        return "\n".join(
+            line.strip() for line in raw_html.splitlines() if line.strip()
+        )
 
-    c_st_b1, c_st_b2 = st.columns([1.6, 2.4])
-    with c_st_b1:
-        run_ai_strategy = st.button("🚀 Tìm Chiến lược từ Insights & Thẩm định COO", type="primary", use_container_width=True, key=f"btn_coo_{dataset_sig}")
-    with c_st_b2:
-        if st.button("🔄 Đồng bộ lại Chiến lược từ Insights hiện tại", use_container_width=True, key=f"btn_sync_st_{dataset_sig}"):
-            st.session_state[strategy_store_key] = build_insight_anchored_strategy_python(
-                st.session_state[insights_store_key],
-                forensic_result,
-                detective_report
+    def _st6_html(raw_html: str) -> None:
+        """Render HTML an toàn trong Streamlit (xóa dòng trống & thụt lề >= 4 spaces)."""
+        st.markdown(_st6_clean_html(raw_html), unsafe_allow_html=True)
+
+    def _st6_esc(val) -> str:
+        return html.escape("" if val is None else str(val))
+
+    def _st6_extract_outline(md_text: str) -> list:
+        """Trích xuất danh sách đề mục từ nội dung báo cáo Markdown."""
+        headings = []
+        in_code_block = False
+        for raw_line in (md_text or "").splitlines():
+            s = raw_line.strip()
+            if s.startswith("```"):
+                in_code_block = not in_code_block
+                continue
+            if in_code_block or not s.startswith("#"):
+                continue
+            level = len(s) - len(s.lstrip("#"))
+            if 1 <= level <= 3 and len(s) > level and s[level] == " ":
+                title = s[level:].strip().strip("*").strip()
+                if title:
+                    headings.append((level, title))
+        return headings
+
+    def _st6_issue_label(issue_obj: dict) -> str:
+        for field in ("title", "issue", "headline", "name", "type", "category", "summary", "description"):
+            val = issue_obj.get(field)
+            if val:
+                txt = str(val).strip()
+                if txt:
+                    return txt[:160] + ("..." if len(txt) > 160 else "")
+        return "Bất thường dữ liệu"
+
+    def _st6_sev_badge(level: str) -> str:
+        styles = {
+            "Critical": ("🔴 Critical", "#FEF2F2", "#B91C1C", "#FECACA"),
+            "High": ("🟠 High", "#FFF7ED", "#C2410C", "#FED7AA"),
+            "Medium": ("🟡 Medium", "#FFFBEB", "#B45309", "#FDE68A"),
+        }
+        lbl, bg, fg, bd = styles.get(level, ("⚪ Khác", "#F1F5F9", "#334155", "#CBD5E1"))
+        return (
+            f'<span class="st6-badge" style="background:{bg};color:{fg};border:1px solid {bd};">'
+            f'{_st6_esc(lbl)}</span>'
+        )
+
+    # CSS scoped riêng cho Tab 6 (tông Emerald / Teal đồng bộ với Tab 4 & Tab 5)
+    _st6_html("""
+<style>
+.st6-pipeline { display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:10px 14px; margin:6px 0 16px 0; }
+.st6-pipe-step { display:inline-flex; align-items:center; gap:6px; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:999px; padding:4px 11px; font-size:0.78rem; color:#1E293B; font-weight:600; }
+.st6-pipe-num { background:#0F766E; color:#FFFFFF; border-radius:999px; padding:1px 6px; font-size:0.70rem; font-weight:700; }
+.st6-pipe-arrow { color:#94A3B8; font-weight:700; font-size:0.85rem; }
+.st6-sec-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:18px 0 10px 0; padding:8px 14px; background:#F0FDFA; border-left:4px solid #0F766E; border-radius:0 10px 10px 0; }
+.st6-sec-header-neutral { background:#F1F5F9; border-left-color:#334155; }
+.st6-sec-title { font-size:0.95rem; font-weight:700; color:#0F172A; }
+.st6-sec-sub { font-size:0.76rem; color:#0F766E; font-weight:600; }
+.st6-sec-sub-neutral { color:#475569; }
+.st6-ctx-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:10px; margin:6px 0 12px 0; }
+.st6-ctx-card { background:#FFFFFF; border:1px solid #E2E8F0; border-top:3px solid #0F766E; border-radius:10px; padding:11px 13px; }
+.st6-ctx-card-slate { border-top-color:#334155; }
+.st6-ctx-card-indigo { border-top-color:#4F46E5; }
+.st6-ctx-card-amber { border-top-color:#D97706; }
+.st6-ctx-label { font-size:0.73rem; font-weight:700; color:#64748B; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:4px; }
+.st6-ctx-value { font-size:0.96rem; font-weight:700; color:#0F172A; line-height:1.3; word-break:break-word; }
+.st6-ctx-sub { font-size:0.74rem; color:#475569; margin-top:4px; }
+.st6-subpanel { background:#FFFFFF; border:1px solid #E2E8F0; border-radius:10px; padding:11px 13px; margin-bottom:10px; }
+.st6-subpanel-title { font-size:0.77rem; font-weight:700; color:#334155; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:7px; }
+.st6-table-wrap { overflow-x:auto; border:1px solid #E2E8F0; border-radius:10px; background:#FFFFFF; }
+.st6-tbl { width:100%; border-collapse:collapse; font-size:0.81rem; color:#1E293B; }
+.st6-tbl th { background:#F8FAFC; color:#334155; font-weight:700; text-align:left; padding:8px 11px; border-bottom:1px solid #CBD5E1; white-space:nowrap; }
+.st6-tbl td { padding:8px 11px; border-bottom:1px solid #F1F5F9; vertical-align:middle; }
+.st6-tbl tr:last-child td { border-bottom:none; }
+.st6-tbl tr:hover td { background:#F8FAFC; }
+.st6-center { text-align:center !important; }
+.st6-badge { display:inline-block; font-size:0.71rem; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+.st6-badge-src { background:#E0E7FF; color:#3730A3; }
+.st6-action-note { background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:9px 13px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.st6-action-text { font-size:0.82rem; color:#334155; line-height:1.45; }
+.st6-status-pill { font-size:0.73rem; font-weight:700; padding:3px 10px; border-radius:999px; background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; white-space:nowrap; }
+.st6-status-pill-teal { background:#CCFBF1; color:#115E59; border-color:#5EEAD4; }
+.st6-report-head { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:10px; background:linear-gradient(135deg, #F0FDFA 0%, #F8FAFC 100%); border:1px solid #99F6E4; border-left:5px solid #0F766E; border-radius:10px; padding:13px 16px; margin-bottom:12px; }
+.st6-report-title { font-size:1.02rem; font-weight:700; color:#0F172A; margin-bottom:3px; }
+.st6-report-sub { font-size:0.79rem; color:#475569; }
+.st6-report-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.st6-chip { font-size:0.72rem; font-weight:700; padding:3px 9px; border-radius:999px; background:#FFFFFF; color:#334155; border:1px solid #CBD5E1; white-space:nowrap; }
+.st6-chip-accent { background:#0F766E; color:#FFFFFF; border-color:#0F766E; }
+.st6-outline-box { background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:10px 13px; margin-bottom:14px; }
+.st6-outline-title { font-size:0.76rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:7px; }
+.st6-outline-pills { display:flex; flex-wrap:wrap; gap:6px; }
+.st6-outline-pill { display:inline-block; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:999px; padding:3px 10px; font-size:0.76rem; color:#1E293B; font-weight:500; }
+.st6-outline-pill-main { border-color:#5EEAD4; background:#F0FDFA; color:#115E59; font-weight:600; }
+.st6-outline-pill-ins { border-color:#C7D2FE; background:#EEF2FF; color:#312E81; font-weight:600; }
+.st6-muted { font-size:0.80rem; color:#64748B; font-style:italic; margin:0; }
+</style>
+""")
+
+    # Banner tiêu đề + Quy trình hoạch định & thẩm định 5 bước
+    _st6_html(
+        '<div class="section-banner">'
+        '🎯 HOẠCH ĐỊNH CHIẾN LƯỢC &amp; THẨM ĐỊNH COO'
+        '</div>'
+    )
+    _st6_html(
+        '<div class="st6-pipeline">'
+        '<span class="st6-pipe-step"><span class="st6-pipe-num">1</span>Neo vào Insights (Tab 5)</span>'
+        '<span class="st6-pipe-arrow">→</span>'
+        '<span class="st6-pipe-step"><span class="st6-pipe-num">2</span>Đối chiếu Issues (Tab 4)</span>'
+        '<span class="st6-pipe-arrow">→</span>'
+        '<span class="st6-pipe-step"><span class="st6-pipe-num">3</span>Thiết kế trụ cột chiến lược</span>'
+        '<span class="st6-pipe-arrow">→</span>'
+        '<span class="st6-pipe-step"><span class="st6-pipe-num">4</span>Thẩm định vận hành COO</span>'
+        '<span class="st6-pipe-arrow">→</span>'
+        '<span class="st6-pipe-step"><span class="st6-pipe-num">5</span>Chốt ưu tiên triển khai</span>'
+        '</div>'
+    )
+
+    det_info = detective_report or {}
+    fr_info = forensic_result or {}
+    industry_lbl = det_info.get("industry") or "Chưa xác định"
+    model_lbl = det_info.get("owner_model") or "Chưa xác định"
+
+    insights_md = (st.session_state.get(insights_store_key) or "").strip()
+    insights_outline = _st6_extract_outline(insights_md)
+    insights_words = len(insights_md.split())
+
+    all_issues = fr_info.get("all_issues") or []
+    crit_cnt = sum(1 for x in all_issues if x.get("severity") == "Critical")
+    high_cnt = sum(1 for x in all_issues if x.get("severity") == "High")
+    med_cnt = sum(1 for x in all_issues if x.get("severity") == "Medium")
+
+    # ----------------------------------------------------------------------
+    # PHẦN A: ĐẦU VÀO CHIẾN LƯỢC & TÍN HIỆU ĐỐI CHIẾU
+    # ----------------------------------------------------------------------
+    _st6_html(
+        '<div class="st6-sec-header st6-sec-header-neutral">'
+        '<span class="st6-sec-title">PHẦN A · ĐẦU VÀO CHIẾN LƯỢC &amp; TÍN HIỆU ĐỐI CHIẾU</span>'
+        f'<span class="st6-sec-sub st6-sec-sub-neutral">{len(insights_outline)} mục Insights • {len(all_issues)} Issues</span>'
+        '</div>'
+    )
+
+    _st6_html(
+        '<div class="st6-ctx-grid">'
+        '<div class="st6-ctx-card">'
+        '<div class="st6-ctx-label">🏭 Ngành nghề</div>'
+        f'<div class="st6-ctx-value">{_st6_esc(industry_lbl)}</div>'
+        '<div class="st6-ctx-sub">Bối cảnh hoạch định mục tiêu</div>'
+        '</div>'
+        '<div class="st6-ctx-card st6-ctx-card-slate">'
+        '<div class="st6-ctx-label">🧩 Mô hình hoạt động</div>'
+        f'<div class="st6-ctx-value">{_st6_esc(model_lbl)}</div>'
+        '<div class="st6-ctx-sub">Cơ sở thẩm định vận hành COO</div>'
+        '</div>'
+        '<div class="st6-ctx-card st6-ctx-card-indigo">'
+        '<div class="st6-ctx-label">🧠 Nguồn Customer Insights</div>'
+        f'<div class="st6-ctx-value">{len(insights_outline)} đề mục · {insights_words:,} từ</div>'
+        '<div class="st6-ctx-sub">Liên kết trực tiếp từ Tab 5</div>'
+        '</div>'
+        '<div class="st6-ctx-card st6-ctx-card-amber">'
+        '<div class="st6-ctx-label">⚠️ Bằng chứng kiểm toán</div>'
+        f'<div class="st6-ctx-value">{len(all_issues)} Issues</div>'
+        f'<div class="st6-ctx-sub">🔴 {crit_cnt} · 🟠 {high_cnt} · 🟡 {med_cnt} (từ Tab 4)</div>'
+        '</div>'
+        '</div>'
+    )
+
+    with st.expander("📋 Xem nhanh đầu vào đối chiếu (Insights Tab 5 & Issues Tab 4)", expanded=False):
+        if insights_outline:
+            ins_pills = "".join(
+                f'<span class="st6-outline-pill st6-outline-pill-ins">{_st6_esc(t)}</span>'
+                for _, t in insights_outline[:10]
             )
-            st.rerun()
+            if len(insights_outline) > 10:
+                ins_pills += f'<span class="st6-outline-pill">+{len(insights_outline) - 10} mục khác</span>'
+            ins_preview_html = f'<div class="st6-outline-pills">{ins_pills}</div>'
+        elif insights_md:
+            snippet = insights_md[:240] + ("..." if len(insights_md) > 240 else "")
+            ins_preview_html = f'<p class="st6-muted">{_st6_esc(snippet)}</p>'
+        else:
+            ins_preview_html = '<p class="st6-muted">Chưa có nội dung Customer Insights từ Tab 5.</p>'
+
+        _st6_html(
+            '<div class="st6-subpanel">'
+            '<div class="st6-subpanel-title">🧠 Đề mục Customer Insights đang neo (Tab 5)</div>'
+            f'{ins_preview_html}'
+            '</div>'
+        )
+
+        if all_issues:
+            sev_order = {"Critical": 0, "High": 1, "Medium": 2}
+            top_issues = sorted(
+                all_issues,
+                key=lambda x: sev_order.get(x.get("severity", ""), 3),
+            )[:8]
+            iss_rows = []
+            for idx_i, iss in enumerate(top_issues):
+                chart_ref = iss.get("chart_title") or iss.get("chart") or iss.get("section") or "Tab 4"
+                iss_rows.append(
+                    '<tr>'
+                    f'<td class="st6-center"><b>#{idx_i + 1}</b></td>'
+                    f'<td class="st6-center">{_st6_sev_badge(iss.get("severity", ""))}</td>'
+                    f'<td><span class="st6-badge st6-badge-src">{_st6_esc(chart_ref)}</span></td>'
+                    f'<td>{_st6_esc(_st6_issue_label(iss))}</td>'
+                    '</tr>'
+                )
+            more_note = (
+                f'<p class="st6-muted" style="margin-top:6px;">Hiển thị 8/{len(all_issues)} Issues ưu tiên cao nhất.</p>'
+                if len(all_issues) > 8
+                else ""
+            )
+            _st6_html(
+                '<div class="st6-table-wrap">'
+                '<table class="st6-tbl">'
+                '<thead><tr>'
+                '<th class="st6-center">#</th>'
+                '<th class="st6-center">Mức độ</th>'
+                '<th>Nguồn</th>'
+                '<th>Nội dung tín hiệu kiểm toán</th>'
+                '</tr></thead>'
+                f'<tbody>{"".join(iss_rows)}</tbody>'
+                '</table>'
+                '</div>'
+                f'{more_note}'
+            )
+        else:
+            _st6_html(
+                '<div class="st6-subpanel">'
+                '<p class="st6-muted">Hiện chưa ghi nhận Issue nào từ Tab 4.</p>'
+                '</div>'
+            )
+
+    # ----------------------------------------------------------------------
+    # PHẦN B: ĐIỀU KHIỂN HOẠCH ĐỊNH & ĐỒNG BỘ CHIẾN LƯỢC
+    # ----------------------------------------------------------------------
+    _st6_html(
+        '<div class="st6-sec-header">'
+        '<span class="st6-sec-title">PHẦN B · ⚡ XÂY DỰNG &amp; ĐỒNG BỘ CHIẾN LƯỢC</span>'
+        '<span class="st6-sec-sub">Neo trực tiếp vào Insights Tab 5 &amp; thẩm định tính khả thi COO</span>'
+        '</div>'
+    )
+
+    with st.container(border=True):
+        action_status_slot = st.empty()
+
+        c_st_b1, c_st_b2 = st.columns([1.6, 2.4])
+        with c_st_b1:
+            run_ai_strategy = st.button(
+                "🚀 Tìm Chiến lược từ Insights & Thẩm định COO",
+                type="primary",
+                use_container_width=True,
+                key=f"btn_coo_{dataset_sig}",
+            )
+        with c_st_b2:
+            if st.button(
+                "🔄 Đồng bộ lại Chiến lược từ Insights hiện tại",
+                use_container_width=True,
+                key=f"btn_sync_st_{dataset_sig}",
+            ):
+                st.session_state[strategy_store_key] = build_insight_anchored_strategy_python(
+                    st.session_state.get(insights_store_key, ""),
+                    forensic_result,
+                    detective_report,
+                )
+                st.session_state.pop(strategy_meta_key, None)
+                st.rerun()
 
     if run_ai_strategy:
         if not has_any_api_key():
-            st.warning("🔑 Đã đề xuất một số Chiến lược và thẩm định). Hệ thống đang hiển thị bản tổng hợp từ Insights bên dưới.")
+            st.warning(
+                "🔑 Đã đề xuất một số Chiến lược và thẩm định. "
+                "Hệ thống đang hiển thị bản tổng hợp từ Insights bên dưới."
+            )
         else:
-            prompt_coo = f"""
-{STRATEGY_AND_COO_INSTRUCTIONS}
-
-1. BỐI CẢNH NGHIỆP VỤ:
-- Ngành: {detective_report['industry']}
-- Mô hình hoạt động: {detective_report['owner_model']}
-
-2. CUSTOMER INSIGHTS TỪ TAB 5 (BẮT BUỘC PHẢI BÁM SÁT TỪNG INSIGHT NÀY ĐỂ ĐỀ XUẤT CHIẾN LƯỢC):
-{st.session_state[insights_store_key]}
-
-3. BẰNG CHỨNG ISSUES TỪ TAB 4:
-{json.dumps(forensic_result.get('all_issues') or [], ensure_ascii=False)}
-"""
+            prompt_coo = (
+                f"\n{STRATEGY_AND_COO_INSTRUCTIONS}\n\n"
+                f"1. BỐI CẢNH NGHIỆP VỤ:\n"
+                f"- Ngành: {industry_lbl}\n"
+                f"- Mô hình hoạt động: {model_lbl}\n\n"
+                f"2. CUSTOMER INSIGHTS TỪ TAB 5 (BẮT BUỘC PHẢI BÁM SÁT TỪNG INSIGHT NÀY ĐỂ ĐỀ XUẤT CHIẾN LƯỢC):\n"
+                f"{insights_md}\n\n"
+                f"3. BẰNG CHỨNG ISSUES TỪ TAB 4:\n"
+                f"{json.dumps(all_issues, ensure_ascii=False, default=str)}\n"
+            )
             with st.spinner("🎯 Đang xây dựng Chiến lược bám sát Customer Insights & Thẩm định COO..."):
                 try:
                     coo_resp, used_k = ask_llm(prompt_coo)
                     st.session_state[strategy_store_key] = coo_resp
+                    st.session_state[strategy_meta_key] = used_k
                     st.success(f"✅ Đã cập nhật Chiến lược bám sát Insights & Thẩm định COO ({used_k}).")
                 except Exception as e:
                     st.error(friendly_error(e, "Chiến lược & COO"))
 
+    # Cập nhật nhãn trạng thái ngay sau khi xử lý nút bấm để không bị lệch trạng thái
+    latest_meta = st.session_state.get(strategy_meta_key)
+    if latest_meta:
+        status_pill_html = (
+            f'<span class="st6-status-pill st6-status-pill-teal">'
+            f'🚀 Bản hoạch định chuyên sâu ({_st6_esc(latest_meta)})'
+            '</span>'
+        )
+    else:
+        status_pill_html = (
+            '<span class="st6-status-pill">📊 Bản tổng hợp đồng bộ từ Insights</span>'
+        )
+
+    action_status_slot.markdown(
+        _st6_clean_html(
+            '<div class="st6-action-note">'
+            '<span class="st6-action-text">'
+            'Mỗi trụ cột chiến lược được xây dựng trực tiếp từ từng Customer Insight ở Tab 5 '
+            'và thẩm định tính khả thi vận hành dưới góc nhìn COO.'
+            '</span>'
+            f'{status_pill_html}'
+            '</div>'
+        ),
+        unsafe_allow_html=True,
+    )
+
+    # ----------------------------------------------------------------------
+    # PHẦN C: BÁO CÁO CHIẾN LƯỢC & THẨM ĐỊNH COO CHI TIẾT
+    # ----------------------------------------------------------------------
+    strategy_md = (st.session_state.get(strategy_store_key) or "").strip()
+    st_word_count = len(strategy_md.split())
+    st_read_mins = max(1, round(st_word_count / 220)) if st_word_count else 0
+    st_outline = _st6_extract_outline(strategy_md)
+
+    _st6_html(
+        '<div class="st6-sec-header">'
+        '<span class="st6-sec-title">PHẦN C · 📄 HỒ SƠ CHIẾN LƯỢC &amp; THẨM ĐỊNH COO CHI TIẾT</span>'
+        f'<span class="st6-sec-sub">{len(st_outline)} đề mục • {st_word_count:,} từ</span>'
+        '</div>'
+    )
+
     with st.container(border=True):
-        st.markdown(st.session_state[strategy_store_key])
+        mode_badge = (
+            f"Chuyên sâu · {_st6_esc(latest_meta)}"
+            if latest_meta
+            else "Bản tổng hợp"
+        )
+        _st6_html(
+            '<div class="st6-report-head">'
+            '<div>'
+            '<div class="st6-report-title">🎯 Kế hoạch Chiến lược &amp; Đánh giá Tính khả thi COO</div>'
+            f'<div class="st6-report-sub">Ngành: <b>{_st6_esc(industry_lbl)}</b> · Mô hình: <b>{_st6_esc(model_lbl)}</b></div>'
+            '</div>'
+            '<div class="st6-report-chips">'
+            f'<span class="st6-chip st6-chip-accent">{mode_badge}</span>'
+            f'<span class="st6-chip">~{st_read_mins} phút đọc</span>'
+            f'<span class="st6-chip">{st_word_count:,} từ</span>'
+            '</div>'
+            '</div>'
+        )
+
+        if not strategy_md:
+            st.info(
+                "Chưa có nội dung chiến lược. Hãy bấm **🔄 Đồng bộ lại Chiến lược từ Insights hiện tại** "
+                "hoặc **🚀 Tìm Chiến lược từ Insights & Thẩm định COO** ở trên."
+            )
+        else:
+            if st_outline:
+                pills_html = "".join(
+                    f'<span class="st6-outline-pill{" st6-outline-pill-main" if lvl <= 2 else ""}">'
+                    f'{_st6_esc(t)}'
+                    '</span>'
+                    for lvl, t in st_outline[:12]
+                )
+                if len(st_outline) > 12:
+                    pills_html += f'<span class="st6-outline-pill">+{len(st_outline) - 12} mục khác</span>'
+                _st6_html(
+                    '<div class="st6-outline-box">'
+                    '<div class="st6-outline-title">📑 Cấu trúc bản chiến lược &amp; thẩm định</div>'
+                    f'<div class="st6-outline-pills">{pills_html}</div>'
+                    '</div>'
+                )
+
+            st.markdown(strategy_md)
+
 
 # ==============================================================================
 # TAB 7: XUẤT BÁO CÁO WORD / PDF (ISSUES + INSIGHTS + CHIẾN LƯỢC DƯỚI TỪNG GRAPH)
