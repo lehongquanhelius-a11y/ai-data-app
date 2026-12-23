@@ -6276,160 +6276,2017 @@ with tab2:
                         st.session_state[charts_store_key].pop(c_uid, None)
                         st.rerun()
 # ==============================================================================
-# ==============================================================================
 # TAB 3: EXECUTIVE DASHBOARD (AGENT TỔNG HỢP CÁC GRAPH THÀNH DASHBOARD)
 # ==============================================================================
 with tab3:
-    st.markdown('<div class="section-banner">🎛️ EXECUTIVE DASHBOARD — AGENT TỔNG HỢP ĐA BIỂU ĐỒ</div>', unsafe_allow_html=True)
+    import base64
+    import hashlib
+    import html as _html_lib
+    import io
+    import os
+    import re
+    from datetime import datetime
 
-    raw_sources_dash = {tbl_name: df_raw for tbl_name, df_raw in active_tables.items() if not df_raw.empty}
-    saved_charts_dict = st.session_state.get(charts_store_key, {})
-    saved_pivots_dict = st.session_state.get(pivots_store_key, {})
+    # --------------------------------------------------------------------------
+    # 0. HÀM TIỆN ÍCH NỘI BỘ (PREFIX _dash_ ĐỂ KHÔNG XUNG ĐỘT CODE HIỆN CÓ)
+    # --------------------------------------------------------------------------
+    def _dash_normalize_hex(color_val, default="#1E3A8A"):
+        if not isinstance(color_val, str):
+            return default
+        c = color_val.strip()
+        if re.fullmatch(r"#[0-9a-fA-F]{6}", c):
+            return c.upper()
+        if re.fullmatch(r"#[0-9a-fA-F]{3}", c):
+            return "#" + "".join(ch * 2 for ch in c[1:]).upper()
+        return default
 
-    # Thanh điều khiển Dashboard & Nút Agent tự động dựng Dashboard
-    d_ctrl1, d_ctrl2, d_ctrl3, d_ctrl4 = st.columns([1.6, 1.1, 1.0, 1.3])
-    with d_ctrl1:
-        dash_kpi_tbl = st.selectbox(
-            "Nguồn KPI tổng quan:",
-            list(raw_sources_dash.keys()),
-            key=f"dash_kpi_tbl_{dataset_sig}"
-        )
-    with d_ctrl2:
-        grid_cols_num = st.selectbox(
-            "Bố cục lưới (Grid):",
-            [2, 3, 1],
-            format_func=lambda x: f"{x} cột / hàng" if x > 1 else "1 cột toàn chiều ngang",
-            key=f"dash_grid_{dataset_sig}"
-        )
-    with d_ctrl3:
-        chart_height = st.selectbox(
-            "Chiều cao biểu đồ:",
-            [320, 380, 460],
-            index=1,
-            format_func=lambda h: f"{h} px",
-            key=f"dash_height_{dataset_sig}"
-        )
-    with d_ctrl4:
-        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-        auto_build_clicked = st.button(
-            "🤖 Agent tự dựng Dashboard",
-            key=f"auto_dash_btn_{dataset_sig}",
-            help="Agent tự chọn 4 biểu đồ tiêu biểu nhất từ dữ liệu và đưa lên Dashboard",
-            use_container_width=True
-        )
+    def _dash_hex_to_rgb(hex_color):
+        h = _dash_normalize_hex(hex_color).lstrip("#")
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
-    # Logic Agent tự động tổng hợp các graph tiêu biểu từ dữ liệu khi bấm nút
-    if auto_build_clicked:
-        added_cnt = 0
-        for tbl_k, df_k in raw_sources_dash.items():
+    def _dash_mix_hex(hex_a, hex_b, weight_b=0.5):
+        ra, ga, ba = _dash_hex_to_rgb(hex_a)
+        rb, gb, bb = _dash_hex_to_rgb(hex_b)
+        r = int(round(ra * (1 - weight_b) + rb * weight_b))
+        g = int(round(ga * (1 - weight_b) + gb * weight_b))
+        b = int(round(ba * (1 - weight_b) + bb * weight_b))
+        return f"#{max(0, min(255, r)):02X}{max(0, min(255, g)):02X}{max(0, min(255, b)):02X}"
+
+    def _dash_md_to_html(text):
+        safe = _html_lib.escape(str(text or ""))
+        safe = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", safe)
+        safe = re.sub(r"`(.+?)`", r"<code style='background:#F1F5F9;padding:1px 4px;border-radius:3px;font-size:0.9em;'>\1</code>", safe)
+        return safe
+
+    def _dash_strip_md(text):
+        s = str(text or "")
+        s = re.sub(r"\*\*(.+?)\*\*", r"\1", s)
+        s = re.sub(r"`(.+?)`", r"\1", s)
+        return s.strip()
+
+    def _dash_format_num(val):
+        try:
+            v = float(val)
+        except Exception:
+            return str(val)
+        if abs(v) >= 1_000_000_000:
+            return f"{v / 1_000_000_000:.2f}B"
+        if abs(v) >= 1_000_000:
+            return f"{v / 1_000_000:.2f}M"
+        if abs(v) >= 10_000:
+            return f"{v:,.0f}"
+        if abs(v - round(v)) < 1e-6:
+            return f"{int(round(v)):,}"
+        return f"{v:,.2f}"
+
+    def _dash_build_palette(brand_hex):
+        base = _dash_normalize_hex(brand_hex)
+        return [
+            base,
+            "#0F766E",
+            "#D97706",
+            "#2563EB",
+            "#DC2626",
+            "#7C3AED",
+            "#059669",
+            "#475569",
+            "#EA580C",
+            "#0284C7",
+        ]
+
+    def _dash_is_date_like(series, col_name):
+        if pd.api.types.is_datetime64_any_dtype(series):
+            return True
+        name_l = str(col_name).lower()
+        date_kws = (
+            "date", "ngay", "ngày", "thang", "tháng", "month",
+            "year", "nam", "năm", "quarter", "quy", "quý", "week",
+            "tuan", "tuần", "period", "time", "gio", "giờ",
+        )
+        if any(k in name_l for k in date_kws):
+            return True
+        return False
+
+    def _dash_is_id_like(series, col_name, n_rows):
+        name_l = str(col_name).lower()
+        if any(k in name_l for k in ("id", "uuid", "ma_", "mã ", "code", "stt", "index")):
+            if n_rows > 15 and series.nunique(dropna=True) / max(1, n_rows) > 0.85:
+                return True
+        return False
+
+    def _dash_build_chart_candidate_pool(sources_dict):
+        """
+        Tạo kho ứng viên biểu đồ đa dạng từ tất cả các bảng:
+        - Ưu tiên gợi ý từ suggest_powerbi_charts(df_clean)
+        - Mở rộng tự động các tổ hợp (x_col, y_col, chart_type) hợp lệ khác
+        - Xen kẽ loại biểu đồ & bảng dữ liệu để mỗi đợt 3 biểu đồ luôn cân đối, bắt mắt
+        """
+        seen_sigs = set()
+        tier1 = []
+        tier2_by_type = {"Bar": [], "Line": [], "Pie / Donut": [], "Area": [], "Scatter": []}
+
+        def _register(bucket, tbl_k, c_type, x_c, y_c, agg_mode="sum"):
+            if not x_c or not y_c or x_c == y_c:
+                return
+            sig = f"{tbl_k}|{c_type}|{x_c}|{y_c}|{agg_mode}"
+            if sig in seen_sigs:
+                return
+            seen_sigs.add(sig)
+            bucket.append({
+                "tbl_k": tbl_k,
+                "chart_type": c_type,
+                "x_col": x_c,
+                "y_col": y_c,
+                "agg_mode": agg_mode,
+                "sig": sig,
+            })
+
+        # Tier 1: Lấy từ hàm gợi ý sẵn của ứng dụng
+        for tbl_k, df_k in sources_dict.items():
             df_clean = df_k.loc[:, ~df_k.columns.duplicated()].copy()
-            sugs = suggest_powerbi_charts(df_clean)
+            if df_clean.empty:
+                continue
+            try:
+                sugs = suggest_powerbi_charts(df_clean) or []
+            except Exception:
+                sugs = []
             for sg in sugs:
-                x_c = sg["x_col"]
-                y_c = sg["y_col"]
-                c_type = sg["chart_type"]
-                if x_c not in df_clean.columns or y_c not in df_clean.columns:
+                x_c = sg.get("x_col")
+                y_c = sg.get("y_col")
+                c_type = sg.get("chart_type", "Bar")
+                if x_c in df_clean.columns and y_c in df_clean.columns and x_c != y_c:
+                    y_num = pd.to_numeric(df_clean[y_c], errors="coerce")
+                    if y_num.notna().sum() >= 2:
+                        _register(tier1, tbl_k, c_type, x_c, y_c, "sum")
+
+        # Tier 2: Tự động khai phá thêm các cặp (x, y, type) giàu thông tin
+        for tbl_k, df_k in sources_dict.items():
+            df_clean = df_k.loc[:, ~df_k.columns.duplicated()].copy()
+            n_rows = len(df_clean)
+            if n_rows < 2:
+                continue
+
+            num_cols = []
+            date_cols = []
+            cat_cols = []
+
+            for col in df_clean.columns:
+                s = df_clean[col]
+                nunq = s.nunique(dropna=True)
+                if nunq < 2:
                     continue
-                w_df = df_clean[[x_c, y_c]].copy()
-                w_df[y_c] = pd.to_numeric(w_df[y_c], errors="coerce")
-                w_df = w_df.dropna(subset=[y_c])
-                if w_df.empty:
+                if _dash_is_date_like(s, col):
+                    date_cols.append(col)
                     continue
-                if c_type in ("Bar", "Pie / Donut"):
-                    w_df[x_c] = w_df[x_c].fillna("(Trống)").astype(str)
-                    agg_d = w_df.groupby(x_c, as_index=False)[y_c].sum().sort_values(y_c, ascending=False).head(12)
-                elif c_type in ("Line", "Area"):
-                    w_df[x_c] = w_df[x_c].fillna("(Trống)").astype(str)
-                    agg_d = w_df.groupby(x_c, as_index=False)[y_c].sum().head(24)
+                if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
+                    if not _dash_is_id_like(s, col, n_rows):
+                        num_cols.append(col)
+                    if 2 <= nunq <= 12:
+                        cat_cols.append(col)
                 else:
-                    agg_d = w_df.head(50)
+                    coerced = pd.to_numeric(s, errors="coerce")
+                    if coerced.notna().sum() >= max(2, int(0.8 * s.notna().sum())):
+                        if not _dash_is_id_like(s, col, n_rows):
+                            num_cols.append(col)
+                    elif 2 <= nunq <= 35 and not _dash_is_id_like(s, col, n_rows):
+                        cat_cols.append(col)
 
-                agg_d[y_c] = agg_d[y_c].round(2)
-                c_title = f"[{tbl_k}] {y_c} theo {x_c} [{c_type}]"
-                c_sig = hashlib.md5(f"AUTO_DASH|{tbl_k}|{c_type}|{x_c}|{y_c}".encode("utf-8")).hexdigest()[:10]
-                c_uid = f"dash_auto_{c_sig}"
-                st.session_state[charts_store_key][c_uid] = {
-                    "uid": c_uid,
-                    "title": c_title,
-                    "section": "Agent Auto",
-                    "chart_type": c_type,
-                    "x_col": x_c,
-                    "y_col": y_c,
-                    "color_col": None,
-                    "records": agg_d.to_dict(orient="records")
-                }
-                added_cnt += 1
-            if added_cnt >= 4:
-                break
-        st.rerun()
+            # Time series -> Line / Area (fallback Bar nếu không có cột phân loại riêng)
+            if not cat_cols and date_cols:
+                for dc in date_cols[:2]:
+                    for nc in num_cols[:4]:
+                        _register(tier2_by_type["Bar"], tbl_k, "Bar", dc, nc, "sum")
+            for dc in date_cols[:4]:
+                for nc in num_cols[:6]:
+                    _register(tier2_by_type["Line"], tbl_k, "Line", dc, nc, "sum")
+                    _register(tier2_by_type["Area"], tbl_k, "Area", dc, nc, "sum")
 
-    # 1. Hàng KPI Cards trên cùng của Dashboard
-    df_dash_kpi = raw_sources_dash[dash_kpi_tbl].loc[:, ~raw_sources_dash[dash_kpi_tbl].columns.duplicated()].copy()
-    dash_kpis = compute_powerbi_kpi_cards(df_dash_kpi)
-    render_powerbi_kpi_cards(dash_kpis)
-    st.markdown("")
+            # Categories -> Bar / Pie / Donut
+            for cc in cat_cols[:6]:
+                nunq_c = df_clean[cc].nunique(dropna=True)
+                for nc in num_cols[:6]:
+                    _register(tier2_by_type["Bar"], tbl_k, "Bar", cc, nc, "sum")
+                    if 2 <= nunq_c <= 8:
+                        _register(tier2_by_type["Pie / Donut"], tbl_k, "Pie / Donut", cc, nc, "sum")
 
-    charts_on_dash = list(st.session_state.get(charts_store_key, {}).values())
+            # Numeric vs Numeric -> Scatter
+            for i in range(min(len(num_cols), 5)):
+                for j in range(i + 1, min(len(num_cols), 5)):
+                    _register(tier2_by_type["Scatter"], tbl_k, "Scatter", num_cols[i], num_cols[j], "raw")
 
-    if not charts_on_dash:
-        st.info(
-            "📭 Dashboard hiện chưa có biểu đồ nào. Bạn có thể:\n"
-            "1. Bấm nút **🤖 Agent tự dựng Dashboard** ở góc trên bên phải để Agent tự tổng hợp ngay bộ biểu đồ chuẩn, hoặc\n"
-            "2. Sang **Tab 2 (Visualize graph)** và tick chọn các biểu đồ bạn muốn đưa lên Dashboard."
+        # Xen kẽ theo loại biểu đồ để mỗi bộ 3 cái luôn đa dạng
+        interleaved_t2 = []
+        type_order = ["Bar", "Line", "Pie / Donut", "Area", "Scatter"]
+        max_len = max((len(v) for v in tier2_by_type.values()), default=0)
+        for idx in range(max_len):
+            for t_name in type_order:
+                lst = tier2_by_type[t_name]
+                if idx < len(lst):
+                    interleaved_t2.append(lst[idx])
+
+        pool = tier1 + interleaved_t2
+
+        # Fallback: nếu pool ít hơn 12 biểu đồ, bổ sung biến thể "mean" cho các biểu đồ phân nhóm
+        if len(pool) < 12:
+            base_copy = list(pool)
+            for cand in base_copy:
+                if cand["chart_type"] in ("Bar", "Line", "Area", "Pie / Donut") and cand["agg_mode"] == "sum":
+                    _register(pool, cand["tbl_k"], cand["chart_type"], cand["x_col"], cand["y_col"], "mean")
+                if len(pool) >= 18:
+                    break
+        return pool
+
+    def _dash_materialize_chart_spec(cand, sources_dict, slot_idx, batch_num):
+        """Tổng hợp dữ liệu & tạo dict chart_spec chuẩn cho render_plotly_from_chart_spec."""
+        tbl_k = cand["tbl_k"]
+        c_type = cand["chart_type"]
+        x_c = cand["x_col"]
+        y_c = cand["y_col"]
+        agg_mode = cand.get("agg_mode", "sum")
+
+        df_src = sources_dict.get(tbl_k)
+        if df_src is None or df_src.empty:
+            return None
+        df_clean = df_src.loc[:, ~df_src.columns.duplicated()].copy()
+        if x_c not in df_clean.columns or y_c not in df_clean.columns or x_c == y_c:
+            return None
+
+        w_df = df_clean[[x_c, y_c]].copy()
+        w_df[y_c] = pd.to_numeric(w_df[y_c], errors="coerce")
+        w_df = w_df.dropna(subset=[y_c])
+        if w_df.empty:
+            return None
+
+        agg_fn = "mean" if agg_mode == "mean" else "sum"
+        agg_label = "TB" if agg_mode == "mean" else "Tổng"
+
+        if c_type == "Pie / Donut":
+            w_df[x_c] = w_df[x_c].fillna("(Trống)").astype(str)
+            grp = w_df.groupby(x_c, as_index=False)[y_c].agg(agg_fn).sort_values(y_c, ascending=False)
+            grp = grp[grp[y_c] >= 0] if (grp[y_c] >= 0).sum() >= 2 else grp
+            if len(grp) > 8:
+                top_part = grp.head(7).copy()
+                other_val = float(grp.iloc[7:][y_c].sum()) if agg_fn == "sum" else float(grp.iloc[7:][y_c].mean())
+                grp = pd.concat([top_part, pd.DataFrame([{x_c: "Khác", y_c: other_val}])], ignore_index=True)
+            agg_d = grp
+        elif c_type == "Bar":
+            w_df[x_c] = w_df[x_c].fillna("(Trống)").astype(str)
+            agg_d = w_df.groupby(x_c, as_index=False)[y_c].agg(agg_fn).sort_values(y_c, ascending=False).head(12)
+        elif c_type in ("Line", "Area"):
+            raw_x = w_df[x_c]
+            if pd.api.types.is_datetime64_any_dtype(raw_x):
+                w_df["_sort_dt"] = raw_x
+                w_df[x_c] = raw_x.dt.strftime("%Y-%m-%d").fillna("(Trống)")
+                agg_d = w_df.groupby(x_c, as_index=False).agg({y_c: agg_fn, "_sort_dt": "min"}).sort_values("_sort_dt").drop(columns=["_sort_dt"]).head(24)
+            else:
+                dt_try = pd.to_datetime(raw_x, errors="coerce")
+                if dt_try.notna().sum() >= max(2, int(0.75 * len(w_df))):
+                    w_df["_sort_dt"] = dt_try
+                    w_df[x_c] = dt_try.dt.strftime("%Y-%m-%d").fillna("(Trống)")
+                    agg_d = w_df.groupby(x_c, as_index=False).agg({y_c: agg_fn, "_sort_dt": "min"}).sort_values("_sort_dt").drop(columns=["_sort_dt"]).head(24)
+                else:
+                    w_df[x_c] = raw_x.fillna("(Trống)").astype(str)
+                    agg_d = w_df.groupby(x_c, as_index=False)[y_c].agg(agg_fn).head(24)
+        else:
+            w_df[x_c] = pd.to_numeric(w_df[x_c], errors="coerce")
+            w_df = w_df.dropna(subset=[x_c, y_c])
+            if w_df.empty:
+                return None
+            agg_d = w_df.head(80)
+            agg_label = "Phân tán"
+
+        agg_d[y_c] = pd.to_numeric(agg_d[y_c], errors="coerce").round(2)
+        prefix = f"{agg_label} " if c_type != "Scatter" and agg_mode == "mean" else ""
+        c_title = f"[{tbl_k}] {prefix}{y_c} theo {x_c}"
+        uid_hash = hashlib.md5(
+            f"AUTO_DASH|S{slot_idx}|B{batch_num}|{cand['sig']}".encode("utf-8")
+        ).hexdigest()[:10]
+        c_uid = f"dash_auto_s{slot_idx}_{uid_hash}"
+
+        return {
+            "uid": c_uid,
+            "title": c_title,
+            "section": f"Agent Đợt {batch_num} · Nhóm {slot_idx + 1}",
+            "chart_type": c_type,
+            "x_col": x_c,
+            "y_col": y_c,
+            "color_col": None,
+            "records": agg_d.to_dict(orient="records"),
+            "is_auto": True,
+            "agent_slot": slot_idx,
+            "agent_batch": batch_num,
+            "agent_sig": cand["sig"],
+            "source_table": tbl_k,
+            "agg_mode": agg_mode,
+        }
+
+    def _dash_pick_next_batch(pool, sources_dict, target_slot, batch_num, other_active_sigs, target_old_sigs, used_sigs):
+        """
+        Chọn đúng 3 biểu đồ MỚI nhất có thể cho target_slot:
+        1. Ưu tiên chưa từng dùng ở bất kỳ lần bấm nào và không đang hiển thị.
+        2. Nếu pool đã cạn lần đầu -> tránh các biểu đồ đang hiển thị ở 2 slot kia & slot cũ.
+        3. Cuối cùng nếu dữ liệu cực nhỏ -> vẫn đảm bảo chọn đủ tối đa 3 biểu đồ khác nhau.
+        """
+        chosen = []
+        chosen_sigs = set()
+
+        def _try_fill(disallowed_sigs):
+            nonlocal chosen
+            # Giữ đa dạng loại biểu đồ trong cùng 1 đợt 3 biểu đồ
+            used_types_in_batch = [pair[0]["chart_type"] for pair in chosen]
+            used_xy_in_batch = {(pair[0]["x_col"], pair[0]["y_col"]) for pair in chosen}
+            for pass_strict in (2, 1, 0):
+                for cand in pool:
+                    if len(chosen) >= 3:
+                        return
+                    sig = cand["sig"]
+                    if sig in chosen_sigs or sig in disallowed_sigs:
+                        continue
+                    if pass_strict == 2 and (cand["chart_type"] in used_types_in_batch or (cand["x_col"], cand["y_col"]) in used_xy_in_batch):
+                        continue
+                    if pass_strict == 1 and cand["chart_type"] in used_types_in_batch:
+                        continue
+                    spec = _dash_materialize_chart_spec(cand, sources_dict, target_slot, batch_num)
+                    if spec is not None:
+                        chosen.append((cand, spec))
+                        chosen_sigs.add(sig)
+                        used_types_in_batch.append(cand["chart_type"])
+                        used_xy_in_batch.add((cand["x_col"], cand["y_col"]))
+
+        # Bước 1: Hoàn toàn mới (chưa từng xuất hiện)
+        _try_fill(set(used_sigs) | set(other_active_sigs) | set(target_old_sigs))
+        # Bước 2: Không trùng với 2 nhóm đang hiển thị + nhóm vừa bị thay thế
+        if len(chosen) < 3:
+            _try_fill(set(other_active_sigs) | set(target_old_sigs))
+        # Bước 3: Không trùng với 2 nhóm đang hiển thị còn lại
+        if len(chosen) < 3:
+            _try_fill(set(other_active_sigs))
+        # Bước 4: Bộ dữ liệu rất nhỏ — chấp nhận lặp khác UID để vẫn lấp đủ nhóm
+        if len(chosen) < 3:
+            _try_fill(set())
+
+        return chosen
+
+    def _dash_polish_plotly_fig(fig, brand_hex, height_px, c_type):
+        if fig is None:
+            return None
+        try:
+            palette = _dash_build_palette(brand_hex)
+            margin_cfg = dict(l=14, r=14, t=34, b=28)
+            if c_type == "Pie / Donut":
+                margin_cfg = dict(l=12, r=12, t=28, b=36)
+            fig.update_layout(
+                height=int(height_px),
+                paper_bgcolor="rgba(255,255,255,0)",
+                plot_bgcolor="rgba(248,250,252,0.7)",
+                font=dict(family="Inter, Segoe UI, Arial, sans-serif", size=12, color="#1E293B"),
+                title=dict(text=""),
+                margin=margin_cfg,
+                colorway=palette,
+                legend=dict(
+                    orientation="h",
+                    yanchor="bottom",
+                    y=-0.28 if c_type == "Pie / Donut" else -0.22,
+                    xanchor="center",
+                    x=0.5,
+                    font=dict(size=10.5, color="#475569"),
+                    title=None,
+                ),
+                hoverlabel=dict(bgcolor="#0F172A", font_color="#FFFFFF", font_size=12),
+            )
+            fig.update_xaxes(showgrid=False, linecolor="#CBD5E1", tickfont=dict(size=10.5, color="#475569"), title_font=dict(size=11, color="#334155"))
+            fig.update_yaxes(showgrid=True, gridcolor="#E2E8F0", gridwidth=0.8, zerolinecolor="#CBD5E1", tickfont=dict(size=10.5, color="#475569"), title_font=dict(size=11, color="#334155"))
+            if c_type == "Pie / Donut":
+                fig.update_traces(textposition="inside", textinfo="percent", insidetextorientation="radial")
+        except Exception:
+            pass
+        return fig
+
+    def _dash_extract_kpi_items(kpi_obj):
+        items = []
+        if isinstance(kpi_obj, dict):
+            for k, v in kpi_obj.items():
+                if isinstance(v, dict):
+                    items.append({
+                        "label": str(v.get("label") or v.get("title") or k),
+                        "value": str(v.get("value") or v.get("val") or v.get("display") or ""),
+                        "sub": str(v.get("delta") or v.get("sub") or v.get("subtitle") or v.get("note") or ""),
+                    })
+                else:
+                    items.append({"label": str(k), "value": str(v), "sub": ""})
+        elif isinstance(kpi_obj, (list, tuple)):
+            for idx, entry in enumerate(kpi_obj):
+                if isinstance(entry, dict):
+                    items.append({
+                        "label": str(entry.get("label") or entry.get("title") or entry.get("name") or f"KPI {idx + 1}"),
+                        "value": str(entry.get("value") or entry.get("val") or entry.get("display") or entry.get("formatted") or "—"),
+                        "sub": str(entry.get("delta") or entry.get("sub") or entry.get("subtitle") or entry.get("note") or entry.get("desc") or ""),
+                    })
+                elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                    items.append({
+                        "label": str(entry[0]),
+                        "value": str(entry[1]),
+                        "sub": str(entry[2]) if len(entry) >= 3 else "",
+                    })
+        return items[:8]
+
+    def _dash_find_unicode_font():
+        candidates = [
+            # Windows
+            r"C:\Windows\Fonts\arial.ttf",
+            r"C:\Windows\Fonts\segoeui.ttf",
+            r"C:\Windows\Fonts\tahoma.ttf",
+            # macOS
+            "/Library/Fonts/Arial.ttf",
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/System/Library/Fonts/Supplemental/DejaVuSans.ttf",
+            # Linux
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        ]
+        bold_candidates = [
+            r"C:\Windows\Fonts\arialbd.ttf",
+            r"C:\Windows\Fonts\segoeuib.ttf",
+            r"C:\Windows\Fonts\tahomabd.ttf",
+            "/Library/Fonts/Arial Bold.ttf",
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+            "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+        ]
+        reg = next((p for p in candidates if os.path.exists(p)), None)
+        bld = next((p for p in bold_candidates if os.path.exists(p)), reg)
+        return reg, bld
+
+    def _dash_render_chart_png(c_spec, brand_hex, width_px=900, height_px=480):
+        """
+        Xuất biểu đồ thành PNG sắc nét để nhúng PDF:
+        1. Thử render trực tiếp từ Plotly qua Kaleido (giữ 100% giống web)
+        2. Fallback Matplotlib độ phân giải cao (luôn chạy kể cả khi chưa cài Kaleido)
+        """
+        try:
+            fig_exp = render_plotly_from_chart_spec(c_spec, primary_color=brand_hex, height=height_px)
+            if fig_exp is not None:
+                fig_exp = _dash_polish_plotly_fig(fig_exp, brand_hex, height_px, c_spec.get("chart_type", "Bar"))
+                img_bytes = fig_exp.to_image(format="png", width=width_px, height=height_px, scale=2)
+                return img_bytes, "Kaleido"
+        except Exception:
+            pass
+
+        # Fallback: Matplotlib high-DPI chart renderer
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        import numpy as np
+
+        reg_font, _ = _dash_find_unicode_font()
+        if reg_font:
+            from matplotlib import font_manager
+            font_manager.fontManager.addfont(reg_font)
+            prop_name = font_manager.FontProperties(fname=reg_font).get_name()
+            plt.rcParams["font.family"] = prop_name
+        plt.rcParams["axes.unicode_minus"] = False
+
+        palette = _dash_build_palette(brand_hex)
+        c_type = c_spec.get("chart_type", "Bar")
+        x_col = c_spec.get("x_col", "")
+        y_col = c_spec.get("y_col", "")
+        df_c = pd.DataFrame(c_spec.get("records", []))
+
+        fig_m, ax = plt.subplots(figsize=(width_px / 120.0, height_px / 120.0), dpi=180)
+        fig_m.patch.set_facecolor("white")
+        ax.set_facecolor("#F8FAFC")
+
+        if df_c.empty or x_col not in df_c.columns or y_col not in df_c.columns:
+            ax.text(0.5, 0.5, "Không có dữ liệu hiển thị", ha="center", va="center", color="#64748B", fontsize=11)
+            ax.axis("off")
+        else:
+            y_vals = pd.to_numeric(df_c[y_col], errors="coerce").fillna(0.0).values
+            x_raw = df_c[x_col]
+
+            if c_type == "Pie / Donut":
+                labels = [str(v)[:18] + ("…" if len(str(v)) > 18 else "") for v in x_raw.tolist()]
+                pos_mask = y_vals > 0
+                if pos_mask.sum() == 0:
+                    y_plot = np.abs(y_vals)
+                else:
+                    y_plot = y_vals[pos_mask]
+                    labels = [lbl for lbl, m in zip(labels, pos_mask) if m]
+                colors = [palette[i % len(palette)] for i in range(len(y_plot))]
+                wedges, _, autotexts = ax.pie(
+                    y_plot,
+                    colors=colors,
+                    startangle=90,
+                    counterclock=False,
+                    autopct=lambda p: f"{p:.1f}%" if p >= 5 else "",
+                    pctdistance=0.77,
+                    wedgeprops=dict(width=0.45, edgecolor="white", linewidth=1.6),
+                )
+                for at in autotexts:
+                    at.set_color("white")
+                    at.set_fontsize(7.5)
+                    at.set_fontweight("bold")
+                total_v = float(np.sum(y_plot))
+                ax.text(0, 0.04, "Tổng", ha="center", va="center", fontsize=8, color="#64748B")
+                ax.text(0, -0.11, _dash_format_num(total_v), ha="center", va="center", fontsize=10, fontweight="bold", color="#0F172A")
+                ax.legend(wedges, labels, loc="center left", bbox_to_anchor=(0.98, 0.5), frameon=False, fontsize=7.5)
+                ax.set_aspect("equal")
+            elif c_type in ("Line", "Area"):
+                labels = [str(v)[:14] for v in x_raw.tolist()]
+                xs = np.arange(len(labels))
+                ax.plot(xs, y_vals, color=palette[0], linewidth=2.2, marker="o", markersize=4.5, markerfacecolor="white", markeredgewidth=1.6)
+                if c_type == "Area":
+                    ax.fill_between(xs, y_vals, color=palette[0], alpha=0.16)
+                step = max(1, len(labels) // 8)
+                ax.set_xticks(xs[::step])
+                ax.set_xticklabels(labels[::step], rotation=28, ha="right", fontsize=7.5, color="#334155")
+                ax.grid(axis="y", color="#CBD5E1", linestyle="--", linewidth=0.6, alpha=0.7)
+                ax.set_axisbelow(True)
+                ax.spines["top"].set_visible(False)
+                ax.spines["right"].set_visible(False)
+                ax.spines["left"].set_color("#CBD5E1")
+                ax.spines["bottom"].set_color("#94A3B8")
+                ax.tick_params(axis="y", labelsize=7.5, colors="#475569")
+                ax.set_ylabel(str(y_col)[:26], fontsize=8, color="#334155")
+            elif c_type == "Scatter":
+                x_vals = pd.to_numeric(x_raw, errors="coerce").fillna(0.0).values
+                ax.scatter(x_vals, y_vals, color=palette[0], alpha=0.75, s=34, edgecolors="white", linewidth=0.6)
+                ax.grid(True, color="#CBD5E1", linestyle="--", linewidth=0.6, alpha=0.7)
+                ax.set_axisbelow(True)
+                ax.spines["top"].set_visible(False)
+                ax.spines["right"].set_visible(False)
+                ax.spines["left"].set_color("#CBD5E1")
+                ax.spines["bottom"].set_color("#94A3B8")
+                ax.tick_params(labelsize=7.5, colors="#475569")
+                ax.set_xlabel(str(x_col)[:28], fontsize=8, color="#334155")
+                ax.set_ylabel(str(y_col)[:28], fontsize=8, color="#334155")
+            else:
+                labels = [str(v)[:16] + ("…" if len(str(v)) > 16 else "") for v in x_raw.tolist()]
+                xs = np.arange(len(labels))
+                bar_colors = [palette[0] if i == 0 else _dash_mix_hex(palette[0], "#94A3B8", min(0.55, 0.12 * i)) for i in range(len(xs))]
+                bars = ax.bar(xs, y_vals, color=bar_colors, width=0.62, edgecolor="none", zorder=3)
+                ax.set_xticks(xs)
+                ax.set_xticklabels(labels, rotation=28 if len(labels) > 4 else 0, ha="right" if len(labels) > 4 else "center", fontsize=7.5, color="#334155")
+                ax.grid(axis="y", color="#CBD5E1", linestyle="--", linewidth=0.6, alpha=0.7, zorder=0)
+                ax.spines["top"].set_visible(False)
+                ax.spines["right"].set_visible(False)
+                ax.spines["left"].set_color("#CBD5E1")
+                ax.spines["bottom"].set_color("#94A3B8")
+                ax.tick_params(axis="y", labelsize=7.5, colors="#475569")
+                ax.set_ylabel(str(y_col)[:26], fontsize=8, color="#334155")
+                if len(bars) <= 10:
+                    y_span = max(abs(float(np.max(y_vals) - min(0.0, float(np.min(y_vals))))), 1.0)
+                    for b_rect, val in zip(bars, y_vals):
+                        ax.text(
+                            b_rect.get_x() + b_rect.get_width() / 2,
+                            val + y_span * 0.015 if val >= 0 else val - y_span * 0.03,
+                            _dash_format_num(val),
+                            ha="center",
+                            va="bottom" if val >= 0 else "top",
+                            fontsize=6.6,
+                            color="#1E293B",
+                            fontweight="bold",
+                        )
+
+        fig_m.tight_layout(pad=1.0)
+        buf = io.BytesIO()
+        fig_m.savefig(buf, format="png", dpi=180, bbox_inches="tight", facecolor="white")
+        plt.close(fig_m)
+        return buf.getvalue(), "Matplotlib"
+
+    def _dash_build_pdf_weasyprint(
+        doc_title, ds_label, brand_hex, is_landscape, charts_per_page,
+        kpi_items, brief_obj, charts_list, pivots_dict,
+        include_kpi, include_brief, include_pivots, include_notes,
+        chart_img_map
+    ):
+        from weasyprint import HTML
+
+        page_size = "A4 landscape" if is_landscape else "A4 portrait"
+        accent = _dash_normalize_hex(brand_hex)
+        accent_dark = _dash_mix_hex(accent, "#0F172A", 0.52)
+        accent_soft = _dash_mix_hex(accent, "#FFFFFF", 0.92)
+        now_str = datetime.now().strftime("%d/%m/%Y %H:%M")
+
+        # KPI HTML
+        kpi_html = ""
+        if include_kpi and kpi_items:
+            cards = "".join(
+                f"""
+                <div class="kpi-card">
+                    <div class="kpi-label">{_html_lib.escape(it['label'])}</div>
+                    <div class="kpi-value">{_html_lib.escape(it['value'])}</div>
+                    {f'<div class="kpi-sub">{_html_lib.escape(it["sub"])}</div>' if it.get("sub") else ""}
+                </div>
+                """
+                for it in kpi_items
+            )
+            kpi_html = f'<div class="section-tag">01 · CHỈ SỐ TRỌNG YẾU (KPI OVERVIEW)</div><div class="kpi-grid">{cards}</div>'
+
+        # Executive Summary HTML
+        brief_html = ""
+        if include_brief and brief_obj:
+            hl_items = "".join(f"<li>{_dash_md_to_html(h)}</li>" for h in brief_obj.get("highlights", []))
+            notes_html = ""
+            if include_notes and brief_obj.get("chart_notes"):
+                note_li = "".join(f"<li>{_dash_md_to_html(n)}</li>" for n in brief_obj.get("chart_notes", []))
+                notes_html = f'<div class="notes-box"><div class="notes-title">Chi tiết đọc số tự động từng biểu đồ</div><ul>{note_li}</ul></div>'
+            brief_html = f"""
+            <div class="section-tag">02 · TÓM TẮT ĐIỀU HÀNH (LA ROHA AGENT)</div>
+            <div class="brief-box">
+                <div class="brief-headline">{_dash_md_to_html(brief_obj.get("headline", ""))}</div>
+                <ul class="brief-list">{hl_items}</ul>
+                {notes_html}
+            </div>
+            """
+
+        # Chart Grid Pages HTML
+        pages_html = []
+        if charts_list:
+            cpp = max(1, int(charts_per_page))
+            if cpp == 1:
+                grid_cols = 1
+            elif cpp == 2:
+                grid_cols = 2 if is_landscape else 1
+            elif cpp == 3:
+                grid_cols = 3 if is_landscape else 1
+            else:
+                grid_cols = 2
+
+            for p_start in range(0, len(charts_list), cpp):
+                chunk = charts_list[p_start: p_start + cpp]
+                cards_html = []
+                for idx_local, c_spec in enumerate(chunk):
+                    g_idx = p_start + idx_local + 1
+                    uid = c_spec.get("uid", f"c_{g_idx}")
+                    b64 = base64.b64encode(chart_img_map[uid]).decode("ascii")
+                    c_type = _html_lib.escape(str(c_spec.get("chart_type", "")))
+                    c_title = _html_lib.escape(str(c_spec.get("title", "")))
+                    c_sec = _html_lib.escape(str(c_spec.get("section", "Power BI")))
+                    c_map = _html_lib.escape(f"{c_spec.get('x_col', '')} → {c_spec.get('y_col', '')}")
+                    cards_html.append(f"""
+                    <div class="chart-card">
+                        <div class="chart-head">
+                            <span class="chart-idx">#{g_idx:02d}</span>
+                            <span class="chart-title">{c_title}</span>
+                            <span class="chart-badge">{c_type}</span>
+                        </div>
+                        <div class="chart-body">
+                            <img src="data:image/png;base64,{b64}" />
+                        </div>
+                        <div class="chart-foot">
+                            <span>Nguồn: <strong>{c_sec}</strong></span>
+                            <span>{c_map}</span>
+                        </div>
+                    </div>
+                    """)
+
+                # Tạo class grid riêng cho 3 biểu đồ trên trang ngang/dọc
+                g_style = f"grid-template-columns: repeat({grid_cols}, 1fr);"
+                need_break = "page-break-before: always;" if (p_start > 0 or include_kpi or include_brief) else ""
+                p_num_txt = f"03 · BIỂU ĐỒ TRỰC QUAN ({p_start + 1}–{p_start + len(chunk)} / {len(charts_list)})"
+                pages_html.append(f"""
+                <div class="chart-page" style="{need_break}">
+                    <div class="mini-header">
+                        <span>{_html_lib.escape(doc_title)} · {_html_lib.escape(ds_label)}</span>
+                        <span>{p_num_txt}</span>
+                    </div>
+                    <div class="chart-grid" style="{g_style}">
+                        {"".join(cards_html)}
+                    </div>
+                </div>
+                """)
+
+        # Pivot Tables HTML
+        pivots_html = ""
+        if include_pivots and pivots_dict:
+            blocks = []
+            for pv_id, pv_item in pivots_dict.items():
+                df_pv = pd.DataFrame(pv_item.get("records", []))
+                if df_pv.empty:
+                    continue
+                df_show = df_pv.head(25)
+                ths = "".join(f"<th>{_html_lib.escape(str(col))}</th>" for col in df_show.columns)
+                trs = []
+                for _, row in df_show.iterrows():
+                    tds = "".join(f"<td>{_html_lib.escape(str(v))}</td>" for v in row.tolist())
+                    trs.append(f"<tr>{tds}</tr>")
+                more_note = f"<div class='pv-note'>Hiển thị 25 / {len(df_pv)} dòng đầu tiên.</div>" if len(df_pv) > 25 else ""
+                blocks.append(f"""
+                <div class="pv-block">
+                    <div class="pv-title">{_html_lib.escape(str(pv_item.get("title", "Bảng Pivot")))}</div>
+                    <table class="pv-table"><thead><tr>{ths}</tr></thead><tbody>{"".join(trs)}</tbody></table>
+                    {more_note}
+                </div>
+                """)
+            if blocks:
+                pivots_html = f"""
+                <div style="page-break-before: always;">
+                    <div class="mini-header">
+                        <span>{_html_lib.escape(doc_title)} · {_html_lib.escape(ds_label)}</span>
+                        <span>04 · BẢNG SỐ LIỆU TỔNG HỢP (PIVOT TABLES)</span>
+                    </div>
+                    {"".join(blocks)}
+                </div>
+                """
+
+        full_html = f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<style>
+  @page {{
+    size: {page_size};
+    margin: 12mm 12mm 13mm 12mm;
+    @bottom-left {{
+      content: "Executive Dashboard · La Roha Agent | Xuất lúc {now_str}";
+      font-size: 7.5pt;
+      color: #64748B;
+      font-family: "DejaVu Sans", Arial, sans-serif;
+    }}
+    @bottom-right {{
+      content: "Trang " counter(page) " / " counter(pages);
+      font-size: 7.5pt;
+      color: #475569;
+      font-family: "DejaVu Sans", Arial, sans-serif;
+    }}
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+    color: #0F172A;
+    margin: 0;
+    font-size: 9pt;
+    line-height: 1.4;
+  }}
+  .hero {{
+    background: linear-gradient(125deg, {accent_dark} 0%, {accent} 100%);
+    color: #FFFFFF;
+    padding: 16px 20px;
+    border-radius: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }}
+  .hero h1 {{ margin: 0 0 4px 0; font-size: 16pt; letter-spacing: 0.2px; }}
+  .hero p {{ margin: 0; font-size: 8.8pt; opacity: 0.9; }}
+  .hero-stats {{ display: flex; gap: 8px; }}
+  .hero-pill {{
+    background: rgba(255,255,255,0.16);
+    border: 1px solid rgba(255,255,255,0.28);
+    border-radius: 7px;
+    padding: 6px 12px;
+    text-align: center;
+    min-width: 78px;
+  }}
+  .hero-pill .num {{ font-size: 12pt; font-weight: bold; display: block; }}
+  .hero-pill .lbl {{ font-size: 6.8pt; text-transform: uppercase; opacity: 0.9; }}
+  .section-tag {{
+    font-size: 7.8pt;
+    font-weight: bold;
+    letter-spacing: 0.8px;
+    color: {accent};
+    border-bottom: 1.5px solid #E2E8F0;
+    padding-bottom: 3px;
+    margin: 12px 0 8px 0;
+  }}
+  .kpi-grid {{
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 8px;
+  }}
+  .kpi-card {{
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-top: 3px solid {accent};
+    border-radius: 7px;
+    padding: 9px 11px;
+  }}
+  .kpi-label {{ font-size: 7pt; color: #64748B; text-transform: uppercase; font-weight: bold; }}
+  .kpi-value {{ font-size: 13pt; color: #0F172A; font-weight: bold; margin: 3px 0 1px 0; }}
+  .kpi-sub {{ font-size: 7pt; color: #0F766E; }}
+  .brief-box {{
+    background: {accent_soft};
+    border: 1px solid #CBD5E1;
+    border-left: 4px solid {accent};
+    border-radius: 7px;
+    padding: 11px 14px;
+  }}
+  .brief-headline {{ font-size: 9.8pt; font-weight: bold; color: #0F172A; margin-bottom: 6px; }}
+  .brief-list {{ margin: 0; padding-left: 16px; column-count: 2; column-gap: 18px; }}
+  .brief-list li {{ font-size: 8.2pt; margin-bottom: 4px; color: #1E293B; break-inside: avoid; }}
+  .notes-box {{ margin-top: 8px; padding-top: 7px; border-top: 1px dashed #94A3B8; }}
+  .notes-title {{ font-size: 8pt; font-weight: bold; color: {accent}; margin-bottom: 3px; }}
+  .notes-box ul {{ margin: 0; padding-left: 16px; font-size: 7.5pt; color: #334155; }}
+  .mini-header {{
+    display: flex;
+    justify-content: space-between;
+    font-size: 7.5pt;
+    font-weight: bold;
+    color: {accent};
+    border-bottom: 1.5px solid {accent};
+    padding-bottom: 4px;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }}
+  .chart-grid {{ display: grid; gap: 10px; align-items: stretch; }}
+  .chart-card {{
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    break-inside: avoid;
+  }}
+  .chart-head {{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-bottom: 1px solid #F1F5F9;
+    padding-bottom: 5px;
+    margin-bottom: 6px;
+  }}
+  .chart-idx {{
+    background: {accent};
+    color: #FFFFFF;
+    font-size: 7pt;
+    font-weight: bold;
+    padding: 2px 5px;
+    border-radius: 4px;
+  }}
+  .chart-title {{ font-size: 8.2pt; font-weight: bold; color: #0F172A; flex: 1; }}
+  .chart-badge {{
+    background: {accent_soft};
+    color: {accent};
+    border: 1px solid #CBD5E1;
+    font-size: 6.6pt;
+    font-weight: bold;
+    padding: 1.5px 6px;
+    border-radius: 99px;
+  }}
+  .chart-body {{ text-align: center; flex: 1; }}
+  .chart-body img {{ max-width: 100%; max-height: {"120mm" if (is_landscape and charts_per_page <= 3) else "80mm"}; object-fit: contain; }}
+  .chart-foot {{
+    display: flex;
+    justify-content: space-between;
+    font-size: 6.8pt;
+    color: #64748B;
+    border-top: 1px solid #F1F5F9;
+    padding-top: 4px;
+    margin-top: 5px;
+  }}
+  .pv-block {{ margin-bottom: 14px; break-inside: avoid; }}
+  .pv-title {{ font-size: 9pt; font-weight: bold; color: #0F172A; margin-bottom: 4px; }}
+  .pv-table {{ width: 100%; border-collapse: collapse; font-size: 7.4pt; }}
+  .pv-table th {{
+    background: {accent};
+    color: #FFFFFF;
+    text-align: left;
+    padding: 4px 6px;
+    border: 1px solid {accent};
+  }}
+  .pv-table td {{ padding: 3.5px 6px; border: 1px solid #E2E8F0; color: #1E293B; }}
+  .pv-table tbody tr:nth-child(even) {{ background: #F8FAFC; }}
+  .pv-note {{ font-size: 7pt; color: #64748B; margin-top: 3px; font-style: italic; }}
+</style>
+</head>
+<body>
+  <div class="hero">
+    <div>
+      <h1>{_html_lib.escape(doc_title)}</h1>
+      <p>Bộ dữ liệu: <strong>{_html_lib.escape(ds_label)}</strong> &nbsp;|&nbsp; Khởi tạo lúc: {now_str}</p>
+    </div>
+    <div class="hero-stats">
+      <div class="hero-pill"><span class="num">{len(charts_list)}</span><span class="lbl">Biểu đồ</span></div>
+      <div class="hero-pill"><span class="num">{len(kpi_items) if include_kpi else 0}</span><span class="lbl">KPIs</span></div>
+      <div class="hero-pill"><span class="num">{len(pivots_dict) if include_pivots else 0}</span><span class="lbl">Pivot</span></div>
+    </div>
+  </div>
+  {kpi_html}
+  {brief_html}
+  {"".join(pages_html)}
+  {pivots_html}
+</body>
+</html>"""
+        pdf_bytes = HTML(string=full_html).write_pdf()
+        return pdf_bytes
+
+    def _dash_build_pdf_reportlab(
+        doc_title, ds_label, brand_hex, is_landscape, charts_per_page,
+        kpi_items, brief_obj, charts_list, pivots_dict,
+        include_kpi, include_brief, include_pivots, include_notes,
+        chart_img_map
+    ):
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+        from reportlab.lib.units import mm
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+        from reportlab.platypus import (
+            Image as RLImage,
+            PageBreak,
+            Paragraph,
+            SimpleDocTemplate,
+            Spacer,
+            Table,
+            TableStyle,
         )
+
+        reg_path, bld_path = _dash_find_unicode_font()
+        f_reg = "DashReg"
+        f_bld = "DashBld"
+        if reg_path:
+            try:
+                pdfmetrics.registerFont(TTFont(f_reg, reg_path))
+                pdfmetrics.registerFont(TTFont(f_bld, bld_path or reg_path))
+            except Exception:
+                f_reg, f_bld = "Helvetica", "Helvetica-Bold"
+        else:
+            f_reg, f_bld = "Helvetica", "Helvetica-Bold"
+
+        accent = colors.HexColor(_dash_normalize_hex(brand_hex))
+        accent_soft = colors.HexColor(_dash_mix_hex(brand_hex, "#FFFFFF", 0.92))
+        border_col = colors.HexColor("#CBD5E1")
+        text_dark = colors.HexColor("#0F172A")
+        text_muted = colors.HexColor("#64748B")
+
+        pagesize = landscape(A4) if is_landscape else A4
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=pagesize,
+            leftMargin=12 * mm,
+            rightMargin=12 * mm,
+            topMargin=11 * mm,
+            bottomMargin=12 * mm,
+            title=doc_title,
+        )
+        usable_w = pagesize[0] - 24 * mm
+        usable_h = pagesize[1] - 23 * mm
+
+        styles = getSampleStyleSheet()
+        s_h1 = ParagraphStyle("dh1", parent=styles["Normal"], fontName=f_bld, fontSize=15, textColor=colors.white, leading=19)
+        s_sub = ParagraphStyle("dsub", parent=styles["Normal"], fontName=f_reg, fontSize=8.5, textColor=colors.HexColor("#E2E8F0"), leading=12)
+        s_sec = ParagraphStyle("dsec", parent=styles["Normal"], fontName=f_bld, fontSize=8.5, textColor=accent, leading=12, spaceAfter=4)
+        s_kl = ParagraphStyle("dkl", parent=styles["Normal"], fontName=f_bld, fontSize=6.8, textColor=text_muted, leading=9)
+        s_kv = ParagraphStyle("dkv", parent=styles["Normal"], fontName=f_bld, fontSize=12.5, textColor=text_dark, leading=15)
+        s_body = ParagraphStyle("dbody", parent=styles["Normal"], fontName=f_reg, fontSize=8.2, textColor=text_dark, leading=11.5)
+        s_lead = ParagraphStyle("dlead", parent=styles["Normal"], fontName=f_bld, fontSize=9.2, textColor=text_dark, leading=12.5, spaceAfter=4)
+        s_ct = ParagraphStyle("dct", parent=styles["Normal"], fontName=f_bld, fontSize=7.8, textColor=text_dark, leading=10)
+        s_cf = ParagraphStyle("dcf", parent=styles["Normal"], fontName=f_reg, fontSize=6.5, textColor=text_muted, leading=8.5)
+        s_th = ParagraphStyle("dth", parent=styles["Normal"], fontName=f_bld, fontSize=7.2, textColor=colors.white, leading=9)
+        s_td = ParagraphStyle("dtd", parent=styles["Normal"], fontName=f_reg, fontSize=6.8, textColor=text_dark, leading=9)
+
+        now_str = datetime.now().strftime("%d/%m/%Y %H:%M")
+        story = []
+
+        # Hero banner
+        hero_tbl = Table(
+            [[
+                Paragraph(_html_lib.escape(str(doc_title)), s_h1),
+                Paragraph(f"Biểu đồ: <b>{len(charts_list)}</b> &nbsp;|&nbsp; Pivot: <b>{len(pivots_dict) if include_pivots else 0}</b>", s_sub),
+            ], [
+                Paragraph(f"Bộ dữ liệu: {_html_lib.escape(ds_label)} | Xuất lúc: {now_str}", s_sub),
+                Paragraph("La Roha Agent · Executive Dashboard", s_sub),
+            ]],
+            colWidths=[usable_w * 0.72, usable_w * 0.28],
+        )
+        hero_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), accent),
+            ("TOPPADDING", (0, 0), (-1, 0), 10),
+            ("BOTTOMPADDING", (0, 1), (-1, 1), 10),
+            ("LEFTPADDING", (0, 0), (-1, -1), 12),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+            ("ROUNDEDCORNERS", [6, 6, 6, 6]),
+        ]))
+        story.append(hero_tbl)
+        story.append(Spacer(1, 8))
+
+        # KPI Cards
+        if include_kpi and kpi_items:
+            story.append(Paragraph("01 · CHỈ SỐ TRỌNG YẾU (KPI OVERVIEW)", s_sec))
+            row_items = kpi_items[:4]
+            cw = usable_w / max(1, len(row_items))
+            cells = []
+            for it in row_items:
+                cells.append([
+                    Paragraph(_html_lib.escape(it["label"]).upper(), s_kl),
+                    Paragraph(_html_lib.escape(it["value"]), s_kv),
+                    Paragraph(_html_lib.escape(it.get("sub", "")), s_cf),
+                ])
+            kpi_tbl = Table([cells], colWidths=[cw] * len(row_items))
+            kpi_tbl.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+                ("BOX", (0, 0), (-1, -1), 0.5, border_col),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, border_col),
+                ("LINEABOVE", (0, 0), (-1, 0), 2.5, accent),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ]))
+            story.append(kpi_tbl)
+            story.append(Spacer(1, 9))
+
+        # Executive Brief
+        if include_brief and brief_obj:
+            story.append(Paragraph("02 · TÓM TẮT ĐIỀU HÀNH (LA ROHA AGENT)", s_sec))
+            brief_lines = [Paragraph(_html_lib.escape(_dash_strip_md(brief_obj.get("headline", ""))), s_lead)]
+            for hl in brief_obj.get("highlights", []):
+                brief_lines.append(Paragraph(f"• {_html_lib.escape(_dash_strip_md(hl))}", s_body))
+            if include_notes and brief_obj.get("chart_notes"):
+                brief_lines.append(Spacer(1, 4))
+                brief_lines.append(Paragraph("Chi tiết đọc số tự động từng biểu đồ:", s_ct))
+                for n in brief_obj.get("chart_notes", []):
+                    brief_lines.append(Paragraph(f"– {_html_lib.escape(_dash_strip_md(n))}", s_cf))
+            bt = Table([[brief_lines]], colWidths=[usable_w])
+            bt.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), accent_soft),
+                ("BOX", (0, 0), (-1, -1), 0.5, border_col),
+                ("LINEBEFORE", (0, 0), (0, -1), 3.2, accent),
+                ("TOPPADDING", (0, 0), (-1, -1), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+            ]))
+            story.append(bt)
+            story.append(Spacer(1, 8))
+
+        # Charts
+        if charts_list:
+            cpp = max(1, int(charts_per_page))
+            n_cols = 1 if cpp == 1 else (2 if cpp in (2, 4) else (3 if is_landscape else 1))
+            n_rows = (cpp + n_cols - 1) // n_cols
+            for p_start in range(0, len(charts_list), cpp):
+                if p_start > 0 or include_kpi or include_brief:
+                    story.append(PageBreak())
+                chunk = charts_list[p_start: p_start + cpp]
+                story.append(Paragraph(f"03 · BIỂU ĐỒ TRỰC QUAN ({p_start + 1}–{p_start + len(chunk)} / {len(charts_list)})", s_sec))
+                col_w = usable_w / n_cols
+                cell_img_w = col_w - 14
+                cell_img_h = min((usable_h - 32 * mm) / max(1, n_rows) - 26, 95 * mm)
+                grid_rows = []
+                for r_start in range(0, len(chunk), n_cols):
+                    row_specs = chunk[r_start: r_start + n_cols]
+                    row_cells = []
+                    for c_i, c_spec in enumerate(row_specs):
+                        g_idx = p_start + r_start + c_i + 1
+                        uid = c_spec.get("uid", f"c_{g_idx}")
+                        img_stream = io.BytesIO(chart_img_map[uid])
+                        rl_img = RLImage(img_stream, width=cell_img_w, height=cell_img_h, kind="proportional")
+                        cell_content = [
+                            Paragraph(f"#{g_idx:02d} · {_html_lib.escape(str(c_spec.get('title', '')))} [{_html_lib.escape(str(c_spec.get('chart_type', '')))}]", s_ct),
+                            Spacer(1, 3),
+                            rl_img,
+                            Spacer(1, 2),
+                            Paragraph(f"Nguồn: {_html_lib.escape(str(c_spec.get('section', '')))} | {_html_lib.escape(str(c_spec.get('x_col', '')))} → {_html_lib.escape(str(c_spec.get('y_col', '')))}", s_cf),
+                        ]
+                        row_cells.append(cell_content)
+                    while len(row_cells) < n_cols:
+                        row_cells.append([Paragraph("", s_cf)])
+                    grid_rows.append(row_cells)
+                gt = Table(grid_rows, colWidths=[col_w] * n_cols)
+                gt.setStyle(TableStyle([
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("BOX", (0, 0), (-1, -1), 0.5, border_col),
+                    ("INNERGRID", (0, 0), (-1, -1), 0.5, border_col),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ]))
+                story.append(gt)
+
+        # Pivot Tables
+        if include_pivots and pivots_dict:
+            valid_pvs = [(k, v) for k, v in pivots_dict.items() if v.get("records")]
+            if valid_pvs:
+                story.append(PageBreak())
+                story.append(Paragraph("04 · BẢNG SỐ LIỆU TỔNG HỢP (PIVOT TABLES)", s_sec))
+                for _, pv_item in valid_pvs:
+                    df_pv = pd.DataFrame(pv_item.get("records", [])).head(25)
+                    story.append(Paragraph(_html_lib.escape(str(pv_item.get("title", "Bảng Pivot"))), s_ct))
+                    story.append(Spacer(1, 3))
+                    data_rows = [[Paragraph(_html_lib.escape(str(c)), s_th) for c in df_pv.columns]]
+                    for _, rw in df_pv.iterrows():
+                        data_rows.append([Paragraph(_html_lib.escape(str(val)), s_td) for val in rw.tolist()])
+                    pt = Table(data_rows, colWidths=[usable_w / max(1, len(df_pv.columns))] * len(df_pv.columns), repeatRows=1)
+                    pt.setStyle(TableStyle([
+                        ("BACKGROUND", (0, 0), (-1, 0), accent),
+                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+                        ("GRID", (0, 0), (-1, -1), 0.4, border_col),
+                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+                    ]))
+                    story.append(pt)
+                    story.append(Spacer(1, 10))
+
+        def _footer(canvas, d):
+            canvas.saveState()
+            canvas.setFont(f_reg, 7)
+            canvas.setFillColor(text_muted)
+            canvas.drawString(12 * mm, 6.5 * mm, f"Executive Dashboard · La Roha Agent | Xuất lúc {now_str}")
+            canvas.drawRightString(pagesize[0] - 12 * mm, 6.5 * mm, f"Trang {d.page}")
+            canvas.restoreState()
+
+        doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
+        return buf.getvalue()
+
+    def _dash_export_pdf_bundle(
+        doc_title, ds_label, brand_hex, is_landscape, charts_per_page,
+        kpi_items, brief_obj, charts_list, pivots_dict,
+        include_kpi, include_brief, include_pivots, include_notes
+    ):
+        """Render ảnh biểu đồ 1 lần rồi chọn engine PDF tốt nhất hiện có."""
+        chart_img_map = {}
+        img_backends = set()
+        for g_idx, c_spec in enumerate(charts_list, start=1):
+            uid = c_spec.get("uid", f"c_{g_idx}")
+            png_bytes, backend_name = _dash_render_chart_png(c_spec, brand_hex, width_px=960, height_px=520)
+            chart_img_map[uid] = png_bytes
+            img_backends.add(backend_name)
+
+        chart_engine_lbl = " + ".join(sorted(img_backends)) if img_backends else "N/A"
+        errors = []
+
+        # Ưu tiên 1: WeasyPrint (bố cục HTML/CSS Dashboard đẹp nhất)
+        try:
+            pdf_bytes = _dash_build_pdf_weasyprint(
+                doc_title, ds_label, brand_hex, is_landscape, charts_per_page,
+                kpi_items, brief_obj, charts_list, pivots_dict,
+                include_kpi, include_brief, include_pivots, include_notes,
+                chart_img_map,
+            )
+            return pdf_bytes, "WeasyPrint", chart_engine_lbl
+        except Exception as e_wp:
+            errors.append(f"WeasyPrint: {e_wp}")
+
+        # Ưu tiên 2: ReportLab (đa nền tảng, hỗ trợ Unicode tiếng Việt)
+        try:
+            pdf_bytes = _dash_build_pdf_reportlab(
+                doc_title, ds_label, brand_hex, is_landscape, charts_per_page,
+                kpi_items, brief_obj, charts_list, pivots_dict,
+                include_kpi, include_brief, include_pivots, include_notes,
+                chart_img_map,
+            )
+            return pdf_bytes, "ReportLab", chart_engine_lbl
+        except Exception as e_rl:
+            errors.append(f"ReportLab: {e_rl}")
+
+        raise RuntimeError(
+            "Không tìm thấy thư viện xuất PDF khả dụng. "
+            "Vui lòng cài: pip install reportlab matplotlib (hoặc weasyprint). "
+            f"Chi tiết: {' | '.join(errors)}"
+        )
+
+    # --------------------------------------------------------------------------
+    # 1. KHỞI TẠO STATE RIÊNG CHO TAB 3 (KHÔNG ẢNH HƯỞNG BÁO CÁO KHÁC)
+    # --------------------------------------------------------------------------
+    brand_hex = _dash_normalize_hex(primary_color)
+    brand_dark = _dash_mix_hex(brand_hex, "#0F172A", 0.55)
+    brand_soft = _dash_mix_hex(brand_hex, "#FFFFFF", 0.92)
+    brand_border = _dash_mix_hex(brand_hex, "#CBD5E1", 0.65)
+
+    st.session_state.setdefault(charts_store_key, {})
+    st.session_state.setdefault(pivots_store_key, {})
+
+    auto_click_key = f"exec_dash_auto_clicks_{dataset_sig}"
+    auto_slots_key = f"exec_dash_auto_slots_{dataset_sig}"
+    auto_used_sigs_key = f"exec_dash_auto_used_sigs_{dataset_sig}"
+    auto_last_slot_key = f"exec_dash_last_slot_{dataset_sig}"
+    auto_slot_batches_key = f"exec_dash_slot_batches_{dataset_sig}"
+    # State PDF Dashboard độc lập hoàn toàn với phần Xuất báo cáo
+    dash_pdf_bytes_key = f"exec_dash_pdf_bytes_{dataset_sig}"
+    dash_pdf_meta_key = f"exec_dash_pdf_meta_{dataset_sig}"
+
+    st.session_state.setdefault(auto_click_key, 0)
+    st.session_state.setdefault(auto_slots_key, [[], [], []])
+    st.session_state.setdefault(auto_used_sigs_key, [])
+    st.session_state.setdefault(auto_last_slot_key, None)
+    st.session_state.setdefault(auto_slot_batches_key, [None, None, None])
+    dash_flash_key = f"exec_dash_flash_{dataset_sig}"
+    _pending_flash = st.session_state.pop(dash_flash_key, None)
+    if _pending_flash:
+        st.toast(_pending_flash[0], icon=_pending_flash[1])
+
+    raw_sources_dash = {
+        tbl_name: df_raw
+        for tbl_name, df_raw in active_tables.items()
+        if df_raw is not None and not df_raw.empty
+    }
+
+    # --------------------------------------------------------------------------
+    # 2. CSS RIÊNG BIỆT (SCOPED .exec-dash-*)
+    # --------------------------------------------------------------------------
+    st.markdown(f"""
+    <style>
+      .exec-dash-hero {{
+        background: linear-gradient(125deg, {brand_dark} 0%, {brand_hex} 100%);
+        color: #FFFFFF;
+        border-radius: 14px;
+        padding: 18px 22px;
+        margin-bottom: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 14px;
+        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+      }}
+      .exec-dash-hero-title {{
+        font-size: 1.32rem;
+        font-weight: 800;
+        letter-spacing: 0.3px;
+        margin: 0 0 4px 0;
+        line-height: 1.25;
+      }}
+      .exec-dash-hero-sub {{
+        font-size: 0.85rem;
+        opacity: 0.9;
+        margin: 0;
+      }}
+      .exec-dash-pills {{
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }}
+      .exec-dash-pill {{
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        border-radius: 10px;
+        padding: 7px 13px;
+        text-align: center;
+        min-width: 82px;
+        backdrop-filter: blur(4px);
+      }}
+      .exec-dash-pill .val {{
+        display: block;
+        font-size: 1.08rem;
+        font-weight: 800;
+        line-height: 1.2;
+      }}
+      .exec-dash-pill .lbl {{
+        display: block;
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        opacity: 0.88;
+      }}
+      .exec-dash-sec-title {{
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.9px;
+        color: {brand_hex};
+        border-bottom: 1.5px solid #E2E8F0;
+        padding-bottom: 5px;
+        margin: 14px 0 10px 0;
+      }}
+      .exec-dash-sec-num {{
+        background: {brand_soft};
+        color: {brand_hex};
+        border: 1px solid {brand_border};
+        border-radius: 5px;
+        padding: 1px 6px;
+        font-size: 0.72rem;
+      }}
+      .exec-dash-slot-grid {{
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin: 4px 0 10px 0;
+      }}
+      .exec-dash-slot {{
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+        padding: 8px 12px;
+        background: #F8FAFC;
+        font-size: 0.78rem;
+      }}
+      .exec-dash-slot.active {{
+        background: #FFFFFF;
+        border-color: {brand_border};
+        border-left: 4px solid {brand_hex};
+      }}
+      .exec-dash-slot.next-add {{
+        background: {brand_soft};
+        border: 1.5px dashed {brand_hex};
+      }}
+      .exec-dash-slot.next-replace {{
+        background: #FFFBEB;
+        border: 1.5px dashed #D97706;
+      }}
+      .exec-dash-slot-top {{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 700;
+        color: #0F172A;
+        margin-bottom: 2px;
+      }}
+      .exec-dash-brief {{
+        background: {brand_soft};
+        border: 1px solid {brand_border};
+        border-left: 4px solid {brand_hex};
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin-bottom: 6px;
+      }}
+      .exec-dash-chart-head {{
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 2.7em;
+        border-bottom: 1px solid #F1F5F9;
+        padding-bottom: 6px;
+        margin-bottom: 2px;
+      }}
+      .exec-dash-chart-idx {{
+        background: {brand_hex};
+        color: #FFFFFF;
+        font-size: 0.70rem;
+        font-weight: 700;
+        border-radius: 5px;
+        padding: 2px 6px;
+        white-space: nowrap;
+      }}
+      .exec-dash-chart-title {{
+        font-size: 0.87rem;
+        font-weight: 700;
+        color: #0F172A;
+        line-height: 1.3;
+        flex: 1;
+      }}
+      .exec-dash-badge {{
+        background: {brand_soft};
+        color: {brand_hex};
+        border: 1px solid {brand_border};
+        font-size: 0.67rem;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }}
+      .exec-dash-badge-new {{
+        background: #FEF3C7;
+        color: #92400E;
+        border: 1px solid #FCD34D;
+        font-size: 0.66rem;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 99px;
+        margin-left: 4px;
+      }}
+      .exec-dash-pdf-head {{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 8px;
+      }}
+      .exec-dash-pdf-pill {{
+        background: #ECFDF5;
+        color: #065F46;
+        border: 1px solid #A7F3D0;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 99px;
+      }}
+      @media (max-width: 900px) {{
+        .exec-dash-slot-grid {{ grid-template-columns: 1fr; }}
+      }}
+    </style>
+    """, unsafe_allow_html=True)
+
+    # Guard nếu dữ liệu rỗng
+    if not raw_sources_dash:
+        st.warning("Chưa có bảng dữ liệu hợp lệ để dựng Executive Dashboard. Vui lòng nạp dữ liệu trước.")
     else:
-        # 2. Khung Tóm tắt điều hành (Agent Executive Summary)
-        brief = synthesize_dashboard_executive_brief(charts_on_dash, dash_kpis, dataset_label)
+        saved_charts_dict = st.session_state.get(charts_store_key, {})
+        saved_pivots_dict = st.session_state.get(pivots_store_key, {})
+        auto_slots = st.session_state[auto_slots_key]
+        slot_batches = st.session_state[auto_slot_batches_key]
+        click_cnt = int(st.session_state[auto_click_key])
+
+        auto_cnt_now = sum(1 for sp in saved_charts_dict.values() if sp.get("is_auto"))
+        manual_cnt_now = len(saved_charts_dict) - auto_cnt_now
+        next_click = click_cnt + 1
+        next_target_slot = (next_click - 1) % 3
+        is_next_replace = len(auto_slots[next_target_slot]) > 0
+
+        # ----------------------------------------------------------------------
+        # 3. HERO HEADER EXECUTIVE DASHBOARD
+        # ----------------------------------------------------------------------
+        st.markdown(f"""
+        <div class="exec-dash-hero">
+          <div>
+            <div class="exec-dash-hero-title">🎛️ EXECUTIVE DASHBOARD — LA ROHA AGENT</div>
+            <p class="exec-dash-hero-sub">
+              Bộ dữ liệu: <strong>{_html_lib.escape(str(dataset_label))}</strong> &nbsp;·&nbsp;
+              Chuẩn trình bày đa tầng: KPI → Tóm tắt điều hành → Lưới biểu đồ → Bảng Pivot &amp; Xuất PDF độc lập
+            </p>
+          </div>
+          <div class="exec-dash-pills">
+            <div class="exec-dash-pill"><span class="val">{len(saved_charts_dict)}</span><span class="lbl">Biểu đồ</span></div>
+            <div class="exec-dash-pill"><span class="val">{auto_cnt_now}/9</span><span class="lbl">Agent Slot</span></div>
+            <div class="exec-dash-pill"><span class="val">Lần {click_cnt}</span><span class="lbl">Đã tạo</span></div>
+            <div class="exec-dash-pill"><span class="val">{len(saved_pivots_dict)}</span><span class="lbl">Bảng Pivot</span></div>
+          </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        # ----------------------------------------------------------------------
+        # 4. THANH ĐIỀU KHIỂN TRUNG TÂM & NÚT "AGENT TỰ TẠO DASHBOARD"
+        # ----------------------------------------------------------------------
         with st.container(border=True):
-            st.markdown("#### 🤖 La Roha Agent — Tóm tắt điều hành Dashboard (Executive Summary)")
-            st.markdown(brief["headline"])
-            for hl in brief["highlights"]:
-                st.markdown(f"- {hl}")
-            if brief["chart_notes"]:
-                with st.expander("📑 Chi tiết đọc số tự động từng biểu đồ trên Dashboard", expanded=False):
-                    for note in brief["chart_notes"]:
-                        st.markdown(f"- {note}")
+            d_ctrl1, d_ctrl2, d_ctrl3, d_ctrl4, d_ctrl5 = st.columns([1.45, 1.2, 0.9, 1.55, 0.72])
+            with d_ctrl1:
+                dash_kpi_tbl = st.selectbox(
+                    "Nguồn KPI tổng quan:",
+                    list(raw_sources_dash.keys()),
+                    key=f"dash_kpi_tbl_{dataset_sig}",
+                )
+            with d_ctrl2:
+                layout_mode = st.selectbox(
+                    "Bố cục hiển thị:",
+                    ["3_col", "bento", "2_col", "1_col"],
+                    format_func=lambda m: {
+                        "3_col": "3 cột / hàng (Chuẩn 1 đợt = 1 hàng)",
+                        "bento": "Bento nổi bật (1 lớn + 2 vừa)",
+                        "2_col": "2 cột / hàng (Cân đối)",
+                        "1_col": "1 cột toàn chiều ngang",
+                    }[m],
+                    key=f"dash_layout_mode_{dataset_sig}",
+                )
+            with d_ctrl3:
+                chart_height = st.selectbox(
+                    "Chiều cao:",
+                    [310, 360, 440],
+                    index=0,
+                    format_func=lambda h: f"{h} px",
+                    key=f"dash_height_{dataset_sig}",
+                )
+            with d_ctrl4:
+                st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+                btn_help = (
+                    f"Lần bấm tiếp theo (Lần {next_click}): "
+                    + (
+                        f"Tạo 3 biểu đồ mới THẾ CHỖ 3 biểu đồ ở Nhóm {next_target_slot + 1}."
+                        if is_next_replace
+                        else f"Thêm 3 biểu đồ mới vào Nhóm {next_target_slot + 1}."
+                    )
+                )
+                auto_build_clicked = st.button(
+                    "🤖 Agent tự tạo Dashboard",
+                    key=f"auto_dash_btn_{dataset_sig}",
+                    type="primary",
+                    help=btn_help,
+                    use_container_width=True,
+                )
+            with d_ctrl5:
+                st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+                reset_agent_clicked = st.button(
+                    "↺ Đặt lại",
+                    key=f"auto_dash_reset_{dataset_sig}",
+                    help="Chỉ xóa các biểu đồ do Agent tự tạo & đưa vòng xoay về Lần 0 (giữ nguyên biểu đồ chọn từ Tab 2).",
+                    use_container_width=True,
+                )
 
-        st.markdown("")
+            # Thanh trạng thái trực quan 3 Nhóm (Ring Buffer: 3 đợt x 3 biểu đồ = tối đa 9)
+            slot_cards_html = []
+            for s_idx in range(3):
+                active_uids_in_slot = [u for u in auto_slots[s_idx] if u in saved_charts_dict]
+                auto_slots[s_idx] = active_uids_in_slot
+                s_batch = slot_batches[s_idx]
+                cls = "exec-dash-slot"
+                if s_idx == next_target_slot:
+                    cls += " next-replace" if is_next_replace else " next-add"
+                    tag_txt = f"Lần {next_click}: Thay thế nhóm này" if is_next_replace else f"Lần {next_click}: Thêm vào đây"
+                    tag_color = "#B45309" if is_next_replace else brand_hex
+                elif active_uids_in_slot:
+                    cls += " active"
+                    tag_txt = f"Đợt {s_batch}" if s_batch else "Đang hiển thị"
+                    tag_color = "#0F766E"
+                else:
+                    tag_txt = "Trống"
+                    tag_color = "#64748B"
 
-        # 3. Lưới biểu đồ Dashboard đa cột (2 cột / 3 cột / 1 cột)
-        for row_start in range(0, len(charts_on_dash), grid_cols_num):
-            row_items = charts_on_dash[row_start: row_start + grid_cols_num]
-            cols_grid = st.columns(grid_cols_num)
-            for col_i, c_spec in enumerate(row_items):
-                with cols_grid[col_i]:
-                    with st.container(border=True):
+                sub_txt = (
+                    f"{len(active_uids_in_slot)} biểu đồ đang ghim (Vị trí #{s_idx * 3 + 1}–#{s_idx * 3 + 3})"
+                    if active_uids_in_slot
+                    else "Chưa có biểu đồ (tối đa 3 biểu đồ)"
+                )
+                if st.session_state[auto_last_slot_key] == s_idx and active_uids_in_slot:
+                    sub_txt += " · Vừa cập nhật"
+
+                slot_cards_html.append(f"""
+                <div class="{cls}">
+                  <div class="exec-dash-slot-top">
+                    <span>Nhóm {s_idx + 1} (3 ô)</span>
+                    <span style="color:{tag_color};font-size:0.70rem;">{tag_txt}</span>
+                  </div>
+                  <div style="color:#475569;font-size:0.72rem;">{sub_txt}</div>
+                </div>
+                """)
+            st.markdown(f'<div class="exec-dash-slot-grid">{"".join(slot_cards_html)}</div>', unsafe_allow_html=True)
+
+        # ----------------------------------------------------------------------
+        # 5. XỬ LÝ LOGIC NÚT ĐẶT LẠI & XOAY VÒNG 3x3 (LẦN 1/2/3 THÊM, LẦN 4 THẾ CHỖ LẦN 1)
+        # ----------------------------------------------------------------------
+        if reset_agent_clicked:
+            current_dict = st.session_state[charts_store_key]
+            st.session_state[charts_store_key] = {
+                k: v for k, v in current_dict.items() if not v.get("is_auto")
+            }
+            st.session_state[auto_click_key] = 0
+            st.session_state[auto_slots_key] = [[], [], []]
+            st.session_state[auto_used_sigs_key] = []
+            st.session_state[auto_last_slot_key] = None
+            st.session_state[auto_slot_batches_key] = [None, None, None]
+            st.rerun()
+
+        if auto_build_clicked:
+            new_click_num = int(st.session_state[auto_click_key]) + 1
+            target_slot = (new_click_num - 1) % 3  # Lần 1->0, 2->1, 3->2, 4->0 (thế chỗ lần 1), 5->1, 6->2...
+
+            current_dict = st.session_state[charts_store_key]
+            # Tách nhóm biểu đồ Agent theo đúng slot & giữ nguyên biểu đồ thủ công từ Tab 2
+            slot_buckets = {0: [], 1: [], 2: []}
+            manual_items = []
+            for uid, spec in current_dict.items():
+                if spec.get("is_auto"):
+                    s_of_spec = spec.get("agent_slot")
+                    if s_of_spec in (0, 1, 2):
+                        slot_buckets[s_of_spec].append((uid, spec))
+                    else:
+                        matched_slot = next((si for si in range(3) if uid in auto_slots[si]), 0)
+                        slot_buckets[matched_slot].append((uid, spec))
+                else:
+                    manual_items.append((uid, spec))
+
+            # Lấy signature đang hiển thị & lịch sử để tránh trùng
+            other_active_sigs = set()
+            for si in range(3):
+                if si != target_slot:
+                    for _, sp in slot_buckets[si]:
+                        if sp.get("agent_sig"):
+                            other_active_sigs.add(sp["agent_sig"])
+            target_old_sigs = {
+                sp["agent_sig"] for _, sp in slot_buckets[target_slot] if sp.get("agent_sig")
+            }
+            used_sigs = list(st.session_state[auto_used_sigs_key])
+
+            pool = _dash_build_chart_candidate_pool(raw_sources_dash)
+            picked = _dash_pick_next_batch(
+                pool=pool,
+                sources_dict=raw_sources_dash,
+                target_slot=target_slot,
+                batch_num=new_click_num,
+                other_active_sigs=other_active_sigs,
+                target_old_sigs=target_old_sigs,
+                used_sigs=used_sigs,
+            )
+
+            if not picked:
+                st.toast("Chưa đủ cột số/phân loại để tự tạo biểu đồ mới từ dữ liệu hiện tại.", icon="⚠️")
+            else:
+                replaced_existing = len(slot_buckets[target_slot]) > 0
+                new_slot_pairs = [(spec["uid"], spec) for _, spec in picked]
+                slot_buckets[target_slot] = new_slot_pairs  # Ghi đè TẠI ĐÚNG VỊ TRÍ của target_slot!
+
+                # Dựng lại dict giữ thứ tự: Nhóm 1 -> Nhóm 2 -> Nhóm 3 -> Thủ công (Tab 2)
+                rebuilt_charts = {}
+                for si in range(3):
+                    for uid, spec in slot_buckets[si]:
+                        rebuilt_charts[uid] = spec
+                for uid, spec in manual_items:
+                    rebuilt_charts[uid] = spec
+
+                st.session_state[charts_store_key] = rebuilt_charts
+                auto_slots[target_slot] = [uid for uid, _ in new_slot_pairs]
+                st.session_state[auto_slots_key] = auto_slots
+
+                for cand, _ in picked:
+                    if cand["sig"] not in used_sigs:
+                        used_sigs.append(cand["sig"])
+                st.session_state[auto_used_sigs_key] = used_sigs
+                st.session_state[auto_click_key] = new_click_num
+                st.session_state[auto_last_slot_key] = target_slot
+                slot_batches[target_slot] = new_click_num
+                st.session_state[auto_slot_batches_key] = slot_batches
+
+                if replaced_existing:
+                    st.session_state[dash_flash_key] = (
+                        f"Đợt {new_click_num}: Đã tạo {len(new_slot_pairs)} biểu đồ mới thế chỗ Nhóm {target_slot + 1}!",
+                        "🔄",
+                    )
+                else:
+                    st.session_state[dash_flash_key] = (
+                        f"Đợt {new_click_num}: Đã thêm {len(new_slot_pairs)} biểu đồ mới vào Nhóm {target_slot + 1}!",
+                        "✨",
+                    )
+                st.rerun()
+
+        # ----------------------------------------------------------------------
+        # 6. TẦNG 1: KPI CARDS TỔNG QUAN
+        # ----------------------------------------------------------------------
+        st.markdown(
+            f'<div class="exec-dash-sec-title"><span class="exec-dash-sec-num">01</span> '
+            f'Chỉ số trọng yếu (KPI Overview) — Nguồn: {_html_lib.escape(str(dash_kpi_tbl))}</div>',
+            unsafe_allow_html=True,
+        )
+        df_dash_kpi = raw_sources_dash[dash_kpi_tbl].loc[:, ~raw_sources_dash[dash_kpi_tbl].columns.duplicated()].copy()
+        dash_kpis = compute_powerbi_kpi_cards(df_dash_kpi)
+        render_powerbi_kpi_cards(dash_kpis)
+
+        # Lấy lại danh sách biểu đồ sau cập nhật
+        charts_all_dash = list(st.session_state.get(charts_store_key, {}).values())
+        brief_data = None
+
+        # ----------------------------------------------------------------------
+        # 7. TẦNG 2: EXECUTIVE SUMMARY (TÓM TẮT ĐIỀU HÀNH TỪ AGENT)
+        # ----------------------------------------------------------------------
+        charts_on_dash = []
+        if not charts_all_dash:
+            st.markdown(
+                '<div class="exec-dash-sec-title"><span class="exec-dash-sec-num">02</span> Bắt đầu nhanh</div>',
+                unsafe_allow_html=True,
+            )
+            with st.container(border=True):
+                st.markdown("#### 📭 Dashboard hiện chưa có biểu đồ nào")
+                e1, e2 = st.columns(2)
+                with e1:
+                    st.markdown(
+                        "**Cách 1 — Tự động bằng Agent (Khuyên dùng):**\n"
+                        "- Nhấp **🤖 Agent tự tạo Dashboard** lần 1 → thêm **3 biểu đồ** vào Nhóm 1.\n"
+                        "- Nhấp lần 2 → thêm **3 biểu đồ mới** vào Nhóm 2.\n"
+                        "- Nhấp lần 3 → thêm **3 biểu đồ mới** vào Nhóm 3 (tổng **9**).\n"
+                        "- Nhấp lần 4 → tạo **3 biểu đồ mới thế chỗ** Nhóm 1 (đầu tiên)."
+                    )
+                with e2:
+                    st.markdown(
+                        "**Cách 2 — Tự chọn từ Tab 2:**\n"
+                        "- Chuyển sang **Tab 2 (Visualize graph)**.\n"
+                        "- Tick chọn các biểu đồ bạn muốn đưa lên Dashboard.\n"
+                        "- Các biểu đồ thủ công sẽ luôn được giữ lại an toàn ngay cả khi Agent xoay vòng nhóm biểu đồ tự động."
+                    )
+        else:
+            brief_data = synthesize_dashboard_executive_brief(charts_all_dash, dash_kpis, dataset_label)
+            st.markdown(
+                '<div class="exec-dash-sec-title"><span class="exec-dash-sec-num">02</span> '
+                'Tóm tắt điều hành (La Roha Agent — Executive Summary)</div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                f'<div class="exec-dash-brief">'
+                f'<div style="font-size:0.96rem;font-weight:700;color:#0F172A;">{_dash_md_to_html(brief_data.get("headline", ""))}</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+            hls = brief_data.get("highlights", [])
+            if hls:
+                with st.container(border=True):
+                    hl_c1, hl_c2 = st.columns(2)
+                    for i_hl, hl_txt in enumerate(hls):
+                        with (hl_c1 if i_hl % 2 == 0 else hl_c2):
+                            st.markdown(f"• {hl_txt}")
+                    if brief_data.get("chart_notes"):
+                        with st.expander("📑 Chi tiết đọc số tự động từng biểu đồ trên Dashboard", expanded=False):
+                            for note in brief_data["chart_notes"]:
+                                st.markdown(f"- {note}")
+
+            # ------------------------------------------------------------------
+            # 8. TẦNG 3: LƯỚI BIỂU ĐỒ DASHBOARD ĐA BỐ CỤC (3 CỘT / BENTO / 2 CỘT / 1 CỘT)
+            # ------------------------------------------------------------------
+            st.markdown(
+                '<div class="exec-dash-sec-title"><span class="exec-dash-sec-num">03</span> '
+                'Không gian biểu đồ trực quan (Visual Analytics Canvas)</div>',
+                unsafe_allow_html=True,
+            )
+
+            f_bar1, f_bar2 = st.columns([2.2, 1.4])
+            with f_bar1:
+                auto_len = sum(1 for c in charts_all_dash if c.get("is_auto"))
+                manual_len = len(charts_all_dash) - auto_len
+                view_filter = st.radio(
+                    "Lọc nguồn biểu đồ:",
+                    ["all", "auto", "manual"],
+                    horizontal=True,
+                    label_visibility="collapsed",
+                    format_func=lambda v: {
+                        "all": f"Tất cả ({len(charts_all_dash)})",
+                        "auto": f"Agent tự tạo ({auto_len})",
+                        "manual": f"Chọn từ Tab 2 ({manual_len})",
+                    }[v],
+                    key=f"dash_view_filter_{dataset_sig}",
+                )
+            with f_bar2:
+                st.caption(
+                    f"Hiển thị **{layout_mode.replace('_col', ' cột/hàng').replace('bento', 'Bento 1 lớn + 2 vừa')}** "
+                    f"· Chiều cao chuẩn **{chart_height}px**"
+                )
+
+            if view_filter == "auto":
+                charts_on_dash = [c for c in charts_all_dash if c.get("is_auto")]
+            elif view_filter == "manual":
+                charts_on_dash = [c for c in charts_all_dash if not c.get("is_auto")]
+            else:
+                charts_on_dash = charts_all_dash
+
+            def _dash_render_single_card(c_spec, display_idx, target_h, card_key_suffix):
+                c_uid = c_spec.get("uid", f"idx_{display_idx}")
+                c_type = str(c_spec.get("chart_type", "Chart"))
+                c_title = str(c_spec.get("title", "Biểu đồ"))
+                is_just_updated = (
+                    c_spec.get("is_auto")
+                    and c_spec.get("agent_slot") == st.session_state[auto_last_slot_key]
+                    and c_spec.get("agent_batch") == st.session_state[auto_click_key]
+                )
+                new_pill = '<span class="exec-dash-badge-new">MỚI</span>' if is_just_updated else ""
+
+                with st.container(border=True):
+                    st.markdown(
+                        f'<div class="exec-dash-chart-head">'
+                        f'<span class="exec-dash-chart-idx">#{display_idx:02d}</span>'
+                        f'<span class="exec-dash-chart-title">{_html_lib.escape(c_title)}{new_pill}</span>'
+                        f'<span class="exec-dash-badge">{_html_lib.escape(c_type)}</span>'
+                        f'</div>',
+                        unsafe_allow_html=True,
+                    )
+                    try:
                         fig_d = render_plotly_from_chart_spec(
                             c_spec,
-                            primary_color=primary_color,
-                            height=int(chart_height)
+                            primary_color=brand_hex,
+                            height=int(target_h),
                         )
-                        if fig_d is not None:
-                            st.plotly_chart(fig_d, use_container_width=True, config={"displaylogo": False})
+                        fig_d = _dash_polish_plotly_fig(fig_d, brand_hex, int(target_h), c_type)
+                    except Exception:
+                        fig_d = None
+                    if fig_d is not None:
+                        st.plotly_chart(
+                            fig_d,
+                            use_container_width=True,
+                            config={"displaylogo": False},
+                            key=f"dash_plt_{dataset_sig}_{c_uid}_{card_key_suffix}",
+                        )
+                    else:
+                        st.warning(f"Không thể hiển thị biểu đồ: {c_title}")
+
+                    foot_l, foot_z, foot_r = st.columns([2.6, 0.72, 0.78])
+                    with foot_l:
+                        st.caption(
+                            f"**{c_spec.get('section', 'Power BI')}** · "
+                            f"`{c_spec.get('x_col', '')}` → `{c_spec.get('y_col', '')}`"
+                        )
+                    with foot_z:
+                        if hasattr(st, "popover"):
+                            with st.popover("⤢", help="Phóng to xem chi tiết", use_container_width=True):
+                                st.markdown(f"**{c_title}**")
+                                try:
+                                    fig_big = render_plotly_from_chart_spec(c_spec, primary_color=brand_hex, height=440)
+                                    fig_big = _dash_polish_plotly_fig(fig_big, brand_hex, 440, c_type)
+                                except Exception:
+                                    fig_big = None
+                                if fig_big is not None:
+                                    st.plotly_chart(
+                                        fig_big,
+                                        use_container_width=True,
+                                        config={"displaylogo": False},
+                                        key=f"dash_plt_big_{dataset_sig}_{c_uid}_{card_key_suffix}",
+                                    )
+                                df_prev = pd.DataFrame(c_spec.get("records", []))
+                                if not df_prev.empty:
+                                    st.dataframe(df_prev, use_container_width=True, hide_index=True, height=180)
                         else:
-                            st.warning(f"Không thể hiển thị biểu đồ: {c_spec.get('title', '')}")
+                            st.caption("🔍")
+                    with foot_r:
+                        if st.button("🗑️ Gỡ", key=f"dash_rm_{dataset_sig}_{c_uid}_{card_key_suffix}", use_container_width=True):
+                            st.session_state[charts_store_key].pop(c_uid, None)
+                            for si in range(3):
+                                if c_uid in st.session_state[auto_slots_key][si]:
+                                    st.session_state[auto_slots_key][si] = [
+                                        u for u in st.session_state[auto_slots_key][si] if u != c_uid
+                                    ]
+                            st.rerun()
 
-                        foot_l, foot_r = st.columns([3.2, 1.0])
-                        with foot_l:
-                            st.caption(
-                                f"Nguồn: **{c_spec.get('section', 'Power BI')}** | "
-                                f"`{c_spec.get('x_col', '')}` → `{c_spec.get('y_col', '')}`"
+            if not charts_on_dash:
+                st.info("Không có biểu đồ nào thuộc bộ lọc đang chọn. Hãy chuyển về **Tất cả** hoặc thêm biểu đồ mới.")
+            elif layout_mode == "bento":
+                # Bố cục Bento chuẩn: mỗi cụm 3 biểu đồ = 1 biểu đồ hero toàn ngang + 2 biểu đồ cân đối bên dưới
+                for g_start in range(0, len(charts_on_dash), 3):
+                    grp_items = charts_on_dash[g_start: g_start + 3]
+                    _dash_render_single_card(grp_items[0], g_start + 1, int(chart_height) + 40, f"bento_{g_start}_0")
+                    if len(grp_items) > 1:
+                        b_cols = st.columns(2)
+                        for b_i, b_spec in enumerate(grp_items[1:]):
+                            with b_cols[b_i]:
+                                _dash_render_single_card(b_spec, g_start + 2 + b_i, int(chart_height), f"bento_{g_start}_{b_i + 1}")
+            else:
+                grid_cols_num = {"3_col": 3, "2_col": 2, "1_col": 1}[layout_mode]
+                for row_start in range(0, len(charts_on_dash), grid_cols_num):
+                    row_items = charts_on_dash[row_start: row_start + grid_cols_num]
+                    cols_grid = st.columns(grid_cols_num)
+                    for col_i, c_spec in enumerate(row_items):
+                        with cols_grid[col_i]:
+                            _dash_render_single_card(
+                                c_spec,
+                                row_start + col_i + 1,
+                                int(chart_height),
+                                f"grid_{row_start}_{col_i}",
                             )
-                        with foot_r:
-                            c_uid = c_spec.get("uid", f"idx_{row_start}_{col_i}")
-                            if st.button("🗑️ Gỡ", key=f"dash_rm_{dataset_sig}_{c_uid}", use_container_width=True):
-                                st.session_state[charts_store_key].pop(c_uid, None)
-                                st.rerun()
-
-    # 4. Hiển thị kèm các Bảng Pivot đã chọn (nếu có) ở cuối Dashboard
-    if saved_pivots_dict:
-        st.markdown("---")
-        st.markdown(f"### 📋 Bảng số liệu tổng hợp (Pivot Tables) đính kèm Dashboard ({len(saved_pivots_dict)} bảng)")
-        for pv_id, pv_item in list(saved_pivots_dict.items()):
-            with st.expander(f"📊 {pv_item.get('title', 'Bảng Pivot')}", expanded=True):
+        # ----------------------------------------------------------------------
+        # 9. TẦNG 4: BẢNG SỐ LIỆU TỔNG HỢP (PIVOT TABLES) ĐÍNH KÈM
+        # ----------------------------------------------------------------------
+        if saved_pivots_dict:
+            st.markdown(
+                f'<div class="exec-dash-sec-title"><span class="exec-dash-sec-num">04</span> '
+                f'Bảng số liệu tổng hợp (Pivot Tables) đính kèm ({len(saved_pivots_dict)} bảng)</div>',
+                unsafe_allow_html=True,
+            )
+            for pv_id, pv_item in list(saved_pivots_dict.items()):
                 df_pv_show = pd.DataFrame(pv_item.get("records", []))
-                if not df_pv_show.empty:
-                    st.dataframe(df_pv_show, use_container_width=True, hide_index=True)
+                pv_title = pv_item.get("title", "Bảng Pivot")
+                shape_txt = f"{len(df_pv_show)} dòng × {len(df_pv_show.columns)} cột" if not df_pv_show.empty else "Trống"
+                with st.expander(f"📊 {pv_title}  ·  ({shape_txt})", expanded=True):
+                    if not df_pv_show.empty:
+                        st.dataframe(df_pv_show, use_container_width=True, hide_index=True)
+                        csv_bytes = df_pv_show.to_csv(index=False).encode("utf-8-sig")
+                        st.download_button(
+                            "⬇️ Tải bảng Pivot (CSV)",
+                            data=csv_bytes,
+                            file_name=f"pivot_{re.sub(r'[^a-zA-Z0-9_-]+', '_', str(pv_id))[:30]}.csv",
+                            mime="text/csv",
+                            key=f"dash_pv_csv_{dataset_sig}_{pv_id}",
+                        )
+
+        # ----------------------------------------------------------------------
+        # 10. TẦNG 5: XUẤT DASHBOARD THÀNH PDF (ĐỘC LẬP HOÀN TOÀN VỚI XUẤT BÁO CÁO)
+        # ----------------------------------------------------------------------
+        st.markdown(
+            '<div class="exec-dash-sec-title"><span class="exec-dash-sec-num">05</span> '
+            'Xuất Dashboard thành PDF (Độc lập với Xuất báo cáo)</div>',
+            unsafe_allow_html=True,
+        )
+        with st.container(border=True):
+            st.markdown(
+                '<div class="exec-dash-pdf-head">'
+                '<div style="font-weight:800;font-size:0.98rem;color:#0F172A;">📄 Xuất trọn bộ Executive Dashboard ra file PDF</div>'
+                '<span class="exec-dash-pdf-pill">✓ Module độc lập — Không dùng chung với Xuất báo cáo</span>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
+
+            p_r1c1, p_r1c2, p_r1c3, p_r1c4 = st.columns([1.8, 1.15, 1.1, 1.15])
+            with p_r1c1:
+                pdf_doc_title = st.text_input(
+                    "Tiêu đề PDF Dashboard:",
+                    value=f"Executive Dashboard — {dataset_label}",
+                    key=f"dash_pdf_title_{dataset_sig}",
+                )
+            with p_r1c2:
+                pdf_orientation = st.selectbox(
+                    "Khổ giấy & hướng:",
+                    ["landscape", "portrait"],
+                    format_func=lambda o: "A4 Ngang (Khuyên dùng)" if o == "landscape" else "A4 Dọc",
+                    key=f"dash_pdf_orient_{dataset_sig}",
+                )
+            with p_r1c3:
+                pdf_cpp = st.selectbox(
+                    "Biểu đồ / trang:",
+                    ["auto", 2, 3, 4],
+                    format_func=lambda v: "Tự động" if v == "auto" else f"{v} biểu đồ / trang",
+                    key=f"dash_pdf_cpp_{dataset_sig}",
+                )
+            with p_r1c4:
+                pdf_scope = st.selectbox(
+                    "Phạm vi biểu đồ:",
+                    ["all", "filtered"],
+                    format_func=lambda v: f"Tất cả ({len(charts_all_dash)})" if v == "all" else f"Theo bộ lọc ({len(charts_on_dash)})",
+                    key=f"dash_pdf_scope_{dataset_sig}",
+                )
+
+            opt_c1, opt_c2, opt_c3, opt_c4 = st.columns(4)
+            with opt_c1:
+                pdf_inc_kpi = st.checkbox("Kèm KPI Cards tổng quan", value=True, key=f"dash_pdf_kpi_{dataset_sig}")
+            with opt_c2:
+                pdf_inc_brief = st.checkbox("Kèm Tóm tắt điều hành", value=True, key=f"dash_pdf_brief_{dataset_sig}")
+            with opt_c3:
+                pdf_inc_pivots = st.checkbox("Kèm Bảng Pivot đính kèm", value=bool(saved_pivots_dict), key=f"dash_pdf_pivots_{dataset_sig}")
+            with opt_c4:
+                pdf_inc_notes = st.checkbox("Kèm chi tiết đọc số biểu đồ", value=False, key=f"dash_pdf_notes_{dataset_sig}")
+
+            export_charts_list = charts_all_dash if pdf_scope == "all" else charts_on_dash
+            is_land = pdf_orientation == "landscape"
+            cpp_val = (3 if is_land else 2) if pdf_cpp == "auto" else int(pdf_cpp)
+
+            cfg_sig = hashlib.md5(
+                f"{pdf_doc_title}|{pdf_orientation}|{cpp_val}|{pdf_scope}|"
+                f"{pdf_inc_kpi}|{pdf_inc_brief}|{pdf_inc_pivots}|{pdf_inc_notes}|"
+                f"{dash_kpi_tbl}|{','.join(c.get('uid', '') for c in export_charts_list)}|"
+                f"{','.join(saved_pivots_dict.keys())}".encode("utf-8")
+            ).hexdigest()[:12]
+
+            act_c1, act_c2, act_c3 = st.columns([1.4, 1.5, 2.0])
+            with act_c1:
+                build_pdf_clicked = st.button(
+                    "🛠️ Khởi tạo PDF Dashboard",
+                    key=f"dash_pdf_build_btn_{dataset_sig}",
+                    type="primary",
+                    use_container_width=True,
+                )
+
+            if build_pdf_clicked:
+                if not export_charts_list and not pdf_inc_kpi and not (pdf_inc_pivots and saved_pivots_dict):
+                    st.warning("Hãy có ít nhất KPI, 1 biểu đồ hoặc 1 bảng Pivot để xuất Dashboard PDF.")
+                else:
+                    with st.spinner("Đang kết xuất biểu đồ & đóng gói Dashboard PDF..."):
+                        try:
+                            kpi_items_pdf = _dash_extract_kpi_items(dash_kpis)
+                            brief_pdf = brief_data
+                            if pdf_inc_brief and brief_pdf is None and export_charts_list:
+                                brief_pdf = synthesize_dashboard_executive_brief(export_charts_list, dash_kpis, dataset_label)
+                            pdf_bytes, pdf_engine_used, chart_engine_used = _dash_export_pdf_bundle(
+                                doc_title=pdf_doc_title.strip() or f"Executive Dashboard — {dataset_label}",
+                                ds_label=dataset_label,
+                                brand_hex=brand_hex,
+                                is_landscape=is_land,
+                                charts_per_page=cpp_val,
+                                kpi_items=kpi_items_pdf,
+                                brief_obj=brief_pdf,
+                                charts_list=export_charts_list,
+                                pivots_dict=saved_pivots_dict if pdf_inc_pivots else {},
+                                include_kpi=pdf_inc_kpi,
+                                include_brief=pdf_inc_brief,
+                                include_pivots=pdf_inc_pivots,
+                                include_notes=pdf_inc_notes,
+                            )
+                            safe_ds = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(dataset_label)).strip("_")[:32] or "data"
+                            ts_file = datetime.now().strftime("%Y%m%d_%H%M")
+                            st.session_state[dash_pdf_bytes_key] = pdf_bytes
+                            st.session_state[dash_pdf_meta_key] = {
+                                "filename": f"executive_dashboard_{safe_ds}_{ts_file}.pdf",
+                                "cfg_sig": cfg_sig,
+                                "size_kb": len(pdf_bytes) / 1024.0,
+                                "built_at": datetime.now().strftime("%H:%M:%S %d/%m/%Y"),
+                                "pdf_engine": pdf_engine_used,
+                                "chart_engine": chart_engine_used,
+                                "chart_count": len(export_charts_list),
+                            }
+                            st.toast(f"Đã tạo Dashboard PDF ({len(pdf_bytes) / 1024:.0f} KB) thành công!", icon="📄")
+                        except Exception as ex_pdf:
+                            st.error(f"Không thể xuất Dashboard PDF: {ex_pdf}")
+
+            pdf_ready_bytes = st.session_state.get(dash_pdf_bytes_key)
+            pdf_meta = st.session_state.get(dash_pdf_meta_key)
+
+            with act_c2:
+                if pdf_ready_bytes and pdf_meta:
+                    st.download_button(
+                        label=f"⬇️ Tải PDF Dashboard ({pdf_meta['size_kb']:.0f} KB)",
+                        data=pdf_ready_bytes,
+                        file_name=pdf_meta["filename"],
+                        mime="application/pdf",
+                        key=f"dash_pdf_dl_btn_{dataset_sig}",
+                        use_container_width=True,
+                    )
+                else:
+                    st.button(
+                        "⬇️ Tải PDF Dashboard (Chưa tạo)",
+                        disabled=True,
+                        key=f"dash_pdf_dl_disabled_{dataset_sig}",
+                        use_container_width=True,
+                    )
+
+            with act_c3:
+                if pdf_meta:
+                    stale_note = (
+                        " · ⚠️ *Dashboard có thay đổi mới, nên bấm Khởi tạo lại.*"
+                        if pdf_meta.get("cfg_sig") != cfg_sig
+                        else " · ✅ *Đã đồng bộ mới nhất*"
+                    )
+                    st.caption(
+                        f"Bản PDF tạo lúc **{pdf_meta['built_at']}** "
+                        f"({pdf_meta['chart_count']} biểu đồ · Engine: `{pdf_meta['pdf_engine']}` / `{pdf_meta['chart_engine']}`)"
+                        f"{stale_note}"
+                    )
+                else:
+                    st.caption("Mẹo: Nhấn **Khởi tạo PDF Dashboard** để đóng gói nhanh giao diện chuẩn A4 ngang kèm tiếng Việt đầy đủ dấu.")
 # ==============================================================================
 # TAB 4: VISUAL DATA FORENSICS & ISSUE DETECTION (PYTHON THUẦN 0 API)
 # ==============================================================================
